@@ -76,8 +76,9 @@ func _play(result: Spell.Result) -> void:
 	var ticket := _playing
 	for i in sockets:
 		_set_color(i, IDLE_COLOR)
-	for index in result.trace:
-		_set_color(index, LIT_COLOR)
+	for step in result.trace.size():
+		_set_color(result.trace[step], LIT_COLOR)
+		Spell.show(result, step)
 		await get_tree().create_timer(STEP).timeout
 		if ticket != _playing:
 			return

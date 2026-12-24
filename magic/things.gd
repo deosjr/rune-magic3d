@@ -7,9 +7,12 @@ extends RefCounted
 ##   magic_point_toward(pos) -> Vector3   where it is as seen from pos (big flat things)
 ##   magic_impulse(velocity: Vector3)     be shoved by a spell
 ##   indicated() -> Node3D                the thing it is indicating, or null
+##   magic_flash()                        show that a rune just stood for it
 ## and optionally a child node named "Inscription" that holds a spell.
 
 const GROUP := &"things"
+const FLASH_TIME := 0.35
+const FLASH_COLOR := Color(0.4, 0.9, 1.0)
 
 
 ## The thing a physics collider belongs to, or null if it is plain scenery.
@@ -53,12 +56,34 @@ static func inscription_of(thing: Node3D) -> Node3D:
 	return thing.get_node_or_null("Inscription") as Node3D
 
 
-## Makes every lit mesh of a thing glow faintly, to show it is being indicated.
+## Makes a thing glow faintly, to show it is being indicated.
 static func highlight(thing: Node3D, on: bool) -> void:
+	thing.set_meta(&"highlighted", on)
+	_glow(thing)
+
+
+## Makes a thing flare for a moment, to show a rune just stood for it. Things
+## with no body to light can show it their own way with magic_flash().
+static func flash(thing: Node3D) -> void:
+	if not is_instance_valid(thing) or not thing.is_inside_tree():
+		return
+	if thing.has_method("magic_flash"):
+		thing.magic_flash()
+	thing.set_meta(&"flashes", thing.get_meta(&"flashes", 0) + 1)
+	_glow(thing)
+	thing.get_tree().create_timer(FLASH_TIME).timeout.connect(func() -> void:
+		if is_instance_valid(thing):
+			thing.set_meta(&"flashes", thing.get_meta(&"flashes", 1) - 1)
+			_glow(thing))
+
+
+static func _glow(thing: Node3D) -> void:
+	var flashing: bool = thing.get_meta(&"flashes", 0) > 0
+	var lit: bool = flashing or thing.get_meta(&"highlighted", false)
 	for node in thing.find_children("*", "MeshInstance3D", true, false):
 		var material := (node as MeshInstance3D).material_override as StandardMaterial3D
 		if material == null or material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			continue
-		material.emission_enabled = on
-		material.emission = Color.WHITE
-		material.emission_energy_multiplier = 0.2
+		material.emission_enabled = lit
+		material.emission = FLASH_COLOR if flashing else Color.WHITE
+		material.emission_energy_multiplier = 0.9 if flashing else 0.2

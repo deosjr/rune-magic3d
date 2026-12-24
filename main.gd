@@ -21,6 +21,9 @@ const DOORWAY_WIDTH := 1.3
 const AWAY := 1     ## Door swings out of the room: push it from inside.
 const TOWARD := -1  ## Door swings into the room: pull it from inside.
 
+const SOUTH := PI          ## Yaw that makes a statue look back into its room.
+const EAST := -PI / 2.0
+
 const FLOOR_COLOR := Color(0.35, 0.35, 0.38)
 const WALL_COLOR := Color(0.75, 0.72, 0.65)
 const LEDGE_COLOR := Color(0.5, 0.48, 0.45)
@@ -38,52 +41,68 @@ func _ready() -> void:
 
 	_room_push()
 	_room_pull()
-	_room_statue()
+	_room_write()
 	_room_plate()
+	_room_caster()
 	_room_end()
 
-	var slate := _add_hud()
-	_spawn_player(slate)
+	_spawn_player(_add_hud())
 
 
-## Room 1: the door swings away. `push this`.
+## Room 1: a spell. A statue by the entrance carries `push this` and shoves
+## you as you cross its gaze. The tablet names those runes; the door swings
+## away, so the same spell opens it.
 func _room_push() -> void:
 	var room := _add_room(0.0, AWAY)
+	_add_statue("Room1Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
+			[Runes.PUSH, Runes.THIS])
 	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.PUSH, Runes.THIS])
-	_add_cube(room + Vector3(-2.5, 0.4, -1.5), 0.8, Color(0.2, 0.55, 0.85))
-	_add_cube(room + Vector3(2.5, 0.3, -2.0), 0.6, Color(0.25, 0.75, 0.35))
+	_add_cube(room + Vector3(-2.5, 0.4, -2.5), 0.8, Color(0.2, 0.55, 0.85))
+	_add_cube(room + Vector3(2.5, 0.3, -3.0), 0.6, Color(0.25, 0.75, 0.35))
 
 
-## Room 2: the door swings toward you. `pull this`.
+## Room 2: pull, by contrast. The same statue with one rune changed yanks you
+## toward it. The door swings toward you.
 func _room_pull() -> void:
 	var room := _add_room(0.0, TOWARD)
+	_add_statue("Room2Statue", room + Vector3(-5.4, 0.0, 2.5), EAST, -8.0,
+			[Runes.PULL, Runes.THIS])
 	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.PULL])
-	_add_cube(room + Vector3(3.0, 0.35, 1.0), 0.7, Color(0.85, 0.25, 0.2))
+	_add_cube(room + Vector3(3.0, 0.35, -1.0), 0.7, Color(0.85, 0.25, 0.2))
 
 
-## Room 3: the door is up on a ledge, next to a statue. Inscribe the statue
-## and set it off: `pull caster` brings you to it, `pull origin` does nothing.
-## Walking into its gaze with `pull this` on it works too.
-func _room_statue() -> void:
+## Room 3: writing on things. The door is up on a ledge beside a blank statue
+## whose gaze rests on the floor. `pull this` on it, then step into the gaze:
+## its `this` is what it sees.
+func _room_write() -> void:
 	var ledge := 2.2
 	var room := _add_room(ledge, AWAY)
-	_add_tablet(room + Vector3(2.5, 1.3, -1.97), [Runes.CASTER, Runes.ORIGIN])  # on the ledge face
-	var statue := Statue.new()
-	statue.name = "Statue"
-	statue.position = room + Vector3(-3.0, ledge, -3.5)
-	statue.rotation.y = PI  # look south, into the room
-	add_child(statue)
+	_add_statue("Room3Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, -30.0, [])
 
 
-## Room 4: a higher ledge and a pressure plate. `push this` on the plate makes
-## a launch pad for whatever lands on it.
+## Room 4: a different holder. A higher ledge and a blank pressure plate.
+## `push this` on the plate launches whatever lands on it.
 func _room_plate() -> void:
-	var room := _add_room(2.5, AWAY)
+	var room := _add_room(2.5, TOWARD)
 	var plate := Plate.new()
-	plate.name = "Plate"
-	plate.position = room + Vector3(0.0, 0.0, 0.0)
+	plate.name = "Room4Plate"
+	plate.position = room
 	add_child(plate)
 	_add_cube(room + Vector3(-3.0, 0.3, 2.0), 0.6, Color(0.9, 0.75, 0.2))
+
+
+## Room 5: caster and origin. The statue on the ledge stares at a cube on a
+## high shelf, so nothing can step into its gaze: it has to be set off from
+## below. `pull caster` brings you up, `pull origin` does nothing, and
+## `pull this` only fetches the cube.
+func _room_caster() -> void:
+	var ledge := 2.2
+	var room := _add_room(ledge, AWAY)
+	_add_statue("Room5Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, 0.0, [])
+	_add_tablet(room + Vector3(2.5, 1.3, -1.97), [Runes.CASTER, Runes.ORIGIN])  # on the ledge face
+	_add_static_box("Room5Shelf", Vector3(1.2, 0.2, 1.0),
+			room + Vector3(-3.0, 3.7, 5.25), LEDGE_COLOR)  # too high to jump onto
+	_add_cube(room + Vector3(-3.0, 4.2, 5.25), 0.8, Color(0.6, 0.35, 0.8))
 
 
 func _room_end() -> void:
@@ -176,6 +195,18 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
 	add_child(cube, true)
 
 
+## Adds a statue looking along [param yaw], its gaze tilted by [param pitch]
+## degrees (negative is down), carrying [param spell].
+func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array) -> void:
+	var statue := Statue.new()
+	statue.name = node_name
+	statue.position = pos
+	statue.rotation.y = yaw
+	statue.gaze_pitch = deg_to_rad(pitch)
+	statue.spell = spell
+	add_child(statue)
+
+
 ## Adds a tablet facing south that shows the given runes with their names.
 func _add_tablet(pos: Vector3, runes: Array) -> void:
 	var tablet := Tablet.new()
@@ -184,15 +215,17 @@ func _add_tablet(pos: Vector3, runes: Array) -> void:
 	add_child(tablet, true)
 
 
-func _spawn_player(slate: Slate) -> void:
+func _spawn_player(hud: Array) -> void:
 	var player := Player.new()
 	player.name = "Player"
-	player.slate = slate
+	player.slate = hud[0]
+	player.prompt = hud[1]
 	player.position = Vector3(0.0, 1.0, 4.0)
 	add_child(player)
 
 
-func _add_hud() -> Slate:
+## Builds the HUD and returns [slate, prompt label].
+func _add_hud() -> Array:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 
@@ -207,13 +240,24 @@ func _add_hud() -> Slate:
 	layer.add_child(dot)
 	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
+	# Just under the crosshair: keys that only matter for what you point at.
+	var prompt := Label.new()
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(prompt)
+	prompt.set_anchors_preset(Control.PRESET_CENTER)
+	prompt.offset_left = -200.0
+	prompt.offset_right = 200.0
+	prompt.offset_top = 22.0
+	prompt.offset_bottom = 48.0
+
 	var hint := Label.new()
 	hint.text = ("WASD move · Space jump · Left click grab/drop · Tab spellbook · "
-			+ "Right click cast · E inscribe · F set off · Esc free mouse")
+			+ "Right click cast · Esc free mouse")
 	hint.position = Vector2(12.0, 8.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hint)
-	return slate
+	return [slate, prompt]
 
 
 ## Gives a physics body a box collider and, unless the colour is fully

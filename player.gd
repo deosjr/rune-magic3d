@@ -18,6 +18,7 @@ const MANA := 4             ## Rune evaluations a spell cast by hand can pay for
 const KNOCK_FRICTION := 30.0
 
 var slate: Slate
+var prompt: Label     ## Shows the keys that work on what we point at.
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var held: Pickable    ## What we are carrying, or null.
@@ -74,6 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_move(delta)
 	_update_target()
+	_update_prompt()
 	_carry()
 
 
@@ -116,6 +118,17 @@ func _update_target() -> void:
 		if new_target:
 			Things.highlight(new_target, true)
 		target = new_target
+
+
+## Names the keys for writing on the thing we point at, if it can be written on.
+func _update_prompt() -> void:
+	var inscription := Things.inscription_of(target)
+	if inscription == null or slate.is_open():
+		prompt.text = ""
+	elif inscription.runes.is_empty():
+		prompt.text = "E write"
+	else:
+		prompt.text = "E write · F set off"
 
 
 ## Pulls the held object toward a point in front of the camera. It stays a
@@ -165,6 +178,10 @@ func set_off() -> void:
 ## What the player is indicating: what they hold, or else what they look at.
 func indicated() -> Node3D:
 	return held if held != null else target
+
+
+func magic_flash() -> void:
+	slate.flash_edge()
 
 
 func magic_impulse(shove: Vector3) -> void:

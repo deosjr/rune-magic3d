@@ -13,6 +13,7 @@ extends RefCounted
 
 const Runes := preload("res://magic/runes.gd")
 const Things := preload("res://magic/things.gd")
+const Effects := preload("res://magic/effects.gd")
 
 const PUSH_SPEED := 8.0        ## m/s given to a pushed thing.
 const PULL_SPEED := 10.0       ## Roughly how fast a pulled thing travels (m/s).
@@ -24,6 +25,10 @@ const TOUCHING := 0.05         ## Closer than this, there is no direction to mov
 class Result:
 	## Socket indices of the runes that were evaluated, in evaluation order.
 	var trace: Array[int] = []
+	## What each of those runes did, for showing it: {"flash": thing} for a
+	## noun, {"pulse": [from, to]} for a verb that moved something, or {}.
+	var shown: Array[Dictionary] = []
+	var stage: Node  ## Where effects are drawn.
 	## Socket index of the rune the spell fizzled on, or -1 if it ran to the end.
 	var failed_at := -1
 	var spent := 0
@@ -48,9 +53,20 @@ static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D, mana:
 	run._caster = caster
 	run._origin = origin
 	run._mana = mana
+	run._result.stage = origin.get_parent()
 	while run._pos < runes.size() and run._result.ok():
 		run._eval()
 	return run._result
+
+
+## Shows in the world what the rune at [param step] of the trace did: the
+## thing a noun stood for flashes, a verb sends a pulse along its path.
+static func show(result: Result, step: int) -> void:
+	var what := result.shown[step]
+	if what.has("flash"):
+		Things.flash(what["flash"])
+	if what.has("pulse"):
+		Effects.pulse(result.stage, what["pulse"][0], what["pulse"][1])
 
 
 ## How many more runes the row needs before every verb has its arguments.
@@ -79,22 +95,27 @@ func _eval() -> Node3D:
 		return _fizzle(index)  # out of mana
 	_result.spent += Runes.cost(rune)
 	_result.trace.append(index)
+	var shown := {}
+	_result.shown.append(shown)
 
+	var value: Node3D = null
 	match rune:
 		Runes.THIS:
-			var found := Things.indicated_by(_origin)
-			return found if found != null else _fizzle(index)
+			value = Things.indicated_by(_origin)
 		Runes.CASTER:
-			return _caster if is_instance_valid(_caster) else _fizzle(index)
+			value = _caster if is_instance_valid(_caster) else null
 		Runes.ORIGIN:
-			return _origin
+			value = _origin
 		Runes.PUSH:
-			_push(args[0])
+			shown["pulse"] = _push(args[0])
 			return args[0]
 		Runes.PULL:
-			_pull(args[0])
+			shown["pulse"] = _pull(args[0])
 			return args[0]
-	return _fizzle(index)
+	if value == null:
+		return _fizzle(index)  # a noun with nothing to stand for
+	shown["flash"] = value
+	return value
 
 
 func _fizzle(index: int) -> Node3D:
@@ -102,21 +123,23 @@ func _fizzle(index: int) -> Node3D:
 	return null
 
 
-## Shoves a thing straight away from the origin.
-func _push(thing: Node3D) -> void:
+## Shoves a thing straight away from the origin. Returns the path of the
+## shove, from where it starts to the thing.
+func _push(thing: Node3D) -> Array[Vector3]:
 	var to := Things.center(thing)
-	var offset := to - Things.point_toward(_origin, to)
-	if offset.length() < TOUCHING:
-		return
-	Things.impulse(thing, offset.normalized() * PUSH_SPEED)
+	var from := Things.point_toward(_origin, to)
+	if from.distance_to(to) >= TOUCHING:
+		Things.impulse(thing, (to - from).normalized() * PUSH_SPEED)
+	return [from, to]
 
 
-## Launches a thing so that it arrives at the origin.
-func _pull(thing: Node3D) -> void:
+## Launches a thing so that it arrives at the origin. Returns its path.
+func _pull(thing: Node3D) -> Array[Vector3]:
 	var from := Things.center(thing)
-	var offset := Things.point_toward(_origin, from) - from
-	if offset.length() < TOUCHING:
-		return
-	var time := clampf(offset.length() / PULL_SPEED, PULL_MIN_TIME, PULL_MAX_TIME)
-	var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-	Things.impulse(thing, offset / time + Vector3.UP * gravity * time / 2.0)
+	var to := Things.point_toward(_origin, from)
+	var offset := to - from
+	if offset.length() >= TOUCHING:
+		var time := clampf(offset.length() / PULL_SPEED, PULL_MIN_TIME, PULL_MAX_TIME)
+		var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+		Things.impulse(thing, offset / time + Vector3.UP * gravity * time / 2.0)
+	return [from, to]

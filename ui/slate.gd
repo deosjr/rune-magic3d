@@ -32,6 +32,7 @@ var known: Array[StringName] = []  ## Runes in the spellbook, in the order they 
 var _open := false
 var _entry: LineEdit  ## Where rune names are typed.
 var _fresh := &""     ## The rune that was just named, shown lit for a moment.
+var _edge := 0.0      ## Strength of the screen-edge glow, 0 to 1.
 var _colors := {}  ## Socket index -> Color, while a cast is being played back.
 var _playing := 0
 
@@ -105,8 +106,9 @@ func play(result: Spell.Result) -> void:
 	var ticket := _playing
 	_colors.clear()
 	queue_redraw()
-	for index in result.trace:
-		_colors[index] = LIT_COLOR
+	for step in result.trace.size():
+		_colors[result.trace[step]] = LIT_COLOR
+		Spell.show(result, step)
 		queue_redraw()
 		await get_tree().create_timer(STEP).timeout
 		if ticket != _playing:
@@ -118,6 +120,17 @@ func play(result: Spell.Result) -> void:
 	if ticket != _playing:
 		return
 	_colors.clear()
+	queue_redraw()
+
+
+## Glows the edge of the screen: a rune just stood for the player.
+func flash_edge() -> void:
+	var fade := create_tween()
+	fade.tween_method(_set_edge, 1.0, 0.0, 0.45)
+
+
+func _set_edge(strength: float) -> void:
+	_edge = strength
 	queue_redraw()
 
 
@@ -152,6 +165,8 @@ func _set_open(open: bool) -> void:
 
 
 func _draw() -> void:
+	if _edge > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size).grow(-10.0), Color(LIT_COLOR, _edge * 0.8), false, 20.0)
 	if _open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.45))
 		for i in known.size():

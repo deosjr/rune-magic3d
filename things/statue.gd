@@ -14,6 +14,7 @@ const GAZE_RANGE := 14.0
 
 var sockets := 2
 var gaze_pitch := deg_to_rad(-20.0)
+var spell: Array = []  ## Rune ids it carries from the start.
 
 var _eye: Node3D
 var _beam: MeshInstance3D
@@ -69,6 +70,8 @@ func _ready() -> void:
 	_inscription.mana = sockets
 	_inscription.position = Vector3(0.0, 1.1, -SIZE.z / 2.0)
 	_inscription.rotation.y = PI
+	for rune: StringName in spell:
+		_inscription.runes.append(rune)
 	add_child(_inscription)
 
 
