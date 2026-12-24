@@ -1,0 +1,110 @@
+extends StaticBody3D
+## A statue with a single eye. It indicates the first thing in its line of
+## sight, and its inscription fires when something new enters that gaze.
+##
+## It looks along local -Z, tilted down by [member gaze_pitch]. A faint beam
+## shows where it is looking.
+
+const Things := preload("res://magic/things.gd")
+const Inscription := preload("res://magic/inscription.gd")
+
+const SIZE := Vector3(1.0, 2.0, 0.7)
+const EYE_HEIGHT := 1.7
+const GAZE_RANGE := 14.0
+
+var sockets := 2
+var gaze_pitch := deg_to_rad(-20.0)
+
+var _eye: Node3D
+var _beam: MeshInstance3D
+var _seen: Node3D
+var _inscription: Inscription
+
+
+func _ready() -> void:
+	add_to_group(Things.GROUP)
+
+	var box := BoxMesh.new()
+	box.size = SIZE
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.36, 0.36, 0.4)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = box
+	mesh.material_override = material
+	mesh.position.y = SIZE.y / 2.0
+	add_child(mesh)
+
+	var shape := BoxShape3D.new()
+	shape.size = SIZE
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position.y = SIZE.y / 2.0
+	add_child(collider)
+
+	_eye = Node3D.new()
+	_eye.position = Vector3(0.0, EYE_HEIGHT, -SIZE.z / 2.0)
+	_eye.rotation.x = gaze_pitch
+	add_child(_eye)
+
+	var eye_ball := SphereMesh.new()
+	eye_ball.radius = 0.12
+	eye_ball.height = 0.24
+	var eye_mesh := MeshInstance3D.new()
+	eye_mesh.mesh = eye_ball
+	eye_mesh.material_override = _glow(Color(1.0, 0.8, 0.3))
+	_eye.add_child(eye_mesh)
+
+	var beam_box := BoxMesh.new()
+	beam_box.size = Vector3(0.015, 0.015, 1.0)
+	_beam = MeshInstance3D.new()
+	_beam.mesh = beam_box
+	_beam.material_override = _glow(Color(1.0, 0.8, 0.3, 0.35))
+	_eye.add_child(_beam)
+
+	# Written on its chest, below the eye.
+	_inscription = Inscription.new()
+	_inscription.name = "Inscription"
+	_inscription.sockets = sockets
+	_inscription.glyph_size = 0.36
+	_inscription.mana = sockets
+	_inscription.position = Vector3(0.0, 1.1, -SIZE.z / 2.0)
+	_inscription.rotation.y = PI
+	add_child(_inscription)
+
+
+func _physics_process(_delta: float) -> void:
+	var from := _eye.global_position
+	var to := from - _eye.global_basis.z * GAZE_RANGE
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+
+	var length := GAZE_RANGE
+	var now_seen: Node3D = null
+	if not hit.is_empty():
+		length = from.distance_to(hit.position)
+		now_seen = Things.resolve(hit.collider)
+	_beam.position.z = -length / 2.0
+	_beam.scale.z = length
+
+	if now_seen != _seen:
+		_seen = now_seen
+		if _seen != null:
+			_inscription.fire(_seen)
+
+
+func indicated() -> Node3D:
+	return _seen
+
+
+func magic_center() -> Vector3:
+	return _eye.global_position
+
+
+func _glow(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	if color.a < 1.0:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
