@@ -43,6 +43,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if slate.is_open():
+		return  # the keyboard is busy naming runes
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 	if event is InputEventMouseMotion and captured:
@@ -76,14 +78,17 @@ func _physics_process(delta: float) -> void:
 
 
 func _move(delta: float) -> void:
+	var typing := slate.is_open()
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-	elif Input.is_physical_key_pressed(KEY_SPACE):
+	elif Input.is_physical_key_pressed(KEY_SPACE) and not typing:
 		velocity.y = JUMP_VELOCITY
 
-	var input := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	var input := Vector2.ZERO
+	if not typing:
+		input = Vector2(
+			float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 	var direction := (global_basis * Vector3(input.x, 0.0, input.y)).normalized()
 	velocity.x = direction.x * SPEED + knock.x
 	velocity.z = direction.z * SPEED + knock.z

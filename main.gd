@@ -9,6 +9,8 @@ const Pickable := preload("res://pickable.gd")
 const Door := preload("res://things/door.gd")
 const Plate := preload("res://things/plate.gd")
 const Statue := preload("res://things/statue.gd")
+const Tablet := preload("res://things/tablet.gd")
+const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 
 const ROOM_SIZE := 12.0
@@ -47,6 +49,7 @@ func _ready() -> void:
 ## Room 1: the door swings away. `push this`.
 func _room_push() -> void:
 	var room := _add_room(0.0, AWAY)
+	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.PUSH, Runes.THIS])
 	_add_cube(room + Vector3(-2.5, 0.4, -1.5), 0.8, Color(0.2, 0.55, 0.85))
 	_add_cube(room + Vector3(2.5, 0.3, -2.0), 0.6, Color(0.25, 0.75, 0.35))
 
@@ -54,6 +57,7 @@ func _room_push() -> void:
 ## Room 2: the door swings toward you. `pull this`.
 func _room_pull() -> void:
 	var room := _add_room(0.0, TOWARD)
+	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.PULL])
 	_add_cube(room + Vector3(3.0, 0.35, 1.0), 0.7, Color(0.85, 0.25, 0.2))
 
 
@@ -63,6 +67,7 @@ func _room_pull() -> void:
 func _room_statue() -> void:
 	var ledge := 2.2
 	var room := _add_room(ledge, AWAY)
+	_add_tablet(room + Vector3(2.5, 1.3, -1.97), [Runes.CASTER, Runes.ORIGIN])  # on the ledge face
 	var statue := Statue.new()
 	statue.name = "Statue"
 	statue.position = room + Vector3(-3.0, ledge, -3.5)
@@ -171,6 +176,14 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
 	add_child(cube, true)
 
 
+## Adds a tablet facing south that shows the given runes with their names.
+func _add_tablet(pos: Vector3, runes: Array) -> void:
+	var tablet := Tablet.new()
+	tablet.runes = runes
+	tablet.position = pos
+	add_child(tablet, true)
+
+
 func _spawn_player(slate: Slate) -> void:
 	var player := Player.new()
 	player.name = "Player"
@@ -195,7 +208,7 @@ func _add_hud() -> Slate:
 	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
 	var hint := Label.new()
-	hint.text = ("WASD move · Space jump · Left click grab/drop · Tab slate · "
+	hint.text = ("WASD move · Space jump · Left click grab/drop · Tab spellbook · "
 			+ "Right click cast · E inscribe · F set off · Esc free mouse")
 	hint.position = Vector2(12.0, 8.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -1,10 +1,13 @@
 extends Control
 ## The player's spell slate: a row of sockets holding the spell they will cast
-## or inscribe, always visible at the bottom of the screen. Opening it (Tab)
-## frees the mouse and shows the runes they know, to click into the sockets.
+## or inscribe, always visible at the bottom of the screen.
 ##
-## Runes are shown as glyphs only; working out what they mean is the game.
-## F1 toggles names, as a development aid.
+## Opening it (Tab) frees the mouse and shows the spellbook: the runes they
+## have named so far, to click into the sockets. The book starts empty. A rune
+## only appears once its name has been typed in, so knowing a name is the key
+## to it, and a returning player can fill the book straight away.
+##
+## F1 fills the book, as a development aid.
 
 const Runes := preload("res://magic/runes.gd")
 const Spell := preload("res://magic/spell.gd")
@@ -13,6 +16,7 @@ const Glyph := preload("res://magic/glyph.gd")
 const CELL := 56.0
 const GAP := 10.0
 const BOTTOM_MARGIN := 36.0
+const ENTRY_SIZE := Vector2(260.0, 40.0)
 const STEP := 0.14  ## Seconds between runes lighting up after a cast.
 
 const SOCKET_COLOR := Color(1.0, 1.0, 1.0, 0.25)
@@ -23,10 +27,11 @@ const FAIL_COLOR := Color(1.0, 0.25, 0.2)
 
 var sockets := 4
 var runes: Array[StringName] = []
-var known: Array[StringName] = Runes.ALL.duplicate()
+var known: Array[StringName] = []  ## Runes in the spellbook, in the order they were named.
 
 var _open := false
-var _show_names := false
+var _entry: LineEdit  ## Where rune names are typed.
+var _fresh := &""     ## The rune that was just named, shown lit for a moment.
 var _colors := {}  ## Socket index -> Color, while a cast is being played back.
 var _playing := 0
 
@@ -34,6 +39,17 @@ var _playing := 0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_entry = LineEdit.new()
+	_entry.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_entry.max_length = 24
+	_entry.context_menu_enabled = false
+	_entry.keep_editing_on_text_submit = true  # or every second name is ignored
+	_entry.visible = false
+	_entry.text_submitted.connect(_on_name_submitted)
+	add_child(_entry)
+	resized.connect(_place_entry)
+	_place_entry()
 
 
 func is_open() -> bool:
@@ -47,13 +63,24 @@ func _input(event: InputEvent) -> void:
 		KEY_TAB:
 			_set_open(not _open)
 			get_viewport().set_input_as_handled()
+		KEY_ESCAPE:
+			if _open:
+				_set_open(false)
+				get_viewport().set_input_as_handled()
 		KEY_F1:
-			_show_names = not _show_names
-			queue_redraw()
-		KEY_BACKSPACE:
-			if _open and not runes.is_empty():
-				runes.pop_back()
-				queue_redraw()
+			for rune in Runes.ALL:
+				unlock(Runes.name_of(rune))
+
+
+## Adds the rune called [param word] to the spellbook. Returns false if there
+## is no such rune or it is already there.
+func unlock(word: String) -> bool:
+	var rune := Runes.named(word)
+	if rune == &"" or rune in known:
+		return false
+	known.append(rune)
+	queue_redraw()
+	return true
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -94,8 +121,31 @@ func play(result: Spell.Result) -> void:
 	queue_redraw()
 
 
+func _on_name_submitted(word: String) -> void:
+	_entry.clear()
+	var named := unlock(word)
+	_fresh = known.back() if named else &""
+	# The entry flashes to say whether the name meant anything.
+	_entry.modulate = LIT_COLOR if named else FAIL_COLOR
+	create_tween().tween_property(_entry, "modulate", Color.WHITE, 0.5)
+	queue_redraw()
+
+
+func _place_entry() -> void:
+	_entry.size = ENTRY_SIZE
+	_entry.position = Vector2((size.x - ENTRY_SIZE.x) / 2.0,
+			_palette_rect(0).position.y - ENTRY_SIZE.y - 28.0)
+
+
 func _set_open(open: bool) -> void:
 	_open = open
+	_fresh = &""
+	_entry.visible = open
+	_entry.clear()
+	if open:
+		_entry.grab_focus()
+	else:
+		_entry.release_focus()
 	mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
 	queue_redraw()
@@ -105,7 +155,11 @@ func _draw() -> void:
 	if _open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.45))
 		for i in known.size():
-			_draw_rune(known[i], _palette_rect(i), IDLE_COLOR)
+			var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
+			var rect := _palette_rect(i)
+			_draw_rune(known[i], rect, color)
+			draw_string(get_theme_default_font(), rect.position + Vector2(-GAP / 2.0, CELL + 14.0),
+					Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_CENTER, CELL + GAP, 12, color)
 
 	# The first empty socket glows while some verb still lacks an argument.
 	var hungry := Spell.hunger(runes) > 0
@@ -119,9 +173,6 @@ func _draw() -> void:
 
 func _draw_rune(rune: StringName, rect: Rect2, color: Color) -> void:
 	Glyph.draw(self, Runes.strokes(rune), rect.grow(-6.0), color, 3.0)
-	if _show_names:
-		draw_string(get_theme_default_font(), rect.position + Vector2(0.0, CELL + 14.0),
-				rune, HORIZONTAL_ALIGNMENT_CENTER, CELL, 12, color)
 
 
 func _socket_rect(index: int) -> Rect2:

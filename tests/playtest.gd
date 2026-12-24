@@ -51,6 +51,17 @@ func _run() -> void:
 	player = main.get_node("Player")
 	slate = player.slate
 
+	print("Spellbook")
+	check("starts empty", slate.known.is_empty())
+	check("an unknown word unlocks nothing", not slate.unlock("fireball") and slate.known.is_empty())
+	check("the internal id is not a name", not slate.unlock("push") and slate.known.is_empty())
+	check("naming a rune unlocks it, in any case", slate.unlock(" shu ") and Array(slate.known) == [&"push"])
+	check("naming it again does nothing", not slate.unlock("SHU") and slate.known.size() == 1)
+	check("runes keep the order they were named in",
+			slate.unlock("Beh") and slate.unlock("LU") and Array(slate.known) == [&"push", &"this", &"pull"])
+	check("every rune has a distinct name",
+			slate.unlock("em") and slate.unlock("mu") and slate.known.size() == Runes.ALL.size())
+
 	print("Evaluator")
 	var none: Array[StringName] = []
 	check("hunger of [] is 0", Spell.hunger(none) == 0)

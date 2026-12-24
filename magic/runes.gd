@@ -1,8 +1,10 @@
 extends RefCounted
 ## The rune vocabulary of the Lisp magic system.
 ##
-## Each rune has an arity (how many runes it consumes after itself), a cost
-## (mana paid when it is evaluated, not when it is written) and a glyph. Glyphs
+## Each rune has a name (the word the player types to add it to their
+## spellbook), an arity (how many runes it consumes after itself), a cost
+## (mana paid when it is evaluated, not when it is written) and a glyph. The
+## ids below are only used in code; the player never sees them. Glyphs
 ## are strokes on a unit square with y pointing down, so the same data draws
 ## the rune on the 2D slate and on objects in the world.
 ##
@@ -20,6 +22,7 @@ const ALL: Array[StringName] = [PUSH, PULL, THIS, CASTER, ORIGIN]
 
 const DEFS := {
 	THIS: {
+		"name": "BEH",
 		"arity": 0,
 		"cost": 1,
 		"strokes": [
@@ -31,6 +34,7 @@ const DEFS := {
 	# Caster and origin are mirror images: they behave the same until a spell
 	# is cast from something other than yourself.
 	CASTER: {
+		"name": "EM",
 		"arity": 0,
 		"cost": 1,
 		"strokes": [
@@ -39,6 +43,7 @@ const DEFS := {
 		],
 	},
 	ORIGIN: {
+		"name": "MU",
 		"arity": 0,
 		"cost": 1,
 		"strokes": [
@@ -47,6 +52,7 @@ const DEFS := {
 		],
 	},
 	PUSH: {
+		"name": "SHU",
 		"arity": 1,
 		"cost": 1,
 		"strokes": [
@@ -55,6 +61,7 @@ const DEFS := {
 		],
 	},
 	PULL: {
+		"name": "LU",
 		"arity": 1,
 		"cost": 1,
 		"strokes": [
@@ -69,6 +76,20 @@ const SOCKET_STROKES := [
 	[Vector2(0.04, 0.04), Vector2(0.96, 0.04), Vector2(0.96, 0.96),
 			Vector2(0.04, 0.96), Vector2(0.04, 0.04)],
 ]
+
+
+static func name_of(rune: StringName) -> String:
+	return DEFS[rune]["name"]
+
+
+## The rune called [param word], ignoring case and surrounding spaces, or &""
+## if no rune has that name.
+static func named(word: String) -> StringName:
+	var wanted := word.strip_edges().to_upper()
+	for rune: StringName in DEFS:
+		if name_of(rune).to_upper() == wanted:
+			return rune
+	return &""
 
 
 static func arity(rune: StringName) -> int:
