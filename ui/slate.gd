@@ -2,35 +2,54 @@ extends Control
 ## The player's spellbook, and the spell they have ready, which is always
 ## drawn at the bottom of the screen.
 ##
-## The book (Tab) holds five spells, each a line of text: rune names with
-## spaces between them. Keys 1-5 choose the one that is cast and written
-## while playing. Beside each line the book draws the runes it recognised. A
-## word that is not the name of a rune in the book is marked, and so is any
-## rune past the cap; a spell with a mark on it cannot be cast.
+## The book (Tab) has two pages. The Spells page holds five spells, each a
+## line of text: rune names with spaces between them. Keys 1-5 choose the one
+## that is cast and written while playing. Beside each line the book draws
+## the runes it recognised. A word that is not the name of a rune in the book
+## is marked, and so is any rune past the cap; a spell with a mark on it
+## cannot be cast.
 ##
-## The book starts out knowing no runes. A rune is added by typing its name
-## into the naming field, so knowing a name is the key to it, and a returning
-## player can fill the book straight away.
+## The book starts out knowing no runes. A rune is added by typing its true
+## name into the naming field, so knowing that name is the key to it, and a
+## returning player can fill the book straight away.
 ##
-## Up and Down move between the lines of the book. F1 fills the book, as a
-## development aid.
+## The Runes page lists the runes in the book, each with the name the player
+## gives it. That name starts as the true name and can be changed to any
+## single word no other rune goes by. Spells are written, and said aloud,
+## with the given names; spells already written follow a rename.
+##
+## Each spell also has a chant: its runes' names as one phrase for the voice
+## to say when it is cast. The chant is worked out when the spell is written,
+## not when it is cast.
+##
+## Up and Down move between the lines of the book and turn the page at its
+## end; the page headings can be clicked too. As development aids, F1 fills
+## the book and F2 switches to the machine's next voice.
 
 const Runes := preload("res://magic/runes.gd")
 const Glyph := preload("res://magic/glyph.gd")
+const Voice := preload("res://magic/voice.gd")
+
+enum Page { SPELLS, RUNES }
 
 const SLOTS := 5
 const CAP := 8  ## Most runes one spell can hold.
+const NAME_LENGTH := 12  ## Most letters a given name can have.
 
 const CELL := 48.0         ## A rune of the ready spell.
 const GAP := 8.0
 const SMALL := 34.0        ## A rune beside a line in the book.
 const SMALL_GAP := 6.0
 const BOTTOM_MARGIN := 40.0
-const BOOK_TOP := 60.0
+const HEADING_TOP := 36.0  # below the hint bar
+const HEADING_SIZE := Vector2(110.0, 30.0)
+const BOOK_TOP := 80.0
 const ENTRY_SIZE := Vector2(260.0, 36.0)
 const FIELD_SIZE := Vector2(330.0, 36.0)
+const NAME_SIZE := Vector2(170.0, 36.0)
 const NUMBER_WIDTH := 30.0
 const ROW_PITCH := 50.0
+const NAME_PITCH := 44.0
 const FLASH_TIME := 0.4
 
 const IDLE_COLOR := Color(0.95, 0.9, 0.7)
@@ -39,13 +58,17 @@ const LIT_COLOR := Color(0.4, 0.9, 1.0)
 const FAIL_COLOR := Color(1.0, 0.25, 0.2)
 
 var known: Array[StringName] = []  ## Runes in the book, in the order they were named.
+var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
 
 var _open := false
-var _entry: LineEdit              ## Where rune names are typed to add them.
+var _page := Page.SPELLS
+var _entry: LineEdit              ## Where true names are typed to add runes.
 var _fields: Array[LineEdit] = []  ## One line of text per slot.
+var _name_fields: Array[LineEdit] = []  ## One per known rune: its given name.
 ## Per slot, one entry per word: the rune it names, or &"" if it is marked.
 var _cells: Array[Array] = []
+var _chants: Array[String] = []  ## Per slot, what is said when it is cast.
 var _fresh := &""          ## The rune that was just named, shown lit for a moment.
 var _edge := 0.0           ## Strength of the screen-edge glow, 0 to 1.
 var _cast_color := IDLE_COLOR  ## Colour of the ready spell; changes briefly after a cast.
@@ -62,9 +85,9 @@ func _ready() -> void:
 	for slot in SLOTS:
 		var field := _line("", 80)
 		field.text_changed.connect(_on_spell_changed.bind(slot))
-		field.focus_entered.connect(select.bind(slot))
 		_fields.append(field)
 		_cells.append([])
+		_chants.append("")
 	resized.connect(_place)
 	_place()
 
@@ -87,6 +110,12 @@ func misspelled() -> bool:
 	return &"" in _cells[active]
 
 
+## What is said aloud when the ready spell is cast. Nothing, if it has a
+## mark on it.
+func chant() -> String:
+	return _chants[active]
+
+
 ## Makes [param slot] the ready spell.
 func select(slot: int) -> void:
 	active = clampi(slot, 0, SLOTS - 1)
@@ -99,15 +128,61 @@ func write(slot: int, text: String) -> void:
 	_read(slot)
 
 
-## Adds the rune called [param word] to the book. Returns false if there is
-## no such rune or it is already there.
+## The text of a slot as it stands.
+func text_of(slot: int) -> String:
+	return _fields[slot].text
+
+
+## Adds the rune whose true name is [param word] to the book. Returns false
+## if there is no such rune or it is already there.
 func unlock(word: String) -> bool:
 	var rune := Runes.named(word)
 	if rune == &"" or rune in known:
 		return false
 	known.append(rune)
+	names[rune] = Runes.name_of(rune)
+
+	var field := _line("", NAME_LENGTH)
+	field.text = names[rune]
+	field.text_submitted.connect(_on_rename_submitted.bind(rune))
+	field.focus_exited.connect(_on_rename_left.bind(rune))
+	_name_fields.append(field)
+	_place()
+	_show_page()
+
 	for slot in SLOTS:
 		_read(slot)  # a word that was marked may be a rune now
+	return true
+
+
+## The name the player gives a rune in the book.
+func name_of(rune: StringName) -> String:
+	return names[rune]
+
+
+## Gives a rune in the book a new name. It has to be a single word that no
+## other rune goes by, as its given or its true name. Spells already written
+## are reworded to match. Returns false, and changes nothing, otherwise.
+func rename(rune: StringName, word: String) -> bool:
+	var given := word.strip_edges()
+	if not rune in known or given.is_empty() or given.split(" ", false).size() != 1:
+		return false
+	for other in Runes.ALL:
+		if other == rune:
+			continue
+		if _same(given, Runes.name_of(other)) or (other in known and _same(given, names[other])):
+			return false
+
+	var old: String = names[rune]
+	names[rune] = given
+	_name_fields[known.find(rune)].text = given
+	for slot in SLOTS:
+		var words := _fields[slot].text.split(" ", false)
+		for i in words.size():
+			if _same(words[i], old):
+				words[i] = given
+		_fields[slot].text = " ".join(words)
+		_read(slot)
 	return true
 
 
@@ -148,26 +223,54 @@ func _input(event: InputEvent) -> void:
 		KEY_F1:
 			for rune in Runes.ALL:
 				unlock(Runes.name_of(rune))
+		KEY_F2:
+			print("Voice: ", Voice.next_voice())
+			Voice.speak(chant())
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		accept_event()  # the book is open: clicks must not reach the world
+	if not event is InputEventMouseButton:
+		return
+	accept_event()  # the book is open: clicks must not reach the world
+	if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for page in [Page.SPELLS, Page.RUNES]:
+			if _heading_rect(page).has_point(event.position):
+				_turn_to(page)
+				_focus(_lines()[1] if _lines().size() > 1 else _entry)
 
 
 ## Works out which runes the words of a slot name.
 func _read(slot: int) -> void:
 	var cells: Array[StringName] = []
+	var words := PackedStringArray()
 	for word in _fields[slot].text.split(" ", false):
-		var rune := Runes.named(word)
-		if not rune in known or cells.size() >= CAP:
+		var rune := _rune_called(word)
+		if cells.size() >= CAP:
 			rune = &""
 		cells.append(rune)
+		if rune != &"":
+			words.append(names[rune])
 	_cells[slot] = cells
+	_chants[slot] = "" if &"" in cells else Voice.phrase(words)
 	queue_redraw()
 
 
+## The rune in the book that the player calls [param word], or &"".
+func _rune_called(word: String) -> StringName:
+	for rune in known:
+		if _same(word, names[rune]):
+			return rune
+	return &""
+
+
+func _same(a: String, b: String) -> bool:
+	return a.strip_edges().to_lower() == b.strip_edges().to_lower()
+
+
+## The spell being written becomes the ready one. Moving through the lines
+## does not, or reaching the Runes page would change it.
 func _on_spell_changed(_text: String, slot: int) -> void:
+	select(slot)
 	_read(slot)
 
 
@@ -175,10 +278,29 @@ func _on_name_submitted(word: String) -> void:
 	_entry.clear()
 	var named := unlock(word)
 	_fresh = known.back() if named else &""
-	# The field flashes to say whether the name meant anything.
-	_entry.modulate = LIT_COLOR if named else FAIL_COLOR
-	create_tween().tween_property(_entry, "modulate", Color.WHITE, 0.5)
+	_flash(_entry, named)  # says whether the name meant anything
 	queue_redraw()
+
+
+func _on_rename_submitted(word: String, rune: StringName) -> void:
+	var field := _name_fields[known.find(rune)]
+	var renamed := _same(word, names[rune]) or rename(rune, word)
+	field.text = names[rune]
+	field.caret_column = field.text.length()
+	_flash(field, renamed)
+	queue_redraw()
+
+
+## Leaving a name half changed is the same as entering it.
+func _on_rename_left(rune: StringName) -> void:
+	var field := _name_fields[known.find(rune)]
+	if field.text != names[rune]:
+		_on_rename_submitted(field.text, rune)
+
+
+func _flash(line: LineEdit, ok: bool) -> void:
+	line.modulate = LIT_COLOR if ok else FAIL_COLOR
+	create_tween().tween_property(line, "modulate", Color.WHITE, 0.5)
 
 
 func _set_edge(strength: float) -> void:
@@ -190,15 +312,10 @@ func _set_open(open: bool) -> void:
 	_open = open
 	_fresh = &""
 	_entry.clear()
-	_entry.visible = open
-	for field in _fields:
-		field.visible = open
+	_turn_to(Page.SPELLS)
 	if open:
 		# Nothing to write a spell with yet: start in the naming field.
-		var first := _entry if known.is_empty() else _fields[active]
-		first.grab_focus()
-		first.edit()
-		first.caret_column = first.text.length()
+		_focus(_entry if known.is_empty() else _fields[active])
 	else:
 		get_viewport().gui_release_focus()
 	mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
@@ -206,16 +323,47 @@ func _set_open(open: bool) -> void:
 	queue_redraw()
 
 
-## Moves the keyboard to the next line of the book: the naming field, then
-## the five spells.
-func _step_focus(by: int) -> void:
+func _turn_to(page: Page) -> void:
+	_page = page
+	_show_page()
+	queue_redraw()
+
+
+## Shows the lines of the open page and hides the rest.
+func _show_page() -> void:
+	_entry.visible = _open
+	for field in _fields:
+		field.visible = _open and _page == Page.SPELLS
+	for field in _name_fields:
+		field.visible = _open and _page == Page.RUNES
+
+
+## The lines of the open page, top to bottom.
+func _lines() -> Array[LineEdit]:
 	var lines: Array[LineEdit] = [_entry]
-	lines.append_array(_fields)
-	var at := lines.find(get_viewport().gui_get_focus_owner())
-	var next := lines[clampi(at + by, 0, lines.size() - 1)]
-	next.grab_focus()
-	next.edit()  # focus that arrives while an arrow key is down does not start editing
-	next.caret_column = next.text.length()
+	lines.append_array(_fields if _page == Page.SPELLS else _name_fields)
+	return lines
+
+
+## Moves the keyboard to the next line of the book. Past the last spell it
+## turns to the Runes page, and up from the top of that, back again.
+func _step_focus(by: int) -> void:
+	var lines := _lines()
+	var at := lines.find(get_viewport().gui_get_focus_owner()) + by
+	if at >= lines.size() and _page == Page.SPELLS:
+		_turn_to(Page.RUNES)
+		_focus(_lines()[mini(1, _name_fields.size())])
+	elif at < 0 and _page == Page.RUNES:
+		_turn_to(Page.SPELLS)
+		_focus(_fields.back())
+	else:
+		_focus(lines[clampi(at, 0, lines.size() - 1)])
+
+
+func _focus(line: LineEdit) -> void:
+	line.grab_focus()
+	line.edit()  # focus that arrives while an arrow key is down does not start editing
+	line.caret_column = line.text.length()
 
 
 func _line(placeholder: String, max_length: int) -> LineEdit:
@@ -235,6 +383,9 @@ func _place() -> void:
 	for slot in SLOTS:
 		_fields[slot].size = FIELD_SIZE
 		_fields[slot].position = _row_origin(slot) + Vector2(NUMBER_WIDTH, 0.0)
+	for i in _name_fields.size():
+		_name_fields[i].size = NAME_SIZE
+		_name_fields[i].position = _name_origin(i) + Vector2(SMALL + 16.0, 0.0)
 
 
 func _draw() -> void:
@@ -244,22 +395,19 @@ func _draw() -> void:
 
 	if _open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.55))
-		for i in known.size():
-			var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
-			var rect := _known_rect(i)
-			_draw_cell(known[i], rect, color, 2.0)
-			draw_string(font, rect.position + Vector2(-SMALL_GAP, SMALL + 14.0),
-					Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_CENTER,
-					SMALL + SMALL_GAP * 2.0, 12, color)
-		for slot in SLOTS:
-			var origin := _row_origin(slot)
-			draw_string(font, origin + Vector2(0.0, 25.0), str(slot + 1),
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
-					LIT_COLOR if slot == active else DIM_COLOR)
-			var x := origin.x + NUMBER_WIDTH + FIELD_SIZE.x + 20.0
-			for i in mini(_cells[slot].size(), CAP + 2):
-				_draw_cell(_cells[slot][i], Rect2(x + i * (SMALL + SMALL_GAP), origin.y + 1.0,
-						SMALL, SMALL), IDLE_COLOR, 2.0)
+		for page in [Page.SPELLS, Page.RUNES]:
+			var rect := _heading_rect(page)
+			var color := IDLE_COLOR if page == _page else DIM_COLOR
+			draw_string(font, rect.position + Vector2(0.0, 22.0),
+					"Spells" if page == Page.SPELLS else "Runes",
+					HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, color)
+			if page == _page:
+				draw_line(rect.position + Vector2(20.0, rect.size.y),
+						rect.end - Vector2(20.0, 0.0), color, 2.0)
+		if _page == Page.SPELLS:
+			_draw_spells(font)
+		else:
+			_draw_runes(font)
 
 	# The ready spell, and which of the five it is.
 	var shown := mini(_cells[active].size(), CAP + 2)
@@ -274,6 +422,37 @@ func _draw() -> void:
 				str(slot + 1), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
 
 
+## The Spells page: the runes in the book for reference, then the five spells.
+func _draw_spells(font: Font) -> void:
+	for i in known.size():
+		var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
+		var rect := _known_rect(i)
+		_draw_cell(known[i], rect, color, 2.0)
+		draw_string(font, rect.position + Vector2(-SMALL_GAP * 2.0, SMALL + 14.0),
+				names[known[i]], HORIZONTAL_ALIGNMENT_CENTER,
+				SMALL + SMALL_GAP * 4.0, 12, color)
+	for slot in SLOTS:
+		var origin := _row_origin(slot)
+		draw_string(font, origin + Vector2(0.0, 25.0), str(slot + 1),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
+				LIT_COLOR if slot == active else DIM_COLOR)
+		var x := origin.x + NUMBER_WIDTH + FIELD_SIZE.x + 20.0
+		for i in mini(_cells[slot].size(), CAP + 2):
+			_draw_cell(_cells[slot][i], Rect2(x + i * (SMALL + SMALL_GAP), origin.y + 1.0,
+					SMALL, SMALL), IDLE_COLOR, 2.0)
+
+
+## The Runes page: each rune in the book beside the name it goes by, with
+## its true name after it.
+func _draw_runes(font: Font) -> void:
+	for i in known.size():
+		var origin := _name_origin(i)
+		var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
+		_draw_cell(known[i], Rect2(origin + Vector2(0.0, 1.0), Vector2(SMALL, SMALL)), color, 2.0)
+		draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0, 24.0),
+				Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM_COLOR)
+
+
 ## Draws a rune, or the mark that stands for a word the book cannot read.
 func _draw_cell(rune: StringName, rect: Rect2, color: Color, width: float) -> void:
 	if rune == &"":
@@ -284,12 +463,23 @@ func _draw_cell(rune: StringName, rect: Rect2, color: Color, width: float) -> vo
 		Glyph.draw(self, Runes.strokes(rune), rect.grow(-5.0), color, width)
 
 
+func _heading_rect(page: Page) -> Rect2:
+	var x := size.x / 2.0 + (page - Page.size() / 2.0) * HEADING_SIZE.x
+	return Rect2(Vector2(x, HEADING_TOP), HEADING_SIZE)
+
+
 func _row_origin(slot: int) -> Vector2:
 	var width := NUMBER_WIDTH + FIELD_SIZE.x + 20.0 + CAP * (SMALL + SMALL_GAP)
 	return Vector2((size.x - width) / 2.0, BOOK_TOP + SMALL + 100.0 + slot * ROW_PITCH)
 
 
+## Where the row of the [param index]th rune starts on the Runes page.
+func _name_origin(index: int) -> Vector2:
+	var width := SMALL + 16.0 + NAME_SIZE.x + 14.0 + 60.0
+	return Vector2((size.x - width) / 2.0, BOOK_TOP + SMALL + 90.0 + index * NAME_PITCH)
+
+
 func _known_rect(index: int) -> Rect2:
-	var pitch := SMALL + SMALL_GAP * 3.0
+	var pitch := SMALL + SMALL_GAP * 5.0
 	var width := known.size() * pitch
-	return Rect2((size.x - width) / 2.0 + index * pitch + SMALL_GAP * 1.5, BOOK_TOP, SMALL, SMALL)
+	return Rect2((size.x - width) / 2.0 + index * pitch + SMALL_GAP * 2.5, BOOK_TOP, SMALL, SMALL)

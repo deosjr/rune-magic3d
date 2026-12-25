@@ -6,6 +6,7 @@ const Pickable := preload("res://pickable.gd")
 const Slate := preload("res://ui/slate.gd")
 const Spell := preload("res://magic/spell.gd")
 const Things := preload("res://magic/things.gd")
+const Voice := preload("res://magic/voice.gd")
 
 const SPEED := 5.0
 const JUMP_VELOCITY := 4.5
@@ -139,11 +140,13 @@ func drop() -> void:
 	held = null
 
 
-## Casts the ready spell from yourself: you are both caster and origin.
+## Casts the ready spell from yourself, saying it aloud: you are both caster
+## and origin.
 func cast() -> void:
 	if slate.misspelled():
 		slate.show_cast(false)
 		return
+	Voice.speak(slate.chant())
 	var result := Spell.cast(slate.spell(), self, self)
 	Spell.show(result)
 	slate.show_cast(result.ok())

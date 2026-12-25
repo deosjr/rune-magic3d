@@ -175,8 +175,10 @@ func _run() -> void:
 	check("a typed spell is read as runes", Array(slate.spell()) == [&"push", &"this"] and not slate.misspelled())
 	spell("  SHU   Beh ")
 	check("case and extra spaces do not matter", Array(slate.spell()) == [&"push", &"this"])
+	check("its chant is the names as one phrase", slate.chant() == "shu beh")
 	spell("shu lu")
 	check("a rune not yet named is marked", slate.misspelled())
+	check("a marked spell has no chant", slate.chant() == "")
 	spell("push this")
 	check("the internal ids are marked too", slate.misspelled())
 	spell("lu beh")
@@ -192,6 +194,28 @@ func _run() -> void:
 	check("selecting a slot readies its spell", Array(slate.spell()) == [&"pull", &"this"])
 	slate.select(0)
 	check("and back", Array(slate.spell()) == [&"push", &"this"])
+
+	print("Renaming")
+	check("a rune starts out going by its true name", slate.name_of(&"push") == "SHU")
+	check("it can be given another", slate.rename(&"push", " Fus ") and slate.name_of(&"push") == "Fus")
+	check("spells already written follow the rename",
+			slate.text_of(0) == "Fus beh" and slate.text_of(2) == "lu beh"
+			and Array(slate.spell()) == [&"push", &"this"] and not slate.misspelled())
+	check("the chant uses the given name", slate.chant() == "fus beh")
+	spell("shu beh")
+	check("the true name no longer works in a spell", slate.misspelled())
+	spell("FUS beh")
+	check("the given name does, in any case", Array(slate.spell()) == [&"push", &"this"])
+	check("the true name is still what unlocks a rune", not slate.unlock("fus") and not slate.unlock("shu"))
+	check("two runes cannot share a name",
+			not slate.rename(&"this", "fus") and not slate.rename(&"push", "BEH")
+			and slate.name_of(&"this") == "BEH")
+	check("a name cannot be the true name of a rune not yet in the book",
+			not slate.rename(&"push", "ku") and slate.name_of(&"push") == "Fus")
+	check("a name is one word",
+			not slate.rename(&"push", "") and not slate.rename(&"push", "fus ro")
+			and not slate.rename(&"cast", "zap"))
+	check("a rune can take its true name back", slate.rename(&"push", "shu") and slate.text_of(0) == "shu beh")
 	check("every rune has a distinct name", slate.unlock("em") and slate.unlock("mu")
 			and slate.unlock("zu") and slate.unlock("ku") and slate.unlock("rit")
 			and slate.known.size() == Runes.ALL.size())
