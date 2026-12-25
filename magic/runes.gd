@@ -1,24 +1,26 @@
 extends RefCounted
 ## The rune vocabulary of the Lisp magic system.
 ##
-## Each rune has a name (the word the player types to add it to their
-## spellbook), an arity (how many runes it consumes after itself), a cost
-## (mana paid when it is evaluated, not when it is written) and a glyph. The
-## ids below are only used in code; the player never sees them. Glyphs
-## are strokes on a unit square with y pointing down, so the same data draws
-## the rune on the 2D slate and on objects in the world.
+## Each rune has a name (the word the player types), an arity (how many
+## expressions it takes after itself), a cost (mana paid when it is
+## evaluated, not when it is written) and a glyph. The ids below are only
+## used in code; the player never sees them. Glyphs are strokes on a unit
+## square with y pointing down, so the same data draws the rune on the HUD
+## and on objects in the world.
 ##
-## Verbs carry an open bracket on their right side: one per argument they are
-## hungry for. Nouns have none.
+## Runes that take arguments carry an open bracket on their right side for
+## each one. Nouns have none.
 
 const THIS := &"this"
 const CASTER := &"caster"
 const ORIGIN := &"origin"
 const PUSH := &"push"
 const PULL := &"pull"
+const CAST := &"cast"
+const QUOTE := &"quote"
+const INSCRIBE := &"inscribe"
 
-## Order in which the slate offers them.
-const ALL: Array[StringName] = [PUSH, PULL, THIS, CASTER, ORIGIN]
+const ALL: Array[StringName] = [PUSH, PULL, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE]
 
 const DEFS := {
 	THIS: {
@@ -67,6 +69,39 @@ const DEFS := {
 		"strokes": [
 			[Vector2(0.4, 0.25), Vector2(0.12, 0.5), Vector2(0.4, 0.75)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Cast is eval: it runs the spell it is given.
+	CAST: {
+		"name": "ZU",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.1, 0.78), Vector2(0.26, 0.22), Vector2(0.42, 0.78)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Quote holds the expression after it back from being evaluated.
+	QUOTE: {
+		"name": "KU",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.1, 0.32), Vector2(0.42, 0.32), Vector2(0.42, 0.68),
+					Vector2(0.1, 0.68), Vector2(0.1, 0.32)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Inscribe writes a spell on a thing: first the thing, then the spell.
+	INSCRIBE: {
+		"name": "RIT",
+		"arity": 2,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.06, 0.78), Vector2(0.4, 0.78)],
+			[Vector2(0.23, 0.78), Vector2(0.23, 0.22)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
 		],
 	},
 }

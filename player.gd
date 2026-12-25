@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## First-person controller: walk, look, point at things, carry them, and cast
-## the spell on the slate, either from yourself or through an inscribed thing.
+## the ready spell. Everything else magic does, it does through that spell.
 
 const Pickable := preload("res://pickable.gd")
 const Slate := preload("res://ui/slate.gd")
@@ -14,11 +14,9 @@ const SIGHT := 20.0         ## How far away you can indicate a thing (m).
 const REACH := 4.0          ## How far away you can grab one (m).
 const HOLD_DISTANCE := 2.0  ## How far in front of the camera a held object floats (m).
 const HOLD_STIFFNESS := 12.0
-const MANA := 4             ## Rune evaluations a spell cast by hand can pay for.
 const KNOCK_FRICTION := 30.0
 
 var slate: Slate
-var prompt: Label     ## Shows the keys that work on what we point at.
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var held: Pickable    ## What we are carrying, or null.
@@ -45,7 +43,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if slate.is_open():
-		return  # the keyboard is busy naming runes
+		return  # the keyboard is busy writing spells
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 	if event is InputEventMouseMotion and captured:
@@ -66,16 +64,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_E:
-				inscribe()
-			KEY_F:
-				set_off()
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+				slate.select(event.physical_keycode - KEY_1)
 
 
 func _physics_process(delta: float) -> void:
 	_move(delta)
 	_update_target()
-	_update_prompt()
 	_carry()
 
 
@@ -120,17 +115,6 @@ func _update_target() -> void:
 		target = new_target
 
 
-## Names the keys for writing on the thing we point at, if it can be written on.
-func _update_prompt() -> void:
-	var inscription := Things.inscription_of(target)
-	if inscription == null or slate.is_open():
-		prompt.text = ""
-	elif inscription.runes.is_empty():
-		prompt.text = "E write"
-	else:
-		prompt.text = "E write · F set off"
-
-
 ## Pulls the held object toward a point in front of the camera. It stays a
 ## normal rigid body, so it still collides with the room and other objects.
 func _carry() -> void:
@@ -155,24 +139,14 @@ func drop() -> void:
 	held = null
 
 
-## Casts the slate's spell from yourself: you are both caster and origin.
+## Casts the ready spell from yourself: you are both caster and origin.
 func cast() -> void:
-	slate.play(Spell.cast(slate.runes, self, self, MANA))
-
-
-## Writes the slate's spell onto the thing we are pointing at.
-func inscribe() -> void:
-	var inscription := Things.inscription_of(target)
-	if inscription != null:
-		inscription.inscribe(slate.runes)
-
-
-## Sets off the inscription on the thing we are pointing at. We caused it, so
-## we are its caster; the thing is its origin.
-func set_off() -> void:
-	var inscription := Things.inscription_of(target)
-	if inscription != null:
-		inscription.fire(self)
+	if slate.misspelled():
+		slate.show_cast(false)
+		return
+	var result := Spell.cast(slate.spell(), self, self)
+	Spell.show(result)
+	slate.show_cast(result.ok())
 
 
 ## What the player is indicating: what they hold, or else what they look at.
@@ -182,6 +156,12 @@ func indicated() -> Node3D:
 
 func magic_flash() -> void:
 	slate.flash_edge()
+
+
+## The spell you carry is the one you have ready, so casting you casts it.
+func magic_spell() -> Array[StringName]:
+	var none: Array[StringName] = []
+	return none if slate.misspelled() else slate.spell()
 
 
 func magic_impulse(shove: Vector3) -> void:

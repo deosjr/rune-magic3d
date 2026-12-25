@@ -53,7 +53,6 @@ func _ready() -> void:
 	_inscription.name = "Inscription"
 	_inscription.sockets = sockets
 	_inscription.glyph_size = 0.5
-	_inscription.mana = sockets
 	_inscription.position.y = SIZE.y
 	_inscription.rotation.x = -PI / 2.0
 	add_child(_inscription)

@@ -41,9 +41,12 @@ func _ready() -> void:
 
 	_room_push()
 	_room_pull()
-	_room_write()
+	_room_inscribe()
 	_room_plate()
+	_room_gaze()
+	_room_cast()
 	_room_caster()
+	_room_incantation()
 	_room_end()
 
 	_spawn_player(_add_hud())
@@ -71,38 +74,69 @@ func _room_pull() -> void:
 	_add_cube(room + Vector3(3.0, 0.35, -1.0), 0.7, Color(0.85, 0.25, 0.2))
 
 
-## Room 3: writing on things. The door is up on a ledge beside a blank statue
-## whose gaze rests on the floor. `pull this` on it, then step into the gaze:
-## its `this` is what it sees.
-func _room_write() -> void:
-	var ledge := 2.2
-	var room := _add_room(ledge, AWAY)
-	_add_statue("Room3Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, -30.0, [])
+## Room 3: writing. A statue carries a long spell and stares at a blank
+## plate. The first thing to leave its gaze makes it see the plate anew, and
+## it writes `push this` there for all to see. The tablet names the two new
+## runes; the written plate is the way up to the door.
+func _room_inscribe() -> void:
+	var room := _add_room(2.5, AWAY)
+	_add_statue("Room3Statue", room + Vector3(-5.4, 0.0, 0.0), EAST, -15.8,
+			[Runes.INSCRIBE, Runes.THIS, Runes.QUOTE, Runes.PUSH, Runes.THIS])
+	_add_plate("Room3Plate", room)
+	_add_tablet(room + Vector3(2.5, 1.4, -1.97), [Runes.INSCRIBE, Runes.QUOTE])  # on the ledge face
 
 
-## Room 4: a different holder. A higher ledge and a blank pressure plate.
-## `push this` on the plate launches whatever lands on it.
+## Room 4: writing it yourself. The same ledge and a blank plate, but no
+## statue to write on it: the spell from the room before, copied as it was.
 func _room_plate() -> void:
 	var room := _add_room(2.5, TOWARD)
-	var plate := Plate.new()
-	plate.name = "Room4Plate"
-	plate.position = room
-	add_child(plate)
+	_add_plate("Room4Plate", room)
 	_add_cube(room + Vector3(-3.0, 0.3, 2.0), 0.6, Color(0.9, 0.75, 0.2))
 
 
-## Room 5: caster and origin. The statue on the ledge stares at a cube on a
-## high shelf, so nothing can step into its gaze: it has to be set off from
-## below. `pull caster` brings you up, `pull origin` does nothing, and
-## `pull this` only fetches the cube.
+## Room 5: a different holder. The door is up on a ledge beside a blank
+## statue whose gaze rests on the floor. The copied spell with one rune
+## changed puts `pull this` on it; then step into the gaze: its `this` is
+## what it sees.
+func _room_gaze() -> void:
+	var ledge := 2.2
+	var room := _add_room(ledge, AWAY)
+	_add_statue("Room5Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, -30.0, [])
+
+
+## Room 6: cast. The statue on the ledge stares at the sky, so nothing can
+## step into its gaze, and its spell is carved in: `pull` and a rune not met
+## yet. The tablet names cast. `cast this` at the statue sets its spell off,
+## and that spell brings you up.
+func _room_cast() -> void:
+	var ledge := 2.2
+	var room := _add_room(ledge, AWAY)
+	_add_statue("Room6Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, 20.0,
+			[Runes.PULL, Runes.CASTER])
+	_add_tablet(room + Vector3(2.5, 1.3, -1.97), [Runes.CAST])  # on the ledge face
+
+
+## Room 7: caster and origin. The same ledge, but the statue is blank and
+## stares at a cube on a high shelf. The tablet names the rune from the room
+## before and its mirror image. `pull caster` brings you up, `pull origin`
+## does nothing, and `pull this` only fetches the cube.
 func _room_caster() -> void:
 	var ledge := 2.2
 	var room := _add_room(ledge, AWAY)
-	_add_statue("Room5Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, 0.0, [])
+	_add_statue("Room7Statue", room + Vector3(-3.0, ledge, -3.5), SOUTH, 0.0, [])
 	_add_tablet(room + Vector3(2.5, 1.3, -1.97), [Runes.CASTER, Runes.ORIGIN])  # on the ledge face
-	_add_static_box("Room5Shelf", Vector3(1.2, 0.2, 1.0),
+	_add_static_box("Room7Shelf", Vector3(1.2, 0.2, 1.0),
 			room + Vector3(-3.0, 3.7, 5.25), LEDGE_COLOR)  # too high to jump onto
 	_add_cube(room + Vector3(-3.0, 4.2, 5.25), 0.8, Color(0.6, 0.35, 0.8))
+
+
+## Room 8: a longer spell. The statue by the entrance shoves you just as the
+## first one did, but with two more runes in front. Nothing explains them;
+## the spell can be copied and works as written.
+func _room_incantation() -> void:
+	var room := _add_room(0.0, AWAY)
+	_add_statue("Room8Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
+			[Runes.CAST, Runes.QUOTE, Runes.PUSH, Runes.THIS])
 
 
 func _room_end() -> void:
@@ -196,7 +230,8 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
 
 
 ## Adds a statue looking along [param yaw], its gaze tilted by [param pitch]
-## degrees (negative is down), carrying [param spell].
+## degrees (negative is down), carrying [param spell]. It has two sockets,
+## or as many as its spell needs.
 func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array) -> void:
 	var statue := Statue.new()
 	statue.name = node_name
@@ -204,7 +239,15 @@ func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spel
 	statue.rotation.y = yaw
 	statue.gaze_pitch = deg_to_rad(pitch)
 	statue.spell = spell
+	statue.sockets = maxi(statue.sockets, spell.size())
 	add_child(statue)
+
+
+func _add_plate(node_name: String, pos: Vector3) -> void:
+	var plate := Plate.new()
+	plate.name = node_name
+	plate.position = pos
+	add_child(plate)
 
 
 ## Adds a tablet facing south that shows the given runes with their names.
@@ -215,23 +258,18 @@ func _add_tablet(pos: Vector3, runes: Array) -> void:
 	add_child(tablet, true)
 
 
-func _spawn_player(hud: Array) -> void:
+func _spawn_player(slate: Slate) -> void:
 	var player := Player.new()
 	player.name = "Player"
-	player.slate = hud[0]
-	player.prompt = hud[1]
+	player.slate = slate
 	player.position = Vector3(0.0, 1.0, 4.0)
 	add_child(player)
 
 
-## Builds the HUD and returns [slate, prompt label].
-func _add_hud() -> Array:
+## Builds the HUD and returns the spellbook.
+func _add_hud() -> Slate:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-
-	var slate := Slate.new()
-	slate.name = "Slate"
-	layer.add_child(slate)
 
 	var dot := ColorRect.new()
 	dot.color = Color.WHITE
@@ -240,24 +278,18 @@ func _add_hud() -> Array:
 	layer.add_child(dot)
 	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
-	# Just under the crosshair: keys that only matter for what you point at.
-	var prompt := Label.new()
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(prompt)
-	prompt.set_anchors_preset(Control.PRESET_CENTER)
-	prompt.offset_left = -200.0
-	prompt.offset_right = 200.0
-	prompt.offset_top = 22.0
-	prompt.offset_bottom = 48.0
+	# Above the crosshair, so the open book covers it.
+	var slate := Slate.new()
+	slate.name = "Slate"
+	layer.add_child(slate)
 
 	var hint := Label.new()
 	hint.text = ("WASD move · Space jump · Left click grab/drop · Tab spellbook · "
-			+ "Right click cast · Esc free mouse")
+			+ "1-5 choose spell · Right click cast · Esc free mouse")
 	hint.position = Vector2(12.0, 8.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hint)
-	return [slate, prompt]
+	return slate
 
 
 ## Gives a physics body a box collider and, unless the colour is fully

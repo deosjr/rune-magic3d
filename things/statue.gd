@@ -3,12 +3,15 @@ extends StaticBody3D
 ## sight, and its inscription fires when something new enters that gaze.
 ##
 ## It looks along local -Z, tilted down by [member gaze_pitch]. A faint beam
-## shows where it is looking.
+## shows where it is looking. It is as wide as the spell it has room for. A
+## statue that comes with a spell has it carved in and cannot be rewritten.
 
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
 
-const SIZE := Vector3(1.0, 2.0, 0.7)
+const HEIGHT := 2.0
+const DEPTH := 0.7
+const GLYPH_SIZE := 0.36
 const EYE_HEIGHT := 1.7
 const GAZE_RANGE := 14.0
 
@@ -19,31 +22,34 @@ var spell: Array = []  ## Rune ids it carries from the start.
 var _eye: Node3D
 var _beam: MeshInstance3D
 var _seen: Node3D
+var _looked := false  ## False until its first look around.
 var _inscription: Inscription
 
 
 func _ready() -> void:
 	add_to_group(Things.GROUP)
+	var pitch := GLYPH_SIZE * 1.25  # as the inscription spaces its sockets
+	var size := Vector3(maxf(1.0, sockets * pitch + 0.1), HEIGHT, DEPTH)
 
 	var box := BoxMesh.new()
-	box.size = SIZE
+	box.size = size
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.36, 0.36, 0.4)
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box
 	mesh.material_override = material
-	mesh.position.y = SIZE.y / 2.0
+	mesh.position.y = HEIGHT / 2.0
 	add_child(mesh)
 
 	var shape := BoxShape3D.new()
-	shape.size = SIZE
+	shape.size = size
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
-	collider.position.y = SIZE.y / 2.0
+	collider.position.y = HEIGHT / 2.0
 	add_child(collider)
 
 	_eye = Node3D.new()
-	_eye.position = Vector3(0.0, EYE_HEIGHT, -SIZE.z / 2.0)
+	_eye.position = Vector3(0.0, EYE_HEIGHT, -DEPTH / 2.0)
 	_eye.rotation.x = gaze_pitch
 	add_child(_eye)
 
@@ -66,12 +72,12 @@ func _ready() -> void:
 	_inscription = Inscription.new()
 	_inscription.name = "Inscription"
 	_inscription.sockets = sockets
-	_inscription.glyph_size = 0.36
-	_inscription.mana = sockets
-	_inscription.position = Vector3(0.0, 1.1, -SIZE.z / 2.0)
+	_inscription.glyph_size = GLYPH_SIZE
+	_inscription.position = Vector3(0.0, 1.1, -DEPTH / 2.0)
 	_inscription.rotation.y = PI
 	for rune: StringName in spell:
 		_inscription.runes.append(rune)
+	_inscription.sealed = not spell.is_empty()
 	add_child(_inscription)
 
 
@@ -90,10 +96,12 @@ func _physics_process(_delta: float) -> void:
 	_beam.position.z = -length / 2.0
 	_beam.scale.z = length
 
+	# What it sees on its first look was always there; it did not enter.
 	if now_seen != _seen:
 		_seen = now_seen
-		if _seen != null:
+		if _seen != null and _looked:
 			_inscription.fire(_seen)
+	_looked = true
 
 
 func indicated() -> Node3D:

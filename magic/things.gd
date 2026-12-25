@@ -8,6 +8,7 @@ extends RefCounted
 ##   magic_impulse(velocity: Vector3)     be shoved by a spell
 ##   indicated() -> Node3D                the thing it is indicating, or null
 ##   magic_flash()                        show that a rune just stood for it
+##   magic_spell() -> Array[StringName]   the spell it carries, if not inscribed
 ## and optionally a child node named "Inscription" that holds a spell.
 
 const GROUP := &"things"
@@ -54,6 +55,29 @@ static func inscription_of(thing: Node3D) -> Node3D:
 	if thing == null:
 		return null
 	return thing.get_node_or_null("Inscription") as Node3D
+
+
+## The spell a thing carries, for casting it. Empty if it has none.
+static func spell_of(thing: Node3D) -> Array[StringName]:
+	if thing.has_method("magic_spell"):
+		return thing.magic_spell()
+	var none: Array[StringName] = []
+	var inscription := inscription_of(thing)
+	return inscription.runes if inscription != null else none
+
+
+## Writes a spell on a thing. Returns false if it has nowhere to write, the
+## spell does not fit, or what is written there is sealed.
+static func inscribe(thing: Node3D, spell: Array[StringName]) -> bool:
+	var inscription := inscription_of(thing)
+	return inscription != null and inscription.inscribe(spell)
+
+
+## Lets a thing show that the spell written on it was just cast.
+static func show_cast(thing: Node3D, ok: bool) -> void:
+	var inscription := inscription_of(thing)
+	if inscription != null:
+		inscription.show_cast(ok)
 
 
 ## Makes a thing glow faintly, to show it is being indicated.
