@@ -15,7 +15,7 @@ extends RefCounted
 ##
 ## A fizzle stops everything, but what was already carried out stays done.
 ## An effect that cannot be carried out, such as writing a spell where it
-## does not fit, is a fizzle too.
+## does not fit or beyond the reach of inscribe, is a fizzle too.
 ##
 ## The world supplies the context: who caused the cast (caster) and what it
 ## comes out of (origin). `this` is whatever the origin is indicating.
@@ -29,6 +29,7 @@ const Things := preload("res://magic/things.gd")
 const Effects := preload("res://magic/effects.gd")
 
 const BUDGET := 16             ## Rune evaluations one trigger can pay for.
+const INSCRIBE_RANGE := 4.0    ## How far from its origin a spell can be written (m).
 const PUSH_SPEED := 8.0        ## m/s given to a pushed thing.
 const PULL_SPEED := 10.0       ## Roughly how fast a pulled thing travels (m/s).
 const PULL_MIN_TIME := 0.45    ## Shortest flight of a pulled thing (s).
@@ -221,9 +222,13 @@ func _perform(effect: Effect) -> void:
 			path = _pull(effect.thing, effect.origin)
 		Runes.INSCRIBE:
 			var to := Things.center(effect.thing)
-			path = [Things.point_toward(effect.origin, to), to]
-			if not Things.inscribe(effect.thing, effect.spell):
+			var from := Things.point_toward(effect.origin, to)
+			if from.distance_to(to) > INSCRIBE_RANGE:
+				to = from + (to - from).normalized() * INSCRIBE_RANGE
+				_result.fizzled = true  # it falls short
+			elif not Things.inscribe(effect.thing, effect.spell):
 				_result.fizzled = true  # nowhere to write it, or no room
+			path = [from, to]
 	_result.shown.append({"pulse": path})
 
 

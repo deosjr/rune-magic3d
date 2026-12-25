@@ -1,8 +1,13 @@
 extends Node3D
-## Builds the whole game in code: a row of puzzle rooms running north (-Z),
-## each closed by a door that is the goal of that room, plus the player and
-## the HUD. Nothing here is precious; move things into scenes in the editor
-## once you know what you want to keep.
+## Builds the whole game in code: a hub with wings leading off it, plus the
+## player and the HUD. A wing is a row of rooms, each closed by a door that
+## is the goal of that room. Lessons run north of the hub and puzzles east,
+## so a player who knows the runes can walk straight to the puzzles.
+##
+## Every wing is built as if it ran north (-Z) and then turned as a whole, so
+## room code can keep saying north, south, east and west.
+## Nothing here is precious; move things into scenes in the editor once you
+## know what you want to keep.
 
 const Player := preload("res://player.gd")
 const Pickable := preload("res://pickable.gd")
@@ -14,9 +19,10 @@ const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 
 const ROOM_SIZE := 12.0
-const WALL_HEIGHT := 7.0
+const WALL_HEIGHT := 8.0
 const WALL_THICKNESS := 0.5
 const DOORWAY_WIDTH := 1.3
+const HUB := Vector3(0.0, 0.0, ROOM_SIZE)  ## Centre of the hub's floor.
 
 const AWAY := 1     ## Door swings out of the room: push it from inside.
 const TOWARD := -1  ## Door swings into the room: pull it from inside.
@@ -24,21 +30,23 @@ const TOWARD := -1  ## Door swings into the room: pull it from inside.
 const SOUTH := PI          ## Yaw that makes a statue look back into its room.
 const EAST := -PI / 2.0
 
+const HIGH_LEDGE := 4.5    ## Too high to be launched onto, or to write on from the floor.
+const PEN_SPELL := [Runes.INSCRIBE, Runes.THIS, Runes.QUOTE, Runes.PULL, Runes.THIS]
+
 const FLOOR_COLOR := Color(0.35, 0.35, 0.38)
 const WALL_COLOR := Color(0.75, 0.72, 0.65)
 const LEDGE_COLOR := Color(0.5, 0.48, 0.45)
+const SIGN_COLOR := Color(1.0, 0.62, 0.1)
 
-var _room_count := 0
+var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
+var _room_count := 0  ## Rooms in that wing so far.
 
 
 func _ready() -> void:
 	_add_lighting()
+	_add_hub()
 
-	# South wall of the first room; every room after that shares a wall with
-	# the room before it.
-	_add_static_box("WallSouth", Vector3(ROOM_SIZE, WALL_HEIGHT, WALL_THICKNESS),
-			Vector3(0.0, WALL_HEIGHT / 2.0, ROOM_SIZE / 2.0), WALL_COLOR)
-
+	_start_wing("Lessons", HUB + Vector3(0.0, 0.0, -ROOM_SIZE), 0.0)
 	_room_push()
 	_room_pull()
 	_room_inscribe()
@@ -47,6 +55,14 @@ func _ready() -> void:
 	_room_cast()
 	_room_caster()
 	_room_incantation()
+	_room_end()
+
+	# Puzzles teach nothing new: each needs the runes put together.
+	_start_wing("Puzzles", HUB + Vector3(ROOM_SIZE, 0.0, 0.0), -PI / 2.0)
+	_puzzle_leg_up()
+	_puzzle_clear_the_view()
+	_puzzle_pen(PEN_SPELL)
+	_puzzle_pen([])
 	_room_end()
 
 	_spawn_player(_add_hud())
@@ -80,7 +96,8 @@ func _room_pull() -> void:
 ## runes; the written plate is the way up to the door.
 func _room_inscribe() -> void:
 	var room := _add_room(2.5, AWAY)
-	_add_statue("Room3Statue", room + Vector3(-5.4, 0.0, 0.0), EAST, -15.8,
+	# Close enough to the plate for inscribe to reach it.
+	_add_statue("Room3Statue", room + Vector3(-3.4, 0.0, 0.0), EAST, -23.7,
 			[Runes.INSCRIBE, Runes.THIS, Runes.QUOTE, Runes.PUSH, Runes.THIS])
 	_add_plate("Room3Plate", room)
 	_add_tablet(room + Vector3(2.5, 1.4, -1.97), [Runes.INSCRIBE, Runes.QUOTE])  # on the ledge face
@@ -139,11 +156,116 @@ func _room_incantation() -> void:
 			[Runes.CAST, Runes.QUOTE, Runes.PUSH, Runes.THIS])
 
 
+## Puzzle 1: two movers. A carved `pull this` statue by the door looks out
+## over the room, its gaze too high to step or jump into. A blank plate lies
+## under it: `push this` there launches you into the gaze.
+func _puzzle_leg_up() -> void:
+	var room := _add_room(HIGH_LEDGE, AWAY)
+	_add_plate("Room1Plate", room + Vector3(-3.0, 0.0, 1.5))
+	_add_statue_looking_at("Room1Statue", room + Vector3(-3.0, HIGH_LEDGE, -3.5),
+			room + Vector3(-3.0, 4.7, 1.5), [Runes.PULL, Runes.THIS])
+
+
+## Puzzle 2: first thing only. The same statue looks down at the floor, but
+## a cube on a pillar sits in its gaze. Move the cube and the gaze lands
+## where you can step into it.
+func _puzzle_clear_the_view() -> void:
+	var room := _add_room(HIGH_LEDGE, TOWARD)
+	_add_static_box("Room2Pillar", Vector3(0.6, 3.2, 0.6), room + Vector3(-3.0, 1.6, -1.0),
+			LEDGE_COLOR)
+	_add_cube(room + Vector3(-3.0, 3.6, -1.0), 0.8, Color(0.85, 0.45, 0.2))
+	_add_statue_looking_at("Room2Statue", room + Vector3(-3.0, HIGH_LEDGE, -3.5),
+			room + Vector3(-3.0, 0.0, 2.5), [Runes.PULL, Runes.THIS])
+
+
+## Puzzles 3 and 4: writing at a distance. A blank statue stands on a pier in
+## front of the ledge, too high to write on, looking down at the floor.
+## Beside the pier a lower statue, the pen, looks up at it and is close
+## enough to write on it.
+##
+## With [param pen_spell] the pen is carved with it and only needs setting
+## off. Without, it is blank with five sockets: the spell that writes on the
+## upper statue has to be written on the pen first.
+func _puzzle_pen(pen_spell: Array) -> void:
+	var room := _add_room(HIGH_LEDGE, AWAY)
+	var label := "Room%d" % _room_count
+	var plinth := 1.4  # under the pen: too low to be a way up, too high to climb
+
+	# The pier is wide enough to walk round the statue to the ledge.
+	_add_static_box(label + "Pier", Vector3(2.4, HIGH_LEDGE, 2.6),
+			room + Vector3(1.6, HIGH_LEDGE / 2.0, -0.7), LEDGE_COLOR)
+	var upper := room + Vector3(1.0, HIGH_LEDGE, -0.5)
+	_add_statue_looking_at(label + "Upper", upper, room + Vector3(1.0, 0.0, 4.2), [])
+
+	var pen := room + Vector3(-0.95, plinth, -0.5)
+	_add_static_box(label + "Plinth", Vector3(Statue.DEPTH, plinth, 2.35),
+			pen + Vector3(0.0, -plinth / 2.0, 0.0), LEDGE_COLOR)
+	_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.5, 1.1, 0.0), pen_spell, 5)
+
+
 func _room_end() -> void:
 	_add_room(0.0, 0)
 
 
-## Adds the shell of the next room to the north and returns its centre at
+## The hub: an empty room with a solid wall to the south and west. Its other
+## two walls are the entrances of the wings.
+func _add_hub() -> void:
+	var half := ROOM_SIZE / 2.0
+	_wing = Node3D.new()
+	_wing.name = "Hub"
+	_wing.position = HUB
+	add_child(_wing)
+	_add_static_box("Floor", Vector3(ROOM_SIZE, WALL_THICKNESS, ROOM_SIZE),
+			Vector3(0.0, -WALL_THICKNESS / 2.0, 0.0), FLOOR_COLOR)
+	_add_static_box("Ceiling", Vector3(ROOM_SIZE, WALL_THICKNESS, ROOM_SIZE),
+			Vector3(0.0, WALL_HEIGHT + WALL_THICKNESS / 2.0, 0.0), Color.TRANSPARENT)
+	_add_static_box("WallSouth", Vector3(ROOM_SIZE, WALL_HEIGHT, WALL_THICKNESS),
+			Vector3(0.0, WALL_HEIGHT / 2.0, half), WALL_COLOR)
+	_add_static_box("WallWest", Vector3(WALL_THICKNESS, WALL_HEIGHT, ROOM_SIZE),
+			Vector3(-half, WALL_HEIGHT / 2.0, 0.0), WALL_COLOR)
+
+
+## Starts a new wing: a row of rooms whose first room is centred on
+## [param first_room], running the way [param yaw] turns north. The wall
+## behind that room gets an open doorway with the wing's name over it.
+func _start_wing(wing_name: String, first_room: Vector3, yaw: float) -> void:
+	_wing = Node3D.new()
+	_wing.name = wing_name
+	_wing.position = first_room
+	_wing.rotation.y = yaw
+	add_child(_wing)
+	_room_count = 0
+
+	var south := ROOM_SIZE / 2.0
+	_add_doorway_wall("Entry", south, 0.0)
+	var title := Label3D.new()
+	title.text = wing_name
+	title.font_size = 96
+	title.pixel_size = 0.005
+	title.outline_size = 0
+	title.modulate = SIGN_COLOR
+	title.position = Vector3(0.0, Door.HEIGHT + 0.6, south + WALL_THICKNESS / 2.0 + 0.01)
+	_wing.add_child(title)
+
+
+## Adds a wall across the wing at [param z] with a doorway in the middle,
+## its threshold [param sill_height] above the floor.
+func _add_doorway_wall(label: String, z: float, sill_height: float) -> void:
+	var side := (ROOM_SIZE - DOORWAY_WIDTH) / 2.0
+	var side_x := DOORWAY_WIDTH / 2.0 + side / 2.0
+	var top := sill_height + Door.HEIGHT
+	_add_static_box(label + "Left", Vector3(side, WALL_HEIGHT, WALL_THICKNESS),
+			Vector3(-side_x, WALL_HEIGHT / 2.0, z), WALL_COLOR)
+	_add_static_box(label + "Right", Vector3(side, WALL_HEIGHT, WALL_THICKNESS),
+			Vector3(side_x, WALL_HEIGHT / 2.0, z), WALL_COLOR)
+	_add_static_box(label + "Lintel", Vector3(DOORWAY_WIDTH, WALL_HEIGHT - top, WALL_THICKNESS),
+			Vector3(0.0, (WALL_HEIGHT + top) / 2.0, z), WALL_COLOR)
+	if sill_height > 0.0:
+		_add_static_box(label + "Sill", Vector3(DOORWAY_WIDTH, sill_height, WALL_THICKNESS),
+				Vector3(0.0, sill_height / 2.0, z), LEDGE_COLOR)
+
+
+## Adds the shell of the next room of the wing and returns its centre at
 ## floor level. The north wall gets a doorway with a door on a ledge of
 ## [param ledge_height] (0 for none); pass 0 for [param door_opens] for a
 ## solid wall instead.
@@ -174,25 +296,12 @@ func _add_room(ledge_height: float, door_opens: int) -> Vector3:
 				Vector3(0.0, WALL_HEIGHT / 2.0, north), WALL_COLOR)
 		return room
 
-	# North wall in pieces around the doorway: left, right, above, below.
-	var side := (ROOM_SIZE - DOORWAY_WIDTH) / 2.0
-	var side_x := DOORWAY_WIDTH / 2.0 + side / 2.0
-	var top := ledge_height + Door.HEIGHT
-	_add_static_box(label + "WallNorthLeft", Vector3(side, WALL_HEIGHT, WALL_THICKNESS),
-			Vector3(-side_x, WALL_HEIGHT / 2.0, north), WALL_COLOR)
-	_add_static_box(label + "WallNorthRight", Vector3(side, WALL_HEIGHT, WALL_THICKNESS),
-			Vector3(side_x, WALL_HEIGHT / 2.0, north), WALL_COLOR)
-	_add_static_box(label + "Lintel", Vector3(DOORWAY_WIDTH, WALL_HEIGHT - top, WALL_THICKNESS),
-			Vector3(0.0, (WALL_HEIGHT + top) / 2.0, north), WALL_COLOR)
-	if ledge_height > 0.0:
-		_add_static_box(label + "Sill", Vector3(DOORWAY_WIDTH, ledge_height, WALL_THICKNESS),
-				Vector3(0.0, ledge_height / 2.0, north), LEDGE_COLOR)
-
+	_add_doorway_wall(label + "WallNorth", north, ledge_height)
 	var door := Door.new()
 	door.name = label + "Door"
 	door.opens = door_opens
 	door.position = Vector3(-Door.WIDTH / 2.0, ledge_height, north)
-	add_child(door)
+	_wing.add_child(door)
 	return room
 
 
@@ -212,13 +321,13 @@ func _add_lighting() -> void:
 	add_child(world_env)
 
 
-## Adds an immovable box. A fully transparent colour makes it an invisible wall.
+## Adds an immovable box to what is being built. A fully transparent colour makes it an invisible wall.
 func _add_static_box(node_name: String, size: Vector3, pos: Vector3, color: Color) -> void:
 	var body := StaticBody3D.new()
 	body.name = node_name
 	body.position = pos
 	_attach_box(body, size, color)
-	add_child(body)
+	_wing.add_child(body)
 
 
 func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
@@ -226,28 +335,39 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
 	cube.position = pos
 	cube.mass = edge * edge * edge * 10.0
 	_attach_box(cube, Vector3.ONE * edge, color)
-	add_child(cube, true)
+	_wing.add_child(cube, true)
+
+
+## Adds a statue whose gaze passes through [param target].
+func _add_statue_looking_at(node_name: String, pos: Vector3, target: Vector3, spell: Array,
+		sockets := 2) -> void:
+	var toward := Vector3(target.x - pos.x, 0.0, target.z - pos.z).normalized()
+	var eye := pos + Vector3.UP * Statue.EYE_HEIGHT + toward * Statue.DEPTH / 2.0
+	var run := Vector2(target.x - eye.x, target.z - eye.z).length()
+	_add_statue(node_name, pos, atan2(-toward.x, -toward.z),
+			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets)
 
 
 ## Adds a statue looking along [param yaw], its gaze tilted by [param pitch]
-## degrees (negative is down), carrying [param spell]. It has two sockets,
-## or as many as its spell needs.
-func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array) -> void:
+## degrees (negative is down), carrying [param spell]. It has
+## [param sockets], or as many as its spell needs.
+func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array,
+		sockets := 2) -> void:
 	var statue := Statue.new()
 	statue.name = node_name
 	statue.position = pos
 	statue.rotation.y = yaw
 	statue.gaze_pitch = deg_to_rad(pitch)
 	statue.spell = spell
-	statue.sockets = maxi(statue.sockets, spell.size())
-	add_child(statue)
+	statue.sockets = maxi(sockets, spell.size())
+	_wing.add_child(statue)
 
 
 func _add_plate(node_name: String, pos: Vector3) -> void:
 	var plate := Plate.new()
 	plate.name = node_name
 	plate.position = pos
-	add_child(plate)
+	_wing.add_child(plate)
 
 
 ## Adds a tablet facing south that shows the given runes with their names.
@@ -255,14 +375,14 @@ func _add_tablet(pos: Vector3, runes: Array) -> void:
 	var tablet := Tablet.new()
 	tablet.runes = runes
 	tablet.position = pos
-	add_child(tablet, true)
+	_wing.add_child(tablet, true)
 
 
 func _spawn_player(slate: Slate) -> void:
 	var player := Player.new()
 	player.name = "Player"
 	player.slate = slate
-	player.position = Vector3(0.0, 1.0, 4.0)
+	player.position = HUB + Vector3(0.0, 1.0, 2.0)  # facing the lessons
 	add_child(player)
 
 
