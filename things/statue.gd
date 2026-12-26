@@ -5,9 +5,13 @@ extends StaticBody3D
 ## It looks along local -Z, tilted down by [member gaze_pitch]. A faint beam
 ## shows where it is looking. It is as wide as the spell it has room for. A
 ## statue that comes with a spell has it carved in and cannot be rewritten.
+##
+## It has no mana of its own. Its spell draws on the gemstone set on its
+## head, if it has one.
 
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
+const Reserve := preload("res://magic/reserve.gd")
 
 const HEIGHT := 2.0
 const DEPTH := 0.7
@@ -15,8 +19,9 @@ const GLYPH_SIZE := 0.36
 const EYE_HEIGHT := 1.7
 const GAZE_RANGE := 14.0
 
-var sockets := 2
+var sockets := 3
 var gaze_pitch := deg_to_rad(-20.0)
+var gem := true  ## Whether it has a gemstone to draw mana from. Without one its spell cannot be cast from it.
 var spell: Array = []  ## Rune ids it carries from the start.
 
 var _eye: Node3D
@@ -67,6 +72,13 @@ func _ready() -> void:
 	_beam.mesh = beam_box
 	_beam.material_override = _glow(Color(1.0, 0.8, 0.3, 0.35))
 	_eye.add_child(_beam)
+
+	if gem:
+		var reserve := Reserve.new()
+		reserve.name = "Reserve"
+		reserve.gem = true
+		reserve.position = Vector3(0.0, HEIGHT + 0.2, 0.0)  # set on its head
+		add_child(reserve)
 
 	# Written on its chest, below the eye.
 	_inscription = Inscription.new()

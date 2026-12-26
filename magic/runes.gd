@@ -10,17 +10,40 @@ extends RefCounted
 ##
 ## Runes that take arguments carry an open bracket on their right side for
 ## each one. Nouns have none.
+##
+## A spell can also hold marks and names, which are not runes. A mark stands
+## for one particular thing, fixed when the spell was written; in a row of
+## runes it is an id that starts with "@" and carries the thing's instance
+## id. A name is a word of the writer's own that let gives a value to; it is
+## an id that starts with "$" and carries the word, and its glyph is worked
+## out from the word, so the same word always looks the same.
+##
+## A captured way is the third thing a spell can hold that is no rune: how
+## something was moving, as a turn and a speed measured against "straight
+## away from the origin". It is an id that starts with "^" and carries the
+## numbers, and it is drawn as an arrow: up for straight away, sideways for
+## across, longer for faster.
 
 const THIS := &"this"
 const CASTER := &"caster"
 const ORIGIN := &"origin"
 const PUSH := &"push"
-const PULL := &"pull"
+const NEGATE := &"negate"
 const CAST := &"cast"
 const QUOTE := &"quote"
 const INSCRIBE := &"inscribe"
+const UNQUOTE := &"unquote"
+const BEGIN := &"begin"
+const END := &"end"
+const LET := &"let"
+const WAY := &"way"
 
-const ALL: Array[StringName] = [PUSH, PULL, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE]
+const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
+		UNQUOTE, BEGIN, END, LET, WAY]
+
+const MARK_PREFIX := "@"
+const NAME_PREFIX := "$"
+const WAY_PREFIX := "^"
 
 const DEFS := {
 	THIS: {
@@ -62,12 +85,13 @@ const DEFS := {
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
-	PULL: {
-		"name": "LU",
+	# Negate takes a shove and reverses it: a pull is a negated push.
+	NEGATE: {
+		"name": "NU",
 		"arity": 1,
 		"cost": 1,
 		"strokes": [
-			[Vector2(0.4, 0.25), Vector2(0.12, 0.5), Vector2(0.4, 0.75)],
+			[Vector2(0.08, 0.5), Vector2(0.42, 0.5)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
@@ -81,7 +105,8 @@ const DEFS := {
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
-	# Quote holds the expression after it back from being evaluated.
+	# Quote holds the expression after it back from being evaluated, except
+	# for what is unquoted inside it. It is Lisp's quasiquote.
 	QUOTE: {
 		"name": "KU",
 		"arity": 1,
@@ -104,7 +129,75 @@ const DEFS := {
 			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
 		],
 	},
+	# Unquote, inside a quote, is evaluated when the quote is: a thing is
+	# left there as a mark, a spell is spliced in. UNK is the user's own
+	# placeholder name.
+	UNQUOTE: {
+		"name": "UNK",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.26, 0.26), Vector2(0.43, 0.5), Vector2(0.26, 0.74),
+					Vector2(0.09, 0.5), Vector2(0.26, 0.26)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Begin runs the clauses after it in order, up to the end rune. Its
+	# name, and those of end and let, are placeholders until the user
+	# invents words.
+	BEGIN: {
+		"name": "BEGIN",
+		"arity": 0,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.68, 0.12), Vector2(0.3, 0.5), Vector2(0.68, 0.88)],
+		],
+	},
+	END: {
+		"name": "END",
+		"arity": 0,
+		"cost": 0,
+		"strokes": [
+			[Vector2(0.32, 0.12), Vector2(0.7, 0.5), Vector2(0.32, 0.88)],
+		],
+	},
+	# Way is how a thing is moving, as seen from the origin: which way next
+	# to straight away, and how fast. A shove can be given one. Its name is
+	# a placeholder until the user invents a word.
+	WAY: {
+		"name": "WAY",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.08, 0.78), Vector2(0.4, 0.26)],
+			[Vector2(0.2, 0.26), Vector2(0.4, 0.26), Vector2(0.4, 0.5)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Let gives a name to a value while its body runs: first the name, then
+	# the value, then the body.
+	LET: {
+		"name": "LET",
+		"arity": 3,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.05, 0.38), Vector2(0.3, 0.38)],
+			[Vector2(0.05, 0.62), Vector2(0.3, 0.62)],
+			[Vector2(0.52, 0.15), Vector2(0.4, 0.15), Vector2(0.4, 0.85), Vector2(0.52, 0.85)],
+			[Vector2(0.73, 0.15), Vector2(0.61, 0.15), Vector2(0.61, 0.85), Vector2(0.73, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.82, 0.15), Vector2(0.82, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
 }
+
+## Drawn for a mark: a ring around a point.
+const MARK_STROKES := [
+	[Vector2(0.5, 0.1), Vector2(0.78, 0.22), Vector2(0.9, 0.5), Vector2(0.78, 0.78),
+			Vector2(0.5, 0.9), Vector2(0.22, 0.78), Vector2(0.1, 0.5), Vector2(0.22, 0.22),
+			Vector2(0.5, 0.1)],
+	[Vector2(0.5, 0.38), Vector2(0.62, 0.5), Vector2(0.5, 0.62), Vector2(0.38, 0.5),
+			Vector2(0.5, 0.38)],
+]
 
 ## Outline drawn for an empty socket.
 const SOCKET_STROKES := [
@@ -113,8 +206,55 @@ const SOCKET_STROKES := [
 ]
 
 
+## The mark that stands for [param thing] in a written spell.
+static func mark(thing: Node3D) -> StringName:
+	return StringName(MARK_PREFIX + str(thing.get_instance_id()))
+
+
+static func is_mark(item: StringName) -> bool:
+	return String(item).begins_with(MARK_PREFIX)
+
+
+## The thing a mark stands for, or null if it is gone or this is no mark.
+static func marked(item: StringName) -> Node3D:
+	if not is_mark(item):
+		return null
+	var found := instance_from_id(int(String(item).substr(MARK_PREFIX.length())))
+	return found as Node3D if is_instance_valid(found) else null
+
+
+## The name that [param word] is, in a written spell.
+static func name_item(word: String) -> StringName:
+	return StringName(NAME_PREFIX + word.strip_edges().to_lower())
+
+
+static func is_name(item: StringName) -> bool:
+	return String(item).begins_with(NAME_PREFIX)
+
+
+## A captured way, for holding in a written spell: [param spin] turns
+## "straight away" into the way it goes, [param speed] is how fast against
+## an ordinary shove.
+static func way_item(spin: Quaternion, speed: float) -> StringName:
+	return StringName("%s%.4f,%.4f,%.4f,%.4f,%.3f"
+			% [WAY_PREFIX, spin.x, spin.y, spin.z, spin.w, speed])
+
+
+static func is_way(item: StringName) -> bool:
+	return String(item).begins_with(WAY_PREFIX)
+
+
+## The [spin, speed] a captured way holds.
+static func way_of(item: StringName) -> Array:
+	var numbers := String(item).substr(WAY_PREFIX.length()).split_floats(",")
+	return [Quaternion(numbers[0], numbers[1], numbers[2], numbers[3]).normalized(), numbers[4]]
+
+
+## The word of a rune or of a name; nothing for a mark or a captured way.
 static func name_of(rune: StringName) -> String:
-	return DEFS[rune]["name"]
+	if is_name(rune):
+		return String(rune).substr(NAME_PREFIX.length())
+	return "" if is_mark(rune) or is_way(rune) else DEFS[rune]["name"]
 
 
 ## The rune called [param word], ignoring case and surrounding spaces, or &""
@@ -128,12 +268,54 @@ static func named(word: String) -> StringName:
 
 
 static func arity(rune: StringName) -> int:
-	return DEFS[rune]["arity"]
+	return 0 if is_mark(rune) or is_name(rune) or is_way(rune) else DEFS[rune]["arity"]
 
 
 static func cost(rune: StringName) -> int:
-	return DEFS[rune]["cost"]
+	return 1 if is_mark(rune) or is_name(rune) or is_way(rune) else DEFS[rune]["cost"]
 
 
 static func strokes(rune: StringName) -> Array:
+	if is_mark(rune):
+		return MARK_STROKES
+	if is_name(rune):
+		return _sigil(name_of(rune))
+	if is_way(rune):
+		return _arrow(rune)
 	return DEFS[rune]["strokes"]
+
+
+## A glyph for a captured way: an arrow from a small ring. Up is straight
+## away from the origin; it leans to the side it turns to, and is longer the
+## faster it is.
+static func _arrow(item: StringName) -> Array:
+	var spin: Quaternion = way_of(item)[0]
+	var speed: float = way_of(item)[1]
+	var angle := spin.get_angle()
+	var side := -1.0 if spin.get_axis().y >= 0.0 else 1.0  # counter-clockwise from above is left
+	var along := Vector2(side * sin(angle), -cos(angle))
+	var across := Vector2(-along.y, along.x)
+	var reach := clampf(0.14 + 0.2 * speed, 0.2, 0.42)
+	var tail := Vector2(0.5, 0.5) - along * reach
+	var tip := Vector2(0.5, 0.5) + along * reach
+	return [
+		[tail, tip],
+		[tip - along * 0.17 + across * 0.13, tip, tip - along * 0.17 - across * 0.13],
+		[tail + across * 0.07, tail - along * 0.07, tail - across * 0.07, tail + along * 0.07,
+				tail + across * 0.07],
+	]
+
+
+## A glyph for a name: one line through five points of a three by three
+## grid, picked by the word, over a bar that marks it as a name.
+static func _sigil(word: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = word.hash()
+	var spots: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+	var line: Array[Vector2] = []
+	for i in 5:
+		var pick := rng.randi_range(i, spots.size() - 1)
+		var spot := spots[pick]
+		spots[pick] = spots[i]
+		line.append(Vector2(0.24 + 0.26 * (spot % 3), 0.14 + 0.26 * (spot / 3)))
+	return [line, [Vector2(0.18, 0.92), Vector2(0.82, 0.92)]]

@@ -1,6 +1,6 @@
 extends AnimatableBody3D
 ## A hinged door: the goal of each room. It swings one way only, so it has to
-## be pushed from one side or pulled from the other.
+## be shoved away from one side or toward you from the other.
 ##
 ## The node sits at the hinge, at floor level; the panel extends along local +X.
 ## Nothing but magic moves it.

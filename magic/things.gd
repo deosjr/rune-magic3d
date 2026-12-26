@@ -9,7 +9,10 @@ extends RefCounted
 ##   indicated() -> Node3D                the thing it is indicating, or null
 ##   magic_flash()                        show that a rune just stood for it
 ##   magic_spell() -> Array[StringName]   the spell it carries, if not inscribed
-## and optionally a child node named "Inscription" that holds a spell.
+##   magic_color() -> Color               the colour a mark for it is drawn in
+##   magic_velocity() -> Vector3          how it is moving, if a body would not say
+## and optionally a child node named "Inscription" that holds a spell, and
+## one named "Reserve" that holds mana.
 
 const GROUP := &"things"
 const FLASH_TIME := 0.35
@@ -55,6 +58,31 @@ static func inscription_of(thing: Node3D) -> Node3D:
 	if thing == null:
 		return null
 	return thing.get_node_or_null("Inscription") as Node3D
+
+
+## The colour that tells a thing apart, for drawing a mark that stands for it.
+static func color_of(thing: Node3D) -> Color:
+	if is_instance_valid(thing) and thing.has_method("magic_color"):
+		return thing.magic_color()
+	return Color(0.9, 0.9, 0.95)
+
+
+## How a thing is moving right now (m/s).
+static func velocity_of(thing: Node3D) -> Vector3:
+	if thing.has_method("magic_velocity"):
+		return thing.magic_velocity()
+	if thing is RigidBody3D:
+		return thing.linear_velocity
+	if thing is CharacterBody3D:
+		return thing.velocity
+	return Vector3.ZERO
+
+
+## The reserve of mana a thing has, or null if it has none.
+static func reserve_of(thing: Node3D) -> Node3D:
+	if not is_instance_valid(thing):
+		return null
+	return thing.get_node_or_null("Reserve") as Node3D
 
 
 ## The spell a thing carries, for casting it. Empty if it has none.
@@ -105,6 +133,8 @@ static func _glow(thing: Node3D) -> void:
 	var flashing: bool = thing.get_meta(&"flashes", 0) > 0
 	var lit: bool = flashing or thing.get_meta(&"highlighted", false)
 	for node in thing.find_children("*", "MeshInstance3D", true, false):
+		if resolve(node) != thing:
+			continue  # part of another thing that hangs on this one
 		var material := (node as MeshInstance3D).material_override as StandardMaterial3D
 		if material == null or material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			continue

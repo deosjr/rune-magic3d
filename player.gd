@@ -7,6 +7,7 @@ const Slate := preload("res://ui/slate.gd")
 const Spell := preload("res://magic/spell.gd")
 const Things := preload("res://magic/things.gd")
 const Voice := preload("res://magic/voice.gd")
+const Reserve := preload("res://magic/reserve.gd")
 
 const SPEED := 5.0
 const JUMP_VELOCITY := 4.5
@@ -16,16 +17,26 @@ const REACH := 4.0          ## How far away you can grab one (m).
 const HOLD_DISTANCE := 2.0  ## How far in front of the camera a held object floats (m).
 const HOLD_STIFFNESS := 12.0
 const KNOCK_FRICTION := 30.0
+const CAST_DELAY := 1.0     ## After a cast, how long before the next can be made (s).
 
 var slate: Slate
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var held: Pickable    ## What we are carrying, or null.
 var knock := Vector3.ZERO  ## Sideways velocity from spells, on top of walking.
+var recovering := false    ## Whether a spell was just cast and the next has to wait.
 
 
 func _ready() -> void:
 	add_to_group(Things.GROUP)
+
+	# Your own mana: enough for any one spell, slow for one that keeps going.
+	var reserve := Reserve.new()
+	reserve.name = "Reserve"
+	reserve.limit = 60.0
+	reserve.refill = 32.0
+	add_child(reserve)
+	slate.reserve = reserve
 
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.4
@@ -59,6 +70,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				drop()
 			elif target is Pickable and _distance_to(target) <= REACH:
 				grab(target)
+			else:
+				read()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			cast()
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -140,16 +153,40 @@ func drop() -> void:
 	held = null
 
 
-## Casts the ready spell from yourself, saying it aloud: you are both caster
-## and origin.
+## Casts the ready spell, saying it aloud. It takes effect at once; after
+## that no spell can be cast for a moment. A shove adds to the speed you
+## already have, so without the wait one cast could be piled on another in
+## mid-air.
 func cast() -> void:
+	if recovering:
+		return
 	if slate.misspelled():
 		slate.show_cast(false)
 		return
+	recovering = true
 	Voice.speak(slate.chant())
+	cast_now()
+	slate.show_recovering(CAST_DELAY)
+	await get_tree().create_timer(CAST_DELAY, false, true).timeout
+	recovering = false
+
+
+## Casts the ready spell from yourself, wait or no wait: you are both caster
+## and origin.
+func cast_now() -> void:
+	if slate.misspelled():
+		slate.show_cast(false)
+		return
 	var result := Spell.cast(slate.spell(), self, self)
-	Spell.show(result)
 	slate.show_cast(result.ok())
+
+
+## Brings up the spell written on the thing we are pointing at, to look at
+## closely. Reading reaches as far as pointing does.
+func read() -> void:
+	var inscription := Things.inscription_of(target)
+	if inscription != null and not inscription.runes.is_empty():
+		slate.read(inscription.runes)
 
 
 ## What the player is indicating: what they hold, or else what they look at.

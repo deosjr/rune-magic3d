@@ -22,6 +22,14 @@ extends Control
 ## to say when it is cast. The chant is worked out when the spell is written,
 ## not when it is cast.
 ##
+## A spell may use words of the player's own as names: a word that is no
+## rune is a name wherever the same spell introduces it with let.
+##
+## A spell written in the world can be read: it is laid out large, the runes
+## in the book with the names the player gives them, its writer's names with
+## their words, marks in the colour of what they stand for. Any key or click
+## puts it away.
+##
 ## Up and Down move between the lines of the book and turn the page at its
 ## end; the page headings can be clicked too. As development aids, F1 fills
 ## the book and F2 switches to the machine's next voice.
@@ -29,11 +37,12 @@ extends Control
 const Runes := preload("res://magic/runes.gd")
 const Glyph := preload("res://magic/glyph.gd")
 const Voice := preload("res://magic/voice.gd")
+const Things := preload("res://magic/things.gd")
 
 enum Page { SPELLS, RUNES }
 
 const SLOTS := 5
-const CAP := 8  ## Most runes one spell can hold.
+const CAP := 12  ## Most runes one spell can hold: room for a short loop.
 const NAME_LENGTH := 12  ## Most letters a given name can have.
 
 const CELL := 48.0         ## A rune of the ready spell.
@@ -45,18 +54,23 @@ const HEADING_TOP := 36.0  # below the hint bar
 const HEADING_SIZE := Vector2(110.0, 30.0)
 const BOOK_TOP := 80.0
 const ENTRY_SIZE := Vector2(260.0, 36.0)
-const FIELD_SIZE := Vector2(330.0, 36.0)
+const FIELD_SIZE := Vector2(430.0, 36.0)  # wide enough to show a full spell
 const NAME_SIZE := Vector2(170.0, 36.0)
 const NUMBER_WIDTH := 30.0
 const ROW_PITCH := 50.0
 const NAME_PITCH := 44.0
+const READ_CELL := 62.0    ## A rune of a spell being read.
+const READ_ACROSS := 8     ## Runes per row of it.
 const FLASH_TIME := 0.4
 
 const IDLE_COLOR := Color(0.95, 0.9, 0.7)
 const DIM_COLOR := Color(0.95, 0.9, 0.7, 0.35)
 const LIT_COLOR := Color(0.4, 0.9, 1.0)
 const FAIL_COLOR := Color(1.0, 0.25, 0.2)
+const GEM_COLOR := Color(0.55, 0.85, 1.0)
+const MANA_BAR := Vector2(180.0, 5.0)
 
+var reserve: Node3D                ## The player's mana, shown as a bar with no numbers.
 var known: Array[StringName] = []  ## Runes in the book, in the order they were named.
 var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
@@ -69,9 +83,12 @@ var _name_fields: Array[LineEdit] = []  ## One per known rune: its given name.
 ## Per slot, one entry per word: the rune it names, or &"" if it is marked.
 var _cells: Array[Array] = []
 var _chants: Array[String] = []  ## Per slot, what is said when it is cast.
+var _reading: Array[StringName] = []  ## The written spell being read, if any.
 var _fresh := &""          ## The rune that was just named, shown lit for a moment.
 var _edge := 0.0           ## Strength of the screen-edge glow, 0 to 1.
 var _cast_color := IDLE_COLOR  ## Colour of the ready spell; changes briefly after a cast.
+var _charge := 0.0         ## How much of the wait after a cast is left, 1 to 0.
+var _mana := 1.0           ## How full the reserve was when last drawn, 0 to 1.
 var _casts := 0
 
 
@@ -92,8 +109,15 @@ func _ready() -> void:
 	_place()
 
 
+## Whether the player's attention is on the book, or on a spell being read.
 func is_open() -> bool:
-	return _open
+	return _open or not _reading.is_empty()
+
+
+## Lays a written spell out to be read.
+func read(runes: Array[StringName]) -> void:
+	_reading = runes.duplicate()
+	queue_redraw()
 
 
 ## The runes of the ready spell, marked words left out.
@@ -186,6 +210,23 @@ func rename(rune: StringName, word: String) -> bool:
 	return true
 
 
+## Shows the wait after a cast: a line under the ready spell runs down until
+## the next can be made.
+func show_recovering(duration: float) -> void:
+	create_tween().tween_method(_set_charge, 1.0, 0.0, duration)
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(reserve) and absf(reserve.fullness() - _mana) > 0.004:
+		_mana = reserve.fullness()
+		queue_redraw()
+
+
+func _set_charge(amount: float) -> void:
+	_charge = amount
+	queue_redraw()
+
+
 ## Lights the ready spell to show that it was cast, and whether it fizzled.
 func show_cast(ok: bool) -> void:
 	_casts += 1
@@ -206,6 +247,12 @@ func flash_edge() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not _reading.is_empty():
+		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+			_reading.clear()
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.physical_keycode:
@@ -239,19 +286,30 @@ func _gui_input(event: InputEvent) -> void:
 				_focus(_lines()[1] if _lines().size() > 1 else _entry)
 
 
-## Works out which runes the words of a slot name.
+## Works out which runes the words of a slot name. A word that is no rune
+## is a name of the writer's own if the spell introduces it with let, and a
+## mistake otherwise.
 func _read(slot: int) -> void:
+	var words := _fields[slot].text.split(" ", false)
+	var introduced := {}
+	for i in range(1, words.size()):
+		if _rune_called(words[i - 1]) == Runes.LET and _rune_called(words[i]) == &"":
+			introduced[Runes.name_item(words[i])] = true
+
 	var cells: Array[StringName] = []
-	var words := PackedStringArray()
-	for word in _fields[slot].text.split(" ", false):
-		var rune := _rune_called(word)
+	var spoken := PackedStringArray()
+	for word in words:
+		var item := _rune_called(word)
+		if item != &"":
+			spoken.append(names[item])
+		elif introduced.has(Runes.name_item(word)):
+			item = Runes.name_item(word)
+			spoken.append(word)
 		if cells.size() >= CAP:
-			rune = &""
-		cells.append(rune)
-		if rune != &"":
-			words.append(names[rune])
+			item = &""
+		cells.append(item)
 	_cells[slot] = cells
-	_chants[slot] = "" if &"" in cells else Voice.phrase(words)
+	_chants[slot] = "" if &"" in cells else Voice.phrase(spoken)
 	queue_redraw()
 
 
@@ -409,6 +467,16 @@ func _draw() -> void:
 		else:
 			_draw_runes(font)
 
+	if not _reading.is_empty():
+		_draw_reading(font)
+		return
+
+	# How much mana is left: a bar, on purpose without a number.
+	var bar := Rect2((size.x - MANA_BAR.x) / 2.0, size.y - BOTTOM_MARGIN - CELL - 18.0,
+			MANA_BAR.x, MANA_BAR.y)
+	draw_rect(bar, Color(GEM_COLOR, 0.2))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _mana, bar.size.y)), GEM_COLOR)
+
 	# The ready spell, and which of the five it is.
 	var shown := mini(_cells[active].size(), CAP + 2)
 	var width := shown * CELL + (shown - 1) * GAP
@@ -416,6 +484,9 @@ func _draw() -> void:
 	for i in shown:
 		_draw_cell(_cells[active][i], Rect2((size.x - width) / 2.0 + i * (CELL + GAP), y,
 				CELL, CELL), _cast_color, 3.0)
+	if _charge > 0.0:
+		var left := Vector2((size.x - width) / 2.0, y + CELL + 5.0)
+		draw_line(left, left + Vector2(width * _charge, 0.0), LIT_COLOR, 3.0)
 	for slot in SLOTS:
 		var color := IDLE_COLOR if slot == active else DIM_COLOR
 		draw_string(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),
@@ -451,6 +522,30 @@ func _draw_runes(font: Font) -> void:
 		_draw_cell(known[i], Rect2(origin + Vector2(0.0, 1.0), Vector2(SMALL, SMALL)), color, 2.0)
 		draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0, 24.0),
 				Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM_COLOR)
+
+
+## A written spell, large. Runes in the book have their given names under
+## them; the rest are bare. Marks take the colour of what they stand for.
+func _draw_reading(font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.7))
+	var across := mini(READ_ACROSS, _reading.size())
+	var down := ceili(_reading.size() / float(READ_ACROSS))
+	var pitch := Vector2(READ_CELL + 22.0, READ_CELL + 40.0)
+	var corner := (size - Vector2(across * pitch.x, down * pitch.y)) / 2.0
+	for i in _reading.size():
+		var item := _reading[i]
+		var at := corner + Vector2(i % READ_ACROSS, i / READ_ACROSS) * pitch
+		var color := IDLE_COLOR
+		if Runes.is_mark(item):
+			color = Things.color_of(Runes.marked(item))
+		_draw_cell(item, Rect2(at + Vector2(11.0, 0.0), Vector2(READ_CELL, READ_CELL)), color, 3.0)
+		var word := ""
+		if item in known:
+			word = names[item]
+		elif Runes.is_name(item):
+			word = Runes.name_of(item)  # the writer's own word
+		draw_string(font, at + Vector2(0.0, READ_CELL + 18.0), word,
+				HORIZONTAL_ALIGNMENT_CENTER, pitch.x, 14, DIM_COLOR)
 
 
 ## Draws a rune, or the mark that stands for a word the book cannot read.

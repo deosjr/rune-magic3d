@@ -7,10 +7,14 @@ extends StaticBody3D
 
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
+const Reserve := preload("res://magic/reserve.gd")
 
 const SIZE := Vector3(1.6, 0.1, 1.6)
 
-var sockets := 2
+var sockets := 3
+var spell: Array = []  ## Rune ids carved into it from the start.
+
+var gem := true  ## Whether it has a gemstone to draw mana from.
 
 var _resting: Array[Node3D] = []  ## Things on the plate, oldest first.
 var _inscription: Inscription
@@ -48,11 +52,22 @@ func _ready() -> void:
 	sense.body_exited.connect(_on_body_exited)
 	add_child(sense)
 
+	if gem:
+		var reserve := Reserve.new()
+		reserve.name = "Reserve"
+		reserve.gem = true
+		reserve.gem_size = 0.09
+		reserve.position = Vector3(-SIZE.x / 2.0 + 0.14, SIZE.y + 0.12, -SIZE.z / 2.0 + 0.14)  # in a corner
+		add_child(reserve)
+
 	# Written flat on the top face, readable from the plate's +Z side.
 	_inscription = Inscription.new()
 	_inscription.name = "Inscription"
-	_inscription.sockets = sockets
-	_inscription.glyph_size = 0.5
+	_inscription.sockets = sockets if spell.is_empty() else spell.size()
+	_inscription.glyph_size = 0.4
+	for rune: StringName in spell:
+		_inscription.runes.append(rune)
+	_inscription.sealed = not spell.is_empty()
 	_inscription.position.y = SIZE.y
 	_inscription.rotation.x = -PI / 2.0
 	add_child(_inscription)
