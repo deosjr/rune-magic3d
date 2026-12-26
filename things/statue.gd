@@ -1,6 +1,11 @@
 extends StaticBody3D
 ## A statue with a single eye. It indicates the first thing in its line of
-## sight, and its inscription fires when something new enters that gaze.
+## sight. That is all it does by nature. It carries two inscriptions: the
+## slot on its chest, to be written in, and a small carved one low on its
+## front, `when cast <that slot>`. Casting the carved one, as it does when
+## the world begins, leaves the trigger that makes it cast its slot when
+## something new enters its gaze. Snuff its gemstone and the trigger is
+## gone; any spell can leave it another.
 ##
 ## It looks along local -Z, tilted down by [member gaze_pitch]. A faint beam
 ## shows where it is looking. It is as wide as the spell it has room for. A
@@ -12,6 +17,8 @@ extends StaticBody3D
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
 const Reserve := preload("res://magic/reserve.gd")
+const Spell := preload("res://magic/spell.gd")
+const Runes := preload("res://magic/runes.gd")
 
 const HEIGHT := 2.0
 const DEPTH := 0.7
@@ -23,11 +30,11 @@ var sockets := 3
 var gaze_pitch := deg_to_rad(-20.0)
 var gem := true  ## Whether it has a gemstone to draw mana from. Without one its spell cannot be cast from it.
 var spell: Array = []  ## Rune ids it carries from the start.
+var written_on_back := false  ## Whether its inscriptions are on its back instead of its chest.
 
 var _eye: Node3D
 var _beam: MeshInstance3D
 var _seen: Node3D
-var _looked := false  ## False until its first look around.
 var _inscription: Inscription
 
 
@@ -80,17 +87,35 @@ func _ready() -> void:
 		reserve.position = Vector3(0.0, HEIGHT + 0.2, 0.0)  # set on its head
 		add_child(reserve)
 
-	# Written on its chest, below the eye.
+	# Written on its chest, below the eye, or else on its back.
+	var face := Transform3D(Basis(Vector3.UP, 0.0 if written_on_back else PI),
+			Vector3(0.0, 0.0, DEPTH / 2.0 if written_on_back else -DEPTH / 2.0))
 	_inscription = Inscription.new()
 	_inscription.name = "Inscription"
 	_inscription.sockets = sockets
 	_inscription.glyph_size = GLYPH_SIZE
-	_inscription.position = Vector3(0.0, 1.1, -DEPTH / 2.0)
-	_inscription.rotation.y = PI
+	_inscription.transform = face.translated(Vector3(0.0, 1.1, 0.0))
 	for rune: StringName in spell:
 		_inscription.runes.append(rune)
 	_inscription.sealed = not spell.is_empty()
 	add_child(_inscription)
+
+	# Its other inscription, carved small low on the same face: the trigger that
+	# makes it cast its slot. The mark in it stands for the slot above.
+	var trigger := Inscription.new()
+	trigger.name = "Trigger"
+	trigger.sealed = true
+	trigger.glyph_size = 0.13
+	trigger.runes = [Runes.WHEN, Runes.CAST, Runes.mark(_inscription)]
+	trigger.sockets = trigger.runes.size()
+	trigger.transform = face.translated(Vector3(0.0, 0.42, 0.0))
+	add_child(trigger)
+
+	# Cast once when the world begins, after a first look around: what is
+	# in range then did not arrive.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Spell.cast(trigger.runes, self, self)
 
 
 func _physics_process(_delta: float) -> void:
@@ -104,16 +129,11 @@ func _physics_process(_delta: float) -> void:
 	var now_seen: Node3D = null
 	if not hit.is_empty():
 		length = from.distance_to(hit.position)
-		now_seen = Things.resolve(hit.collider)
+		now_seen = Things.landed_on(hit.collider, from, hit.position)
 	_beam.position.z = -length / 2.0
 	_beam.scale.z = length
-
-	# What it sees on its first look was always there; it did not enter.
-	if now_seen != _seen:
-		_seen = now_seen
-		if _seen != null and _looked:
-			_inscription.fire(_seen)
-	_looked = true
+	_beam.visible = get_meta(Spell.WATCHING, 0) > 0  # its gaze shows while a trigger is on it
+	_seen = now_seen
 
 
 func indicated() -> Node3D:

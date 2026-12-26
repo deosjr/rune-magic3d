@@ -28,7 +28,9 @@ extends RefCounted
 ## none cannot cast. When the reserve has too little the spell stops where
 ## it is and looks again each beat, so a spell that loops for ever is a
 ## steady process, as fast as its reserve fills and as cheap as each round
-## is. Quoted runes cost nothing until they are cast. A cast in the last
+## is. If a whole beat brings the reserve nothing, the spell ends there: on
+## a reserve that does not fill, a loop runs as many rounds as the reserve
+## holds and no more. Quoted runes cost nothing until they are cast. A cast in the last
 ## place of a spell replaces that spell instead of nesting in it, so a loop
 ## can run for ever; nesting that never ends fizzles.
 ##
@@ -46,8 +48,30 @@ extends RefCounted
 ## origin sends a thing round the origin wherever it is. Unquoted into a
 ## spell it is kept as it was at that moment.
 ##
-## One thing runs one spell at a time: a new cast from it takes over from
-## the one still going. Casting a thing's spell from another spell runs it
+## When leaves a trigger on the origin. It holds the expression after it,
+## as quote does, and carries it out each time something new comes to be
+## what the origin indicates: a statue's gaze, a plate's top, the player's
+## aim. The caster is then whatever came. A trigger costs nothing while it
+## waits, each firing is paid for like any cast, and it is one of the spells
+## its reserve is feeding, so snuffing the reserve removes it. This is how a
+## statue or a plate comes to cast what is written on it: each has a second,
+## carved inscription, `when cast <its slot>`, and casts that when the world
+## begins.
+##
+## What cast takes is a spell, or a slot a spell is written in: the
+## inscription the origin is indicating, or one named by a mark. A thing is
+## not a spell, so casting one fizzles, the caster and the origin included.
+## A slot's spell runs from the thing the slot is on. A thing whose own slot
+## is cast from one of its own spells passes its caster on unchanged, so in
+## a spell set off by a trigger the caster is still whatever came. To every
+## other rune a slot is the thing it is on: inscribe writes on a thing, in
+## whichever of its slots is free, and not in a slot it is pointed at.
+##
+## Any number of spells can be going at once, from one thing or many. What
+## they share is mana: a reserve feeds a few spells at a time, in turn, so
+## two loops on one reserve each go half as fast. A spell is stopped through
+## its reserve: the stop rune snuffs one, which empties it and ends every
+## spell it was feeding. Casting a thing's spell from another spell runs it
 ## inside the caster's.
 ##
 ## A fizzle stops everything, but what was already carried out stays done.
@@ -69,9 +93,9 @@ const MAX_DEPTH := 32          ## Casts nested inside one another before it fizz
 const INSCRIBE_RANGE := 4.0    ## How far from its origin a spell can be written (m).
 const PUSH_SPEED := 8.0        ## m/s a shove gives a thing.
 const TOUCHING := 0.05         ## Closer than this, there is no direction to move in.
-const RUNNING := &"spell_running"  ## On a thing: which cast from it is the one going.
 const SHOWN_KEPT := 256        ## How much of what a cast did is kept in its result.
 const STILL := 0.2             ## Slower than this (m/s), a thing has no way to capture.
+const WATCHING := &"triggers"  ## On a thing: how many triggers are left on it.
 
 enum { A_THING, A_WAY }  ## The kinds of argument a rune can take or leave out.
 
@@ -105,6 +129,8 @@ class Result:
 	var stage: Node  ## Where effects are drawn.
 	var fizzled := false
 	var running := false  ## Still going: waiting for mana, or looping.
+	var ran_dry := false  ## Ended because its reserve was spent and got nothing more.
+	var stopped := false  ## Ended because its reserve was snuffed.
 	var spent := 0
 
 	func ok() -> bool:
@@ -116,6 +142,7 @@ class Process:
 	var id := 0
 	var owner: Node3D  ## The thing it was cast from.
 	var reserve: Node3D  ## What it is drawing mana from at the moment.
+	var fed_by := {}     ## Every reserve it has drawn on -> how often that had been snuffed then.
 	var names := {}    ## What let has bound, for as long as its body runs.
 	var depth := 0
 	var halted := false  ## Fizzled, or taken over by a newer cast.
@@ -133,19 +160,20 @@ var _pos := 0
 var _quiet := false  ## While a noun is evaluated that should not flash.
 
 
-## Casts [param runes] with the given context, on the origin's reserve. What
-## that reserve pays for at once has happened when this returns; the result
-## goes on changing for as long as it says it is running.
-static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D) -> Result:
+## Casts [param runes] with the given context, on the origin's reserve or
+## on [param reserve] if one is given. What the reserve pays for at once has
+## happened when this returns; the result goes on changing for as long as
+## it says it is running.
+static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
+		reserve: Node3D = null) -> Result:
 	_last_id += 1
 	var proc := Process.new()
 	proc.id = _last_id
 	proc.owner = origin
-	proc.reserve = Things.reserve_of(origin)
+	proc.reserve = reserve if reserve != null else Things.reserve_of(origin)
 	proc.result = Result.new()
 	proc.result.stage = origin.get_parent()
 	proc.result.running = true
-	origin.set_meta(RUNNING, proc.id)  # takes over from any cast of its still going
 	_main(proc, runes, caster, origin)
 	return proc.result
 
@@ -154,15 +182,15 @@ static func _main(proc: Process, runes: Array[StringName], caster: Node3D,
 		origin: Node3D) -> void:
 	await _run(proc, runes, caster, origin)
 	proc.result.running = false
-	if _alive(proc):
-		proc.owner.remove_meta(RUNNING)
-		if proc.waited:
-			Things.show_cast(proc.owner, proc.result.ok())
+	for reserve: Variant in proc.fed_by:
+		if is_instance_valid(reserve):
+			reserve.leave(proc.id)
+	if _alive(proc) and proc.waited and not proc.result.ran_dry and not proc.result.stopped:
+		Things.show_cast(proc.owner, proc.result.ok())
 
 
 static func _alive(proc: Process) -> bool:
-	return (is_instance_valid(proc.owner) and proc.owner.is_inside_tree()
-			and proc.owner.get_meta(RUNNING, 0) == proc.id)
+	return is_instance_valid(proc.owner) and proc.owner.is_inside_tree()
 
 
 ## Runs a spell as part of a cast. Returns what its last expression came to,
@@ -212,14 +240,20 @@ func _statements() -> Variant:
 			var reserve := _reserve_for(spell, source)
 			if spell is Quoted and reserve != null:
 				_runes = spell.runes
-			elif spell is Node3D and not Things.spell_of(spell).is_empty() and reserve != null:
+			elif spell is Node3D and not Things.spell_of(spell).is_empty() and reserve != null:  # a slot
 				Things.show_cast(spell, true)
 				_runes = Things.spell_of(spell)
-				_caster = _origin
-				_origin = spell
+				var host := Things.host_of(spell)
+				if host != _origin:
+					_caster = _origin  # a thing casting its own slot passes its caster on
+				_origin = host
 			else:
 				_fizzle()  # not a spell, or nothing to pay for it
 				break
+			if _proc.depth == 0 and reserve != _proc.reserve and is_instance_valid(_proc.reserve):
+				# Nothing is left that will draw on the old reserve again.
+				_proc.reserve.leave(_proc.id)
+				_proc.fed_by.erase(_proc.reserve)
 			_proc.reserve = reserve
 			_pos = 0
 			end = _runes.size()
@@ -267,6 +301,16 @@ func _eval() -> Variant:
 			if not await _pay(rune):
 				return null
 			return quoted
+
+		Runes.WHEN:
+			var held := Quoted.new()
+			if not await _quote_into(held.runes):
+				return _fizzle()  # nothing whole to carry out
+			if not await _pay(rune):
+				return null
+			if not _leave_trigger(held.runes):
+				return _fizzle()  # nothing to feed it, or the reserve is feeding all it can
+			return null
 
 		Runes.BEGIN:
 			if not await _pay(rune):
@@ -328,7 +372,7 @@ func _eval() -> Variant:
 				return _fizzle()  # only a thing can be moved
 			var effect := Effect.new()
 			effect.verb = rune
-			effect.thing = args[0]
+			effect.thing = Things.host_of(args[0])
 			effect.origin = _origin
 			if _starts(_pos, A_WAY):
 				var way: Variant = await _eval()
@@ -355,9 +399,17 @@ func _eval() -> Variant:
 				return _fizzle()  # it writes a spell on a thing
 			var effect := Effect.new()
 			effect.verb = rune
-			effect.thing = args[0]
+			effect.thing = Things.host_of(args[0])  # the thing, wherever on it was meant
 			effect.origin = _origin
 			effect.spell = args[1].runes
+			return effect
+		Runes.STOP:
+			if not args[0] is Node3D:
+				return _fizzle()  # only a thing has a reserve to snuff
+			var effect := Effect.new()
+			effect.verb = rune
+			effect.thing = args[0]
+			effect.origin = _origin
 			return effect
 		Runes.UNQUOTE:
 			return args[0]  # outside a quote there is nothing to escape from
@@ -467,7 +519,8 @@ func _quote_into(out: Array[StringName]) -> bool:
 			return false
 		return true
 
-	if rune == Runes.QUOTE:
+	if rune == Runes.QUOTE or rune == Runes.WHEN:
+		# Both hold what follows: unquotes in there are theirs to resolve.
 		var end := _end_of(_pos)
 		if end < 0:
 			return false
@@ -505,30 +558,96 @@ func _quote_into(out: Array[StringName]) -> bool:
 	return true
 
 
-## Takes the mana a rune costs from the reserve in use, waiting for it to
-## fill if it holds too little. Returns false if the cast came to an end
-## first, or has nothing to draw on.
+## Takes the mana a rune costs from the reserve in use, waiting its turn and
+## for the reserve to fill if need be. Returns false if the cast came to an
+## end first: it has nothing to draw on, the reserve is feeding all it can,
+## the reserve was snuffed, or it waited a beat in which the reserve did not
+## fill at all.
 func _pay(rune: StringName) -> bool:
 	var cost := Runes.cost(rune)
+	if cost == 0 or _proc.halted:
+		return not _proc.halted
 	var reserve := _proc.reserve
-	if cost > 0 and (not is_instance_valid(reserve) or cost > reserve.limit):
+	if not is_instance_valid(reserve) or cost > reserve.limit:
 		_fizzle()  # no reserve, or one too small ever to pay
-	while not _proc.halted and cost > 0 and not reserve.take(cost):
-		if not _alive(_proc):
-			_proc.halted = true
-			break
-		_proc.waited = true
-		await _proc.owner.get_tree().create_timer(BEAT, false, true).timeout
-		if not _alive(_proc):
-			_proc.halted = true  # the thing is gone, or has cast something newer
-		elif not is_instance_valid(reserve):
-			_fizzle()
-		else:
-			Things.show_cast(_proc.owner, true)  # a spell still running keeps its runes lit
-	if _proc.halted:
 		return false
-	_proc.result.spent += cost
+	if not _proc.fed_by.has(reserve):
+		if not reserve.feed(_proc.id):
+			_fizzle()  # it is feeding all the spells it can
+			return false
+		_proc.fed_by[reserve] = reserve.snuffed
+
+	while not _proc.halted:
+		if _proc.fed_by[reserve] != reserve.snuffed:
+			_proc.result.stopped = true  # an end, not a fizzle
+			_proc.halted = true
+		elif reserve.take(_proc.id, cost):
+			_proc.result.spent += cost
+			return true
+		elif not _alive(_proc):
+			_proc.halted = true
+		else:
+			_proc.waited = true
+			var gained: float = reserve.gained
+			await _proc.owner.get_tree().create_timer(BEAT, false, true).timeout
+			if not _alive(_proc):
+				_proc.halted = true  # the thing it was cast from is gone
+			elif not is_instance_valid(reserve):
+				_fizzle()
+			elif (reserve.gained == gained and reserve.level < cost
+					and _proc.fed_by[reserve] == reserve.snuffed):
+				# A whole beat brought nothing: there will be no more. This is
+				# an end, not a fizzle.
+				_proc.result.ran_dry = true
+				_proc.halted = true
+			else:
+				Things.show_cast(_proc.owner, true)  # a spell still running keeps its runes lit
+	return false
+
+
+## Leaves a trigger on the origin, fed by the reserve in use. Returns false
+## if there is no reserve or it is feeding all it can.
+func _leave_trigger(runes: Array[StringName]) -> bool:
+	var reserve := _proc.reserve
+	if not is_instance_valid(reserve) or not _origin.is_inside_tree():
+		return false
+	_last_id += 1
+	if not reserve.feed(_last_id):
+		return false
+	_watch(_last_id, runes, _origin, reserve)
 	return true
+
+
+## A trigger: carries [param runes] out each time something new comes to be
+## what [param origin] indicates, until the reserve feeding it is snuffed.
+## What is indicated when it is left does not count as new.
+static func _watch(id: int, runes: Array[StringName], origin: Node3D, reserve: Node3D) -> void:
+	var snuffed: int = reserve.snuffed
+	origin.set_meta(WATCHING, origin.get_meta(WATCHING, 0) + 1)
+	# What comes is a thing, whichever part of it is indicated.
+	var seen: Node3D = _arrived_at(origin)
+	while true:
+		await origin.get_tree().physics_frame
+		if (not is_instance_valid(origin) or not origin.is_inside_tree()
+				or not is_instance_valid(reserve) or reserve.snuffed != snuffed):
+			break
+		var now := _arrived_at(origin)
+		if now == seen or (not is_instance_valid(seen) and now == null):
+			continue
+		seen = now
+		if now != null:
+			var result := cast(runes, now, origin, reserve)
+			if not result.running or not result.ok():
+				Things.show_cast(origin, result.ok())
+	if is_instance_valid(reserve):
+		reserve.leave(id)
+	if is_instance_valid(origin):
+		origin.set_meta(WATCHING, origin.get_meta(WATCHING, 1) - 1)
+
+
+static func _arrived_at(origin: Node3D) -> Node3D:
+	var indicated := Things.indicated_by(origin)
+	return Things.host_of(indicated) if indicated != null else null
 
 
 func _fizzle() -> Variant:
@@ -548,8 +667,8 @@ func _noun(thing: Node3D) -> Variant:
 
 
 ## Runs a spell from the middle of another: a quoted one right here, or the
-## one written on a thing from that thing, with whatever this cast comes out
-## of as its cause. It draws on [param source] if that is given.
+## one written in a slot from the thing the slot is on, with whatever this
+## cast comes out of as its cause. It draws on [param source] if that is given.
 func _cast(spell: Variant, source: Variant) -> Variant:
 	if _proc.depth >= MAX_DEPTH:
 		return _fizzle()  # nested too deep
@@ -563,10 +682,13 @@ func _cast(spell: Variant, source: Variant) -> Variant:
 	if spell is Quoted:
 		value = await _run(_proc, spell.runes, _caster, _origin)
 	elif spell is Node3D and not Things.spell_of(spell).is_empty():
-		value = await _run(_proc, Things.spell_of(spell), _origin, spell)
+		# A slot. A thing casting its own slot passes its caster on.
+		var host := Things.host_of(spell)
+		value = await _run(_proc, Things.spell_of(spell),
+				_caster if host == _origin else _origin, host)
 		Things.show_cast(spell, _proc.result.ok())
 	else:
-		_fizzle()  # an effect or nothing at all is not a spell
+		_fizzle()  # a thing, an effect or nothing at all is not a spell
 	_proc.depth -= 1
 	_proc.reserve = before
 	return value
@@ -588,6 +710,14 @@ func _perform(effect: Effect) -> void:
 			elif not Things.inscribe(effect.thing, effect.spell):
 				_fizzle()  # nowhere to write it, or no room
 			path = [from, to]
+		Runes.STOP:
+			var to := Things.center(effect.thing)
+			path = [Things.point_toward(effect.origin, to), to]
+			var reserve := Things.reserve_of(effect.thing)
+			if reserve == null:
+				_fizzle()  # it has no reserve
+			else:
+				reserve.snuff()
 	_record({"pulse": path})
 	Effects.pulse(_proc.result.stage, path[0], path[1])
 

@@ -115,7 +115,7 @@ func _ready() -> void:
 	var spell: Array[StringName] = [Runes.LET, round, Runes.QUOTE, Runes.BEGIN]
 	for i in planets.size():
 		spell.append_array([Runes.PUSH, Runes.mark(planets[i]), ways[i]])
-	spell.append_array([Runes.CAST, Runes.mark(third), Runes.ORIGIN, Runes.CAST, round,
+	spell.append_array([Runes.CAST, Runes.mark(Things.inscription_of(third)), Runes.ORIGIN, Runes.CAST, round,
 			Runes.END, Runes.CAST, round])
 
 	# The tablet leans back on top of the pedestal, facing local +Z.
@@ -130,6 +130,13 @@ func _ready() -> void:
 	slab_mesh.material_override = dark
 	slab_mesh.transform = lean
 	add_child(slab_mesh)
+	# Solid, so that an aim can land on what is written there.
+	var slab_shape := BoxShape3D.new()
+	slab_shape.size = slab.size
+	var slab_collider := CollisionShape3D.new()
+	slab_collider.shape = slab_shape
+	slab_collider.transform = lean
+	add_child(slab_collider)
 
 	_inscription = Inscription.new()
 	_inscription.name = "Inscription"

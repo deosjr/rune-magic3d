@@ -78,6 +78,7 @@ func _ready() -> void:
 		inscription.sockets = spell.size()
 		inscription.sealed = true
 		inscription.visible = false
+		inscription.mark_color = color
 		for item: StringName in spell:
 			inscription.runes.append(item)
 		add_child(inscription)

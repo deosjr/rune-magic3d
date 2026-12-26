@@ -61,6 +61,7 @@ const ROW_PITCH := 50.0
 const NAME_PITCH := 44.0
 const READ_CELL := 62.0    ## A rune of a spell being read.
 const READ_ACROSS := 8     ## Runes per row of it.
+const LINE_BREAK := &"\n"  ## In what is being read: the next inscription starts here.
 const FLASH_TIME := 0.4
 
 const IDLE_COLOR := Color(0.95, 0.9, 0.7)
@@ -528,13 +529,24 @@ func _draw_runes(font: Font) -> void:
 ## them; the rest are bare. Marks take the colour of what they stand for.
 func _draw_reading(font: Font) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.7))
-	var across := mini(READ_ACROSS, _reading.size())
-	var down := ceili(_reading.size() / float(READ_ACROSS))
+	# Lay it out first: a new row after eight runes, and for each inscription.
+	var places: Array[Vector2i] = []
+	var spot := Vector2i.ZERO
+	var across := 1
+	for item in _reading:
+		if item == LINE_BREAK or spot.x == READ_ACROSS:
+			spot = Vector2i(0, spot.y + (2 if item == LINE_BREAK else 1))
+		places.append(spot)
+		if item != LINE_BREAK:
+			spot.x += 1
+			across = maxi(across, spot.x)
 	var pitch := Vector2(READ_CELL + 22.0, READ_CELL + 40.0)
-	var corner := (size - Vector2(across * pitch.x, down * pitch.y)) / 2.0
+	var corner := (size - Vector2(across * pitch.x, (spot.y + 1) * pitch.y * 0.75)) / 2.0
 	for i in _reading.size():
 		var item := _reading[i]
-		var at := corner + Vector2(i % READ_ACROSS, i / READ_ACROSS) * pitch
+		if item == LINE_BREAK:
+			continue
+		var at := corner + Vector2(places[i].x, places[i].y * 0.75) * pitch
 		var color := IDLE_COLOR
 		if Runes.is_mark(item):
 			color = Things.color_of(Runes.marked(item))

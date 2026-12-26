@@ -8,15 +8,23 @@ extends RefCounted
 ##   magic_impulse(velocity: Vector3)     be shoved by a spell
 ##   indicated() -> Node3D                the thing it is indicating, or null
 ##   magic_flash()                        show that a rune just stood for it
-##   magic_spell() -> Array[StringName]   the spell it carries, if not inscribed
 ##   magic_color() -> Color               the colour a mark for it is drawn in
 ##   magic_velocity() -> Vector3          how it is moving, if a body would not say
 ## and optionally a child node named "Inscription" that holds a spell, and
 ## one named "Reserve" that holds mana.
+##
+## An inscription is a slot. It is what a gaze or an aim indicates when it
+## lands on one, and a spell can name it by a mark. Only a slot can be cast,
+## never the thing it is on; its spell then runs from that thing. For
+## everything else a slot stands for the thing it is on: shoved, measured,
+## written on or snuffed, it is that thing. A thing can carry several
+## slots. Writing on it fills the free one, the one that is not sealed; the
+## one called "Inscription" is the one that shows when the thing casts.
 
 const GROUP := &"things"
 const FLASH_TIME := 0.35
 const FLASH_COLOR := Color(0.4, 0.9, 1.0)
+const SLOT_DEPTH := 0.3  ## How far in front of what a gaze hits an inscription can lie and still be what it lands on (m).
 
 
 ## The thing a physics collider belongs to, or null if it is plain scenery.
@@ -28,7 +36,24 @@ static func resolve(node: Node) -> Node3D:
 	return null
 
 
+## What a gaze from [param from] that hit [param collider] at [param point]
+## has landed on: the inscription there if there is one, else the thing.
+## Null if it is plain scenery.
+static func landed_on(collider: Node, from: Vector3, point: Vector3) -> Node3D:
+	var thing := resolve(collider)
+	if thing == null:
+		return null
+	var reach := from.distance_to(point)
+	for child in thing.get_children():
+		if is_slot(child) and child.visible:
+			var crossed: float = child.crossed_at(from, point)
+			if crossed >= 0.0 and absf(reach - crossed) < SLOT_DEPTH:
+				return child
+	return thing
+
+
 static func center(thing: Node3D) -> Vector3:
+	thing = host_of(thing)
 	if thing.has_method("magic_center"):
 		return thing.magic_center()
 	return thing.global_position
@@ -37,12 +62,14 @@ static func center(thing: Node3D) -> Vector3:
 ## The point directions are measured from when [param thing] is the origin of
 ## a spell acting on something at [param target_pos].
 static func point_toward(thing: Node3D, target_pos: Vector3) -> Vector3:
+	thing = host_of(thing)
 	if thing.has_method("magic_point_toward"):
 		return thing.magic_point_toward(target_pos)
 	return center(thing)
 
 
 static func impulse(thing: Node3D, velocity: Vector3) -> void:
+	thing = host_of(thing)
 	if thing.has_method("magic_impulse"):
 		thing.magic_impulse(velocity)
 
@@ -69,6 +96,7 @@ static func color_of(thing: Node3D) -> Color:
 
 ## How a thing is moving right now (m/s).
 static func velocity_of(thing: Node3D) -> Vector3:
+	thing = host_of(thing)
 	if thing.has_method("magic_velocity"):
 		return thing.magic_velocity()
 	if thing is RigidBody3D:
@@ -78,34 +106,63 @@ static func velocity_of(thing: Node3D) -> Vector3:
 	return Vector3.ZERO
 
 
-## The reserve of mana a thing has, or null if it has none.
+## Whether a node is a slot that holds a spell, and not a thing.
+static func is_slot(node: Node3D) -> bool:
+	return is_instance_valid(node) and node.has_method("inscribe")
+
+
+## The thing a slot is on; a thing is its own host.
+static func host_of(node: Node3D) -> Node3D:
+	return node.get_parent() as Node3D if is_slot(node) else node
+
+
+## The slot meant by [param node]: itself if it is one, else the thing's
+## "Inscription". Null if there is none.
+static func slot_of(node: Node3D) -> Node3D:
+	return node if is_slot(node) else inscription_of(node)
+
+
+## The reserve of mana a thing has, or the thing a slot is on has. Null if
+## there is none.
 static func reserve_of(thing: Node3D) -> Node3D:
 	if not is_instance_valid(thing):
 		return null
-	return thing.get_node_or_null("Reserve") as Node3D
+	return host_of(thing).get_node_or_null("Reserve") as Node3D
 
 
-## The spell a thing carries, for casting it. Empty if it has none.
-static func spell_of(thing: Node3D) -> Array[StringName]:
-	if thing.has_method("magic_spell"):
-		return thing.magic_spell()
+## The spell written in a slot, for casting it. Empty if nothing is written
+## there, or if [param slot] is not a slot: a thing is not a spell, and
+## cannot be cast.
+static func spell_of(slot: Node3D) -> Array[StringName]:
 	var none: Array[StringName] = []
-	var inscription := inscription_of(thing)
-	return inscription.runes if inscription != null else none
+	return slot.runes if is_slot(slot) else none
 
 
-## Writes a spell on a thing. Returns false if it has nowhere to write, the
-## spell does not fit, or what is written there is sealed.
+## The slot of a thing that can be written in: the first that is not
+## sealed. Null if there is none.
+static func free_slot_of(thing: Node3D) -> Node3D:
+	for child in host_of(thing).get_children():
+		if is_slot(child) and not child.sealed:
+			return child
+	return null
+
+
+## Writes a spell on a thing, in its free slot; given a slot, on the thing
+## that slot is on. Returns false if there is nowhere to write or the spell
+## does not fit.
 static func inscribe(thing: Node3D, spell: Array[StringName]) -> bool:
-	var inscription := inscription_of(thing)
-	return inscription != null and inscription.inscribe(spell)
+	var slot := free_slot_of(thing)
+	if slot == null:
+		show_cast(host_of(thing), false)  # what is written there is carved in
+		return false
+	return slot.inscribe(spell)
 
 
-## Lets a thing show that the spell written on it was just cast.
+## Lets a thing or a slot show that its spell was just cast.
 static func show_cast(thing: Node3D, ok: bool) -> void:
-	var inscription := inscription_of(thing)
-	if inscription != null:
-		inscription.show_cast(ok)
+	var slot := slot_of(thing)
+	if slot != null:
+		slot.show_cast(ok)
 
 
 ## Makes a thing glow faintly, to show it is being indicated.
@@ -117,7 +174,7 @@ static func highlight(thing: Node3D, on: bool) -> void:
 ## Makes a thing flare for a moment, to show a rune just stood for it. Things
 ## with no body to light can show it their own way with magic_flash().
 static func flash(thing: Node3D) -> void:
-	if not is_instance_valid(thing) or not thing.is_inside_tree():
+	if not is_instance_valid(thing) or not thing.is_inside_tree() or is_slot(thing):
 		return
 	if thing.has_method("magic_flash"):
 		thing.magic_flash()

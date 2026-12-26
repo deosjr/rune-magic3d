@@ -130,8 +130,9 @@ func walk_toward(point: Vector3, count: int) -> void:
 	await frames(2)
 
 
-func body(statue: Node3D) -> Vector3:
-	return statue.global_position + Vector3(0.0, 1.0, 0.0)
+## Where the slot of a statue or a plate is written.
+func writing(thing: Node3D) -> Vector3:
+	return thing.get_node("Inscription").global_position
 
 
 ## Sets the player's reserve of mana and fills it.
@@ -142,8 +143,15 @@ func mana(limit: float, refill: float) -> void:
 	reserve.level = limit
 
 
+## Ends every spell the player's reserve is feeding.
+func snuff() -> void:
+	player.get_node("Reserve").snuff()
+	await frames(20)
+
+
 ## More mana than any check can use, so that only the checks about mana
-## depend on it.
+## depend on it. Never with a loop still going on the player's reserve: it
+## would spend all of this at once.
 func plenty() -> void:
 	mana(100000.0, 1000000.0)
 
@@ -175,6 +183,7 @@ func _run() -> void:
 	var tablet = orrery.get_node("Inscription")
 	var inner = orrery.get_node("Sun/InnerRing/Inner")
 	var third = orrery.get_node("Sun/ThirdRing/Third")
+	var third_slot = third.get_node("Inscription")
 	var outer = orrery.get_node("Sun/OuterRing/Outer")
 	var moon = third.get_node("Ball/Moon")
 	var marks := 0
@@ -183,14 +192,14 @@ func _run() -> void:
 			marks += 1
 	check("its spell names the four planets by marks, one of them twice",
 			marks == 5 and Runes.marked(tablet.runes[5]) == inner
-			and Runes.marked(tablet.runes[17]) == third)
+			and Runes.marked(tablet.runes[17]) == third_slot)
 	check("it gives one round a name and ends by casting it",
 			tablet.runes[0] == &"let" and Runes.is_name(tablet.runes[1])
 			and tablet.runes[-2] == &"cast" and tablet.runes[-1] == tablet.runes[1])
 	check("the third planet carries a spell that turns its moon",
-			Things.spell_of(third).size() == 3
-			and Array(Things.spell_of(third).slice(0, 2)) == [&"push", Runes.mark(moon)]
-			and Runes.is_way(Things.spell_of(third)[2]))
+			Things.spell_of(third_slot).size() == 3
+			and Array(Things.spell_of(third_slot).slice(0, 2)) == [&"push", Runes.mark(moon)]
+			and Runes.is_way(Things.spell_of(third_slot)[2]))
 	var kept := 0
 	for item: StringName in tablet.runes:
 		if Runes.is_way(item):
@@ -227,14 +236,15 @@ func _run() -> void:
 	check("each stays on its circle",
 			absf(from_sun[0] - inner.reach) < 0.001 and absf(from_sun[1] - outer.reach) < 0.001)
 	check("the moon goes round its planet", went[3] > 0.5)
-	check("its spell is still running", orrery.has_meta(Spell.RUNNING))
+	var gem = orrery.get_node("Reserve")
+	check("its spell is still running, fed by its gem", gem.feeding() == 1)
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	check("you start facing the orrery", player.indicated() == orrery)
 	var r = Spell.cast(runes("rit beh ku shu beh"), player, player)
 	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 24)
 	check("it has a gemstone, and its moon's planet is cast on the orrery's mana",
 			orrery.get_node("Reserve").gem and Array(tablet.runes.slice(16, 19))
-			== [&"cast", Runes.mark(third), &"origin"])
+			== [&"cast", Runes.mark(third_slot), &"origin"])
 	player.read()
 	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 24)
 	for pressed in [true, false]:
@@ -267,31 +277,48 @@ func _run() -> void:
 	was = [third.angle()]
 	await frames(120)
 	var again: float = third.angle() - was[0]
-	print("    third planet in two seconds: %.2f rad; set off again: %.2f rad" % [slow, again])
-	check("set off again, its spell starts over and keeps the same pace",
-			again > slow * 0.7 and again < slow * 1.3 and orrery.has_meta(Spell.RUNNING))
+	print("    third planet in two seconds: %.2f rad; set off a second time: %.2f rad" % [slow, again])
+	check("set off again, a second copy of its spell shares the gem and it turns no faster",
+			again > slow * 0.7 and again < slow * 1.3 and gem.feeding() == 2)
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	mana(60.0, 32.0)
-	r = Spell.cast(runes("zu beh"), player, player)
-	was = [third.angle()]
-	await frames(120)
-	var shared: float = third.angle() - was[0]
-	var sharing = r
+	r = Spell.cast(runes("zu beh em"), player, player)
+	check("cast this at the orrery itself fizzles: a thing is not a spell",
+			r.fizzled and gem.feeding() == 2)
+	await look_at_point(tablet.global_position)
+	check("aimed at its tablet, what you indicate is the inscription, and it brightens",
+			player.indicated() == tablet and player.target == orrery and tablet._aimed)
 	r = Spell.cast(runes("zu beh em"), player, player)
 	was = [third.angle()]
 	await frames(120)
 	var driven: float = third.angle() - was[0]
 	var mine = r
-	r = Spell.cast(runes("em"), player, player)
+	await snuff()
 	was = [third.angle()]
 	await frames(120)
+	print("    with a copy drawing on you: %.2f rad; after your reserve is snuffed: %.2f rad"
+			% [driven, third.angle() - was[0]])
+	check("a copy told to draw on you makes it turn faster, until your reserve is snuffed",
+			driven > slow * 1.2 and not mine.running and mine.stopped and mine.ok()
+			and third.angle() - was[0] < slow * 1.3)
 	plenty()
-	print("    cast by you as well: %.2f rad; drawing on you: %.2f rad; after you cast something else: %.2f rad"
-			% [shared, driven, third.angle() - was[0]])
-	check("cast by you it shares the orrery's gem, so it turns no faster",
-			sharing.ok() and shared > slow * 0.7 and shared < slow * 1.3)
-	check("told to draw on you it turns faster, for as long as you cast nothing else",
-			driven > slow * 1.2 and not mine.running and mine.ok()
+	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
+	r = Spell.cast(runes("stop beh"), player, player)
+	await frames(240)
+	was = [third.angle()]
+	await frames(60)
+	print("    after stop: %.3f rad in a second" % (third.angle() - was[0]))
+	check("stop this at the orrery snuffs its gem, and the planets come to rest",
+			r.ok() and gem.feeding() == 0 and third.angle() - was[0] < 0.02)
+	check("away from the tablet it is no longer lit", not tablet._aimed)
+	await look_at_point(tablet.global_position)
+	r = Spell.cast(runes("zu beh"), player, player)
+	await frames(240)
+	was = [third.angle()]
+	await frames(120)
+	print("    cast again: %.2f rad in two seconds" % (third.angle() - was[0]))
+	check("cast again, it turns as before",
+			gem.feeding() == 1 and third.angle() - was[0] > slow * 0.7
 			and third.angle() - was[0] < slow * 1.3)
 
 	await teleport(hub + Vector3(1.5, 0.0, 0.0))
@@ -365,6 +392,7 @@ func _run() -> void:
 			and slate.unlock("zu") and slate.unlock("ku") and slate.unlock("rit")
 			and slate.unlock("unk") and slate.unlock("begin")
 			and slate.unlock("end") and slate.unlock("let") and slate.unlock("way")
+			and slate.unlock("stop") and slate.unlock("when")
 			and slate.known.size() == Runes.ALL.size())
 	spell("let loop ku begin shu beh zu loop end zu loop")
 	check("a word that let introduces is a name of your own",
@@ -444,16 +472,27 @@ func _run() -> void:
 	check("cast twice undoes quote twice", r.ok() and pulses(r) == 1 and r.spent == 6)
 	r = Spell.cast(runes("shu em shu"), player, player)
 	check("a later fizzle keeps what was already done", r.fizzled and pulses(r) == 1)
-	spell("zu em")
+	r = Spell.cast(runes("zu em"), player, player)
+	check("cast refuses the caster: you are not a spell", r.fizzled)
+	r = Spell.cast(runes("zu mu"), player, player)
+	check("and the origin", r.fizzled)
+	spell("let again ku begin em zu again end zu again")
 	mana(20.0, 80.0)
 	r = Spell.cast(slate.spell(), player, player)
+	print("    spent at once by a loop: %d" % r.spent)
 	check("a spell that casts itself for ever empties your reserve",
-			r.running and r.spent == 20)
+			r.running and r.spent >= 18 and r.spent <= 20)
 	await frames(40)
 	check("and goes on as fast as it fills", r.running and r.ok() and r.spent >= 40)
 	var newer = Spell.cast(runes("em"), player, player)
-	await frames(20)
-	check("until you cast something else", not r.running and r.ok() and newer.ok())
+	await frames(40)
+	check("another cast does not end it: both share your reserve",
+			r.running and newer.ok() and not newer.running)
+	var stop = Spell.cast(runes("stop em"), player, player)
+	await frames(60)
+	check("a spell that stops your reserve does: it is emptied and the loop ends",
+			stop.ok() and not r.running and r.ok() and r.stopped)
+	await snuff()
 	plenty()
 
 	print("  Unquote and negate")
@@ -548,10 +587,46 @@ func _run() -> void:
 	await frames(40)
 	check("each beat's ration buys more rounds", r.running and r.ok() and pulses(r) > rounds + 3)
 	var nested = Spell.cast(runes("let round ku begin zu round shu em end zu round"), player, player)
-	await frames(120)
-	check("a newer cast takes over from the loop", not r.running and r.ok())
+	await frames(240)
 	check("a spell that casts itself before it is done nests until it fizzles",
 			nested.fizzled and not nested.running and pulses(nested) == 0)
+	check("and the loop went on beside it", r.running and r.ok())
+	await snuff()
+	check("until the reserve is snuffed", not r.running and r.stopped)
+	# A reserve that does not fill is a count: a loop runs as many rounds as
+	# it holds. Setting up takes 4 mana and each round 5.
+	mana(15.0, 0.0)
+	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
+	check("on a reserve that does not fill, a loop runs the rounds it has mana for",
+			r.running and pulses(r) == 2 and r.spent == 15)
+	await frames(30)
+	check("and then ends there, without a fizzle",
+			not r.running and r.ok() and r.ran_dry and pulses(r) == 2)
+	mana(15.0, 2.0)
+	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
+	await frames(240)
+	check("on one that fills, however slowly, it goes on",
+			r.running and r.ok() and not r.ran_dry and pulses(r) > 2)
+	await snuff()
+
+	# Many spells on one reserve.
+	mana(20.0, 80.0)
+	var loops := []
+	for i in 8:
+		loops.append(Spell.cast(runes("let again ku zu again zu again"), player, player))
+	var ninth = Spell.cast(runes("shu em"), player, player)
+	check("a reserve feeds eight spells at once and no more",
+			ninth.fizzled and ninth.spent == 0 and player.get_node("Reserve").feeding() == 8)
+	await frames(200)
+	var all_fed := true
+	for loop in loops:
+		all_fed = all_fed and loop.running and loop.spent > 0
+	check("they take turns at its mana, and every one gets some", all_fed)
+	await snuff()
+	all_fed = false
+	for loop in loops:
+		all_fed = all_fed or loop.running
+	check("snuffed, all of them end", not all_fed and player.get_node("Reserve").feeding() == 0)
 	plenty()
 
 	print("  Reserves")
@@ -566,6 +641,29 @@ func _run() -> void:
 	await look_at_point(door1.magic_center())
 	r = Spell.cast(runes("zu ku shu em beh"), player, player)
 	check("drawing on a thing with no reserve fizzles", r.fizzled and pulses(r) == 0)
+	r = Spell.cast(runes("stop beh"), player, player)
+	check("so does stopping one", r.fizzled)
+
+	print("  A trigger of your own")
+	await look_at_point(Vector3(4.0, 3.0, 5.9))  # bare wall
+	r = Spell.cast(runes("when shu beh"), player, player)
+	check("when leaves a trigger on you, and the spell is over at once",
+			r.ok() and not r.running and player.get_meta(Spell.WATCHING, 0) == 1)
+	await frames(30)
+	var cube_at: Vector3 = cube1.global_position
+	await look_at_point(cube1.global_position)
+	await frames(40)
+	check("after that, the next thing you look at is shoved",
+			cube1.global_position.distance_to(cube_at) > 0.3)
+	await snuff()
+	check("snuffing your reserve removes the trigger", player.get_meta(Spell.WATCHING, 0) == 0)
+	plenty()
+	cube_at = cube1.global_position
+	await look_at_point(Vector3(4.0, 3.0, 5.9))
+	await look_at_point(cube1.global_position)
+	await frames(40)
+	check("and looking at things does nothing again",
+			cube1.global_position.distance_to(cube_at) < 0.05)
 	await teleport(room(1) + Vector3(0.0, 1.0, -2.0))
 	await look_at_point(door1.magic_center())
 
@@ -620,7 +718,7 @@ func _run() -> void:
 			Array(statue3.get_node("Inscription").runes)
 			== [&"inscribe", &"this", &"quote", &"push", &"this"])
 	check("it stares at a plate it has left blank",
-			statue3.indicated() == plate3 and pinsc3.runes.is_empty())
+			Things.host_of(statue3.indicated()) == plate3 and pinsc3.runes.is_empty())
 	await teleport(room(3) + Vector3(-2.5, 1.0, 0.0))
 	check("in its gaze it sees you instead, and has nothing to write on",
 			statue3.indicated() == player and pinsc3.runes.is_empty())
@@ -651,7 +749,7 @@ func _run() -> void:
 	var pinsc = plate.get_node("Inscription")
 	await teleport(room(4) + Vector3(0.0, 1.0, 3.0))
 	await look_at_point(plate.magic_center())
-	check("player indicates the plate", player.indicated() == plate)
+	check("player indicates the plate", player.target == plate)
 	check("it starts blank", pinsc.runes.is_empty())
 	await inscribe("shu beh")
 	check("push this is written on it", pinsc.runes.size() == 2)
@@ -692,7 +790,7 @@ func _run() -> void:
 	var insc5 = statue5.get_node("Inscription")
 	await teleport(room(5) + across)
 	await look_at_point(chest(statue5))
-	check("player indicates the statue", player.indicated() == statue5)
+	check("player indicates the statue", player.target == statue5)
 	check("statue starts blank with three sockets and sees nothing",
 			insc5.runes.is_empty() and insc5.sockets == 3 and statue5.indicated() == null)
 	r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
@@ -703,7 +801,7 @@ func _run() -> void:
 	await teleport(room(5) + beside)
 	await look_at_point(chest(statue5))
 	check("from beside the ledge the statue is in reach, and does not see you",
-			player.indicated() == statue5 and statue5.indicated() == null)
+			player.target == statue5 and statue5.indicated() == null)
 	r = Spell.cast(runes("rit beh ku nu nu shu beh"), player, player)
 	check("four runes do not fit three sockets, and the spell fizzles",
 			r.fizzled and pulses(r) == 1 and insc5.runes.is_empty())
@@ -715,6 +813,15 @@ func _run() -> void:
 	check("a spell with a piece missing is not written", r.fizzled and insc5.runes.is_empty())
 	r = Spell.cast(runes("ku rit beh ku nu shu beh"), player, player)
 	check("quoted, inscribe writes nothing", r.ok() and insc5.runes.is_empty())
+	await look_at_point(statue5.get_node("Trigger").global_position)
+	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
+	check("aimed at its carved trigger line, inscribe still writes in the statue's free slot",
+			player.indicated() == statue5.get_node("Trigger") and r.ok()
+			and Array(insc5.runes) == [&"push", &"this"]
+			and Array(statue5.get_node("Trigger").runes).size() == 3)
+	insc5.runes.clear()
+	insc5._redraw()
+	await look_at_point(chest(statue5))
 	await inscribe("nu shu beh")
 	await frames(3)
 	check("negate push this is written on it", Array(insc5.runes) == draw_this)
@@ -746,7 +853,7 @@ func _run() -> void:
 	check("statue carries negate push caster", Array(insc6.runes) == draw_caster)
 	await teleport(room(6) + across)
 	await look_at_point(chest(statue6))
-	check("player indicates the statue", player.indicated() == statue6)
+	check("player indicates the statue", player.indicated() == statue6.get_node("Inscription"))
 	check("it stares at the sky and sees nothing", statue6.indicated() == null)
 	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
 	check("it is carved in: writing on it fizzles", r.fizzled and Array(insc6.runes) == draw_caster)
@@ -754,6 +861,12 @@ func _run() -> void:
 	await set_off()
 	await frames(60)
 	check("cast this at the door only fizzles", player.global_position.distance_to(room(6) + across) < 0.5)
+	await look_at_point(statue6.magic_center())
+	r = Spell.cast(runes("zu beh"), player, player)
+	await frames(60)
+	check("cast this at the statue's head fizzles too: only its inscription can be cast",
+			player.indicated() == statue6 and r.fizzled
+			and player.global_position.distance_to(room(6) + across) < 0.5)
 	await look_at_point(chest(statue6))
 	var far: float = player.global_position.distance_to(statue6.global_position)
 	await set_off()
@@ -774,8 +887,10 @@ func _run() -> void:
 	await teleport(room(6) + under)
 	await look_at_point(chest(statue6))
 	r = Spell.cast(runes("zu beh"), player, player)
+	check("with its gem empty, its spell waits", r.running and not on_ledge(low))
 	await frames(60)
-	check("with its gem empty, its spell waits", r.running and r.ok() and not on_ledge(low))
+	check("and with nothing coming in for a beat it ends, without a fizzle",
+			not r.running and r.ok() and r.ran_dry and not on_ledge(low))
 	r = Spell.cast(runes("zu beh em"), player, player)
 	await frames(150)
 	check("told to draw on you instead, it brings you up", r.ok() and not r.running and on_ledge(low))
@@ -797,7 +912,7 @@ func _run() -> void:
 			cube7 = c
 	await teleport(room(7) + beside)
 	await look_at_point(chest(statue7))
-	check("player indicates the statue", player.indicated() == statue7)
+	check("player indicates the statue", player.indicated() == statue7.get_node("Inscription"))
 	check("the statue stares at the cube on the shelf", cube7 != null and statue7.indicated() == cube7)
 	await inscribe("nu shu mu")
 	r = Spell.cast(insc7.runes, player, statue7)
@@ -836,11 +951,14 @@ func _run() -> void:
 	await frames(90)
 	check("the door opens", door7.is_open())
 
-	print("  Casting a thing")
+	print("  Casting a slot")
 	var plate4 = main.get_node("Lessons/Room4Plate")
 	insc7.inscribe(runes("em"))
 	r = Spell.cast(runes("zu em"), statue7, plate4)
-	check("a cast spell runs from the thing it is written on, caused by what cast it",
+	check("a thing with a spell written on it still cannot be cast", r.fizzled)
+	var by_mark: Array[StringName] = [Runes.CAST, Runes.mark(insc7)]
+	r = Spell.cast(by_mark, statue7, plate4)
+	check("a cast slot runs from the thing it is on, caused by what cast it",
 			r.ok() and r.shown.back().get("flash") == plate4)
 
 	print("Room 8: a longer spell")
@@ -880,6 +998,71 @@ func _run() -> void:
 	await frames(150)
 	check("so that statue draws you up, whatever sets it off", r.ok() and on_ledge(low))
 
+	print("Triggers on a statue")
+	var gem5 = statue5.get_node("Reserve")
+	check("a statue starts with one trigger on it, fed by its gem",
+			statue5.get_meta(Spell.WATCHING, 0) == 1 and gem5.feeding() == 1)
+	var trigger5 = statue5.get_node("Trigger")
+	check("it comes from a second inscription, carved, that names the slot by a mark",
+			trigger5.sealed and Array(trigger5.runes.slice(0, 2)) == [&"when", &"cast"]
+			and Runes.marked(trigger5.runes[2]) == insc5)
+	var trigger4 = plate4.get_node("Trigger")
+	check("a plate has the same two inscriptions",
+			trigger4.sealed and Runes.marked(trigger4.runes[2]) == plate4.get_node("Inscription"))
+	await teleport(room(5) + beside)
+	await look_at_point(chest(statue5))
+	player.read()
+	check("reading the statue shows both, the trigger first",
+			slate.is_open() and slate._reading.size() == trigger5.runes.size() + 1 + insc5.runes.size()
+			and slate._reading[0] == &"when" and slate._reading[3] == slate.LINE_BREAK)
+	for pressed in [true, false]:
+		var close_key := InputEventKey.new()
+		close_key.physical_keycode = KEY_Q
+		close_key.pressed = pressed
+		Input.parse_input_event(close_key)
+		await process_frame
+		await frames(2)
+	r = Spell.cast(trigger5.runes, player, statue5)
+	await frames(3)
+	check("casting the carved inscription again leaves a second trigger",
+			r.ok() and statue5.get_meta(Spell.WATCHING, 0) == 2)
+	gem5.snuff()
+	await frames(20)
+	Spell.cast(trigger5.runes, player, statue5)
+	await frames(3)
+	check("snuffed and cast once more, it is armed as it began",
+			statue5.get_meta(Spell.WATCHING, 0) == 1 and gem5.feeding() == 1)
+	await teleport(room(5) + beside)
+	await look_at_point(chest(statue5))
+	await inscribe("nu shu em")
+	await teleport(room(5) + under)
+	await frames(150)
+	check("in a spell the trigger sets off, the caster is whatever came", on_ledge(low))
+	await teleport(room(5) + beside)
+	await look_at_point(chest(statue5))
+	r = Spell.cast(runes("stop beh"), player, player)
+	await frames(20)
+	check("stop this at the statue takes its trigger away",
+			r.ok() and statue5.get_meta(Spell.WATCHING, 0) == 0 and gem5.feeding() == 0)
+	await teleport(room(5) + under)
+	await frames(120)
+	check("then nothing happens in its gaze", not on_ledge(low))
+	await teleport(room(5) + beside)
+	await look_at_point(chest(statue5))
+	await frames(60)
+	await inscribe("when shu beh")
+	check("a spell with when in it fits its three sockets",
+			Array(insc5.runes) == [&"when", &"push", &"this"])
+	await set_off()
+	await frames(5)
+	check("set off once, it leaves the statue a trigger again",
+			statue5.get_meta(Spell.WATCHING, 0) == 1 and gem5.feeding() == 1)
+	await teleport(room(5) + under)
+	await frames(60)
+	print("    shoved to %s" % (player.global_position - room(5)))
+	check("which shoves away whatever steps into its gaze",
+			not on_ledge(low) and player.global_position.distance_to(room(5) + under) > 0.15)
+
 	print("Puzzle 1: leg up")
 	var p1_statue = main.get_node("Puzzles/Room1Statue")
 	var p1_plate = main.get_node("Puzzles/Room1Plate")
@@ -889,7 +1072,7 @@ func _run() -> void:
 			Array(p1_statue.get_node("Inscription").runes) == draw_this and p1_statue.indicated() == null)
 	await teleport(puzzle(1, by_plate))
 	await look_at_point(chest(p1_statue))
-	check("player indicates the statue", player.indicated() == p1_statue)
+	check("player indicates the statue", player.indicated() == p1_statue.get_node("Inscription"))
 	await set_off()
 	await frames(60)
 	check("setting it off from the floor does nothing", not on_ledge(high))
@@ -983,7 +1166,7 @@ func _run() -> void:
 		await look_at_point(p3_upper.magic_center())
 		r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
 		check("the upper statue is out of reach from %s" % spot,
-				player.indicated() == p3_upper and r.fizzled and p3_insc.runes.is_empty())
+				player.target == p3_upper and r.fizzled and p3_insc.runes.is_empty())
 	await teleport(puzzle(3, pen_plate))
 	peak = 0.0
 	for i in 150:
@@ -992,8 +1175,8 @@ func _run() -> void:
 	print("    peak %.2f" % peak)
 	check("the plate launches you, but not as high as the pier", peak > 3.0 and not on_ledge(pen_high))
 	await teleport(puzzle(3, by_cage))
-	await look_at_point(body(p3_pen))
-	check("the pen can be pointed at between the bars", player.indicated() == p3_pen)
+	await look_at_point(writing(p3_pen))
+	check("the pen can be pointed at between the bars", player.indicated() == p3_pen.get_node("Inscription"))
 	await set_off()
 	await frames(5)
 	check("set off through the bars, the pen writes negate push this on the upper statue",
@@ -1023,9 +1206,9 @@ func _run() -> void:
 	for spot in [by_cage, Vector3(-0.9, 1.0, 2.0)]:
 		for jump in [false, true]:
 			await teleport(puzzle(4, spot))
-			await look_at_point(body(p4_pen))
+			await look_at_point(writing(p4_pen))
 			if p4_pen_insc.runes.is_empty():
-				check("the pen can be written on between the bars", player.indicated() == p4_pen)
+				check("the pen can be written on between the bars", player.target == p4_pen)
 				await inscribe("nu shu em")
 			slate.write(1, "zu beh")
 			slate.select(1)
@@ -1033,7 +1216,7 @@ func _run() -> void:
 			if jump:
 				player.velocity.y = 4.5
 				await frames(3)
-				await look_at_point(body(p4_pen))
+				await look_at_point(writing(p4_pen))
 			player.cast()
 			slate.select(0)
 			peak = 0.0
@@ -1057,9 +1240,9 @@ func _run() -> void:
 	await look_at_point(p4_upper.magic_center())
 	r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
 	check("the upper statue is out of reach",
-			player.indicated() == p4_upper and r.fizzled and p4_insc.runes.is_empty())
+			player.target == p4_upper and r.fizzled and p4_insc.runes.is_empty())
 	await teleport(puzzle(4, by_cage))
-	await look_at_point(body(p4_pen))
+	await look_at_point(writing(p4_pen))
 	spell("rit beh ku rit beh ku nu shu beh")
 	check("the spell that writes a spell is nine runes and fits a slot",
 			not slate.misspelled() and slate.spell().size() == 9)

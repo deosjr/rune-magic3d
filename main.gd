@@ -217,14 +217,17 @@ func _puzzle_pen(pen_spell: Array) -> void:
 	_add_statue_looking_at(label + "Upper", upper, room + plate + OVER_PLATE, [])
 
 	# The pen, on a low step so that it is within reach of the upper
-	# statue, looking almost straight up at that statue's near side.
+	# statue, looking almost straight up at that statue's near side. It
+	# faces the pier, so it is written on its back, where its inscription
+	# can be seen, and aimed at, through the west bars.
 	var sockets := PEN_SPELL.size()
 	var step := 0.2
 	var pen := room + Vector3(-0.3, step, -0.5)
 	_add_static_box(label + "Step",
 			Vector3(Statue.DEPTH, step, sockets * Statue.GLYPH_SIZE * 1.25 + 0.1),
 			pen + Vector3(0.0, -step / 2.0, 0.0), LEDGE_COLOR)
-	_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.725, 1.0, 0.0), pen_spell, sockets)
+	_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.725, 1.0, 0.0), pen_spell, sockets,
+			true)
 
 	# The cage: the ledge and the pier close two sides, bars the other two.
 	_add_bars(label + "BarsWest", room + Vector3(-2.2, 0.0, -2.0), room + Vector3(-2.2, 0.0, 1.6))
@@ -373,19 +376,20 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
 
 ## Adds a statue whose gaze passes through [param target].
 func _add_statue_looking_at(node_name: String, pos: Vector3, target: Vector3, spell: Array,
-		sockets := 3) -> void:
+		sockets := 3, written_on_back := false) -> void:
 	var toward := Vector3(target.x - pos.x, 0.0, target.z - pos.z).normalized()
 	var eye := pos + Vector3.UP * Statue.EYE_HEIGHT + toward * Statue.DEPTH / 2.0
 	var run := Vector2(target.x - eye.x, target.z - eye.z).length()
 	_add_statue(node_name, pos, atan2(-toward.x, -toward.z),
-			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets)
+			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets, written_on_back)
 
 
 ## Adds a statue looking along [param yaw], its gaze tilted by [param pitch]
 ## degrees (negative is down). With a [param spell] it is carved with it;
-## without, it is blank with [param sockets].
+## without, it is blank with [param sockets]. Its inscriptions are on its
+## chest, or on its back if [param written_on_back].
 func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array,
-		sockets := 3) -> void:
+		sockets := 3, written_on_back := false) -> void:
 	var statue := Statue.new()
 	statue.name = node_name
 	statue.position = pos
@@ -393,6 +397,7 @@ func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spel
 	statue.gaze_pitch = deg_to_rad(pitch)
 	statue.spell = spell
 	statue.sockets = sockets if spell.is_empty() else spell.size()
+	statue.written_on_back = written_on_back
 	_wing.add_child(statue)
 
 

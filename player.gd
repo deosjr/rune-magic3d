@@ -22,6 +22,7 @@ const CAST_DELAY := 1.0     ## After a cast, how long before the next can be mad
 var slate: Slate
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
+var aim: Node3D       ## The inscription on it the crosshair is on, or null.
 var held: Pickable    ## What we are carrying, or null.
 var knock := Vector3.ZERO  ## Sideways velocity from spells, on top of walking.
 var recovering := false    ## Whether a spell was just cast and the next has to wait.
@@ -118,8 +119,18 @@ func _update_target() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 
 	var new_target: Node3D = null
+	var new_aim: Node3D = null
 	if held == null and not hit.is_empty():
 		new_target = Things.resolve(hit.collider)
+		var landed := Things.landed_on(hit.collider, from, hit.position)
+		new_aim = landed if landed != new_target else null
+
+	if new_aim != aim:
+		if is_instance_valid(aim):
+			aim.highlight(false)
+		if new_aim:
+			new_aim.highlight(true)
+		aim = new_aim
 
 	if new_target != target:
 		if is_instance_valid(target):
@@ -184,24 +195,30 @@ func cast_now() -> void:
 ## Brings up the spell written on the thing we are pointing at, to look at
 ## closely. Reading reaches as far as pointing does.
 func read() -> void:
-	var inscription := Things.inscription_of(target)
-	if inscription != null and not inscription.runes.is_empty():
-		slate.read(inscription.runes)
+	if target == null:
+		return
+	# Every inscription on it, its carved trigger first, one to a line.
+	var lines: Array[StringName] = []
+	for slot_name in ["Trigger", "Inscription"]:
+		var slot := target.get_node_or_null(slot_name)
+		if slot != null and not slot.runes.is_empty():
+			if not lines.is_empty():
+				lines.append(slate.LINE_BREAK)
+			lines.append_array(slot.runes)
+	if not lines.is_empty():
+		slate.read(lines)
 
 
-## What the player is indicating: what they hold, or else what they look at.
+## What the player is indicating: what they hold, or else the inscription
+## they look at, or else the thing they look at.
 func indicated() -> Node3D:
-	return held if held != null else target
+	if held != null:
+		return held
+	return aim if is_instance_valid(aim) else target
 
 
 func magic_flash() -> void:
 	slate.flash_edge()
-
-
-## The spell you carry is the one you have ready, so casting you casts it.
-func magic_spell() -> Array[StringName]:
-	var none: Array[StringName] = []
-	return none if slate.misspelled() else slate.spell()
 
 
 func magic_impulse(shove: Vector3) -> void:

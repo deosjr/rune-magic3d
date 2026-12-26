@@ -37,9 +37,11 @@ const BEGIN := &"begin"
 const END := &"end"
 const LET := &"let"
 const WAY := &"way"
+const STOP := &"stop"
+const WHEN := &"when"
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN]
 
 const MARK_PREFIX := "@"
 const NAME_PREFIX := "$"
@@ -171,6 +173,32 @@ const DEFS := {
 		"strokes": [
 			[Vector2(0.08, 0.78), Vector2(0.4, 0.26)],
 			[Vector2(0.2, 0.26), Vector2(0.4, 0.26), Vector2(0.4, 0.5)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# When holds the expression after it, as quote does, and leaves a
+	# trigger on the origin: the expression is carried out each time
+	# something new comes to be what the origin indicates. Its name is a
+	# placeholder until the user invents a word.
+	WHEN: {
+		"name": "WHEN",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.08, 0.3), Vector2(0.25, 0.72), Vector2(0.42, 0.3)],
+			[Vector2(0.25, 0.72), Vector2(0.25, 0.86)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Stop snuffs a thing's reserve: it is emptied and every spell it was
+	# feeding ends. Its name is a placeholder until the user invents a word.
+	STOP: {
+		"name": "STOP",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.08, 0.28), Vector2(0.42, 0.72)],
+			[Vector2(0.42, 0.28), Vector2(0.08, 0.72)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
