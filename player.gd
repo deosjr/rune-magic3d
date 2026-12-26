@@ -164,6 +164,18 @@ func drop() -> void:
 	held = null
 
 
+## Puts you somewhere else at once, standing still and looking along
+## [param yaw]. What you were carrying stays behind.
+func arrive(pos: Vector3, yaw: float) -> void:
+	if held != null:
+		drop()
+	global_position = pos
+	velocity = Vector3.ZERO
+	knock = Vector3.ZERO
+	rotation.y = yaw
+	camera.rotation.x = 0.0
+
+
 ## Casts the ready spell, saying it aloud. It takes effect at once; after
 ## that no spell can be cast for a moment. A shove adds to the speed you
 ## already have, so without the wait one cast could be piled on another in

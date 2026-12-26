@@ -31,6 +31,7 @@ var gaze_pitch := deg_to_rad(-20.0)
 var gem := true  ## Whether it has a gemstone to draw mana from. Without one its spell cannot be cast from it.
 var spell: Array = []  ## Rune ids it carries from the start.
 var written_on_back := false  ## Whether its inscriptions are on its back instead of its chest.
+var armed := true  ## Whether it has its carved trigger line, and so casts its slot at what comes into its gaze.
 
 var _eye: Node3D
 var _beam: MeshInstance3D
@@ -99,6 +100,11 @@ func _ready() -> void:
 		_inscription.runes.append(rune)
 	_inscription.sealed = not spell.is_empty()
 	add_child(_inscription)
+
+	# A statue with no trigger does nothing by itself: its slot has to be
+	# cast by something else.
+	if not armed:
+		return
 
 	# Its other inscription, carved small low on the same face: the trigger that
 	# makes it cast its slot. The mark in it stands for the slot above.

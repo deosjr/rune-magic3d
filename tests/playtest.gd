@@ -421,10 +421,45 @@ func _run() -> void:
 	check("a fizzle keeps what came before it", r.fizzled and r.shown.size() == 1
 			and r.shown[0].get("flash") == player)
 
-	print("Room 1: a statue shoves you, then push the door")
+	print("Room 1: cast this at a statue with no trigger")
 	var statue1 = main.get_node("Lessons/Room1Statue")
-	check("statue carries push this", Array(statue1.get_node("Inscription").runes) == [&"push", &"this"])
-	await teleport(room(1) + Vector3(0.0, 1.0, 4.0))
+	var insc1 = statue1.get_node("Inscription")
+	var door1 = main.get_node("Lessons/Room1Door")
+	var at_tablet := room(1) + Vector3(2.2, 1.0, -4.3)
+	check("the first statue carries push this and has no trigger line",
+			Array(insc1.runes) == [&"push", &"this"] and statue1.get_node_or_null("Trigger") == null
+			and statue1.get_meta(Spell.WATCHING, 0) == 0)
+	check("it looks at the door", statue1.indicated() == door1)
+	# Walk in from the entrance and across its gaze, up to the door.
+	await teleport(room(1) + Vector3(0.0, 1.0, 5.0))
+	await walk_north(150)
+	await frames(60)
+	check("walking through its gaze to the door sets nothing off",
+			player.global_position.z < room(1).z - 4.0 and absf(player.global_position.x) < 0.3
+			and not door1.is_open())
+	await teleport(at_tablet)
+	await look_at_point(door1.magic_center())
+	spell("zu beh")
+	check("the two runes on the tablet make a spell", not slate.misspelled())
+	player.cast_now()
+	await frames(60)
+	check("cast this at the door fizzles, and the door stays shut",
+			player.indicated() == door1 and not door1.is_open())
+	await look_at_point(writing(statue1))
+	check("from the tablet the statue's inscription can be aimed at",
+			player.indicated() == insc1 and statue1.indicated() == door1)
+	player.read()
+	check("read, it has one line: there is no trigger on it", slate._reading.size() == 2)
+	slate._reading.clear()
+	player.cast_now()
+	await frames(90)
+	check("cast this at its inscription has the statue shove the door open", door1.is_open())
+	spell("shu beh")
+
+	print("Room 2: a statue shoves you, then push the door")
+	var statue2 = main.get_node("Lessons/Room2Statue")
+	check("statue carries push this", Array(statue2.get_node("Inscription").runes) == [&"push", &"this"])
+	await teleport(room(2) + Vector3(0.0, 1.0, 4.0))
 	var east := 0.0
 	player.rotation.y = 0.0
 	hold_forward(true)
@@ -435,17 +470,17 @@ func _run() -> void:
 	print("    shoved to x = %.2f" % east)
 	check("crossing its gaze shoves you away from it", east > 0.4)
 
-	var door1 = main.get_node("Lessons/Room1Door")
-	await teleport(room(1) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(door1.magic_center())
-	check("player indicates the door", player.indicated() == door1)
+	var door2 = main.get_node("Lessons/Room2Door")
+	await teleport(room(2) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(door2.magic_center())
+	check("player indicates the door", player.indicated() == door2)
 	r = Spell.cast(runes("beh"), player, player)
-	check("this alone flashes what you look at", r.ok() and r.shown[0].get("flash") == door1)
+	check("this alone flashes what you look at", r.ok() and r.shown[0].get("flash") == door2)
 	r = Spell.cast(runes("em"), player, player)
 	check("caster cast by hand flashes you", r.shown[0].get("flash") == player)
 
 	print("  Effects, cast and quote")
-	var shut: float = door1.rotation.y
+	var shut: float = door2.rotation.y
 	r = Spell.cast(runes("ku shu beh"), player, player)
 	check("a quoted spell does nothing and is no fizzle",
 			r.ok() and r.shown.is_empty() and r.spent == 1)
@@ -462,7 +497,7 @@ func _run() -> void:
 	spell("nu shu beh")
 	player.cast_now()
 	await frames(60)
-	check("none of that moved the door", door1.rotation.y == shut)
+	check("none of that moved the door", door2.rotation.y == shut)
 
 	# Aimed at yourself these change nothing, so they can be counted freely.
 	r = Spell.cast(runes("zu ku shu em"), player, player)
@@ -514,55 +549,55 @@ func _run() -> void:
 	r = Spell.cast(runes("nu rit em ku shu beh"), player, player)
 	check("nor can writing", r.fizzled)
 
-	var cube1: RigidBody3D = null
+	var cube2: RigidBody3D = null
 	for c in main.get_node("Lessons").get_children():
-		if c is RigidBody3D and c.global_position.distance_to(room(1) + Vector3(-2.5, 0.4, -2.5)) < 0.5:
-			cube1 = c
-	await teleport(room(1) + Vector3(0.0, 1.0, -2.5))
-	await look_at_point(cube1.global_position)
-	var apart: float = cube1.global_position.distance_to(player.global_position)
+		if c is RigidBody3D and c.global_position.distance_to(room(2) + Vector3(-2.5, 0.4, -2.5)) < 0.5:
+			cube2 = c
+	await teleport(room(2) + Vector3(0.0, 1.0, -2.5))
+	await look_at_point(cube2.global_position)
+	var apart: float = cube2.global_position.distance_to(player.global_position)
 	r = Spell.cast(runes("nu nu shu beh"), player, player)
 	await frames(60)
-	var further: float = cube1.global_position.distance_to(player.global_position)
+	var further: float = cube2.global_position.distance_to(player.global_position)
 	check("negated twice, a shove is a plain shove again", r.ok() and further > apart + 0.3)
-	await look_at_point(cube1.global_position)
+	await look_at_point(cube2.global_position)
 	r = Spell.cast(runes("nu shu beh"), player, player)
 	await frames(60)
-	var nearer: float = cube1.global_position.distance_to(player.global_position)
+	var nearer: float = cube2.global_position.distance_to(player.global_position)
 	print("    cube from %.2f m away to %.2f m, then back to %.2f m" % [apart, further, nearer])
 	check("a negated shove comes straight toward you", r.ok() and nearer < further - 0.3)
 
 	print("  Ways")
-	cube1.linear_velocity = Vector3.ZERO
+	cube2.linear_velocity = Vector3.ZERO
 	await frames(40)
-	await look_at_point(cube1.global_position)
+	await look_at_point(cube2.global_position)
 	r = Spell.cast(runes("shu beh way beh"), player, player)
 	check("a thing at rest has no way to capture", r.fizzled and pulses(r) == 0)
 	r = Spell.cast(runes("shu em em"), player, player)
 	check("a thing is not a way: it is left for the next clause", r.ok() and pulses(r) == 1)
 	# Set the cube sliding across your line of sight, then shove it its own way.
 	var sideways: Vector3 = Vector3.UP.cross(
-			(cube1.global_position - player.global_position).normalized())
+			(cube2.global_position - player.global_position).normalized())
 	sideways.y = 0.0
-	cube1.linear_velocity = sideways.normalized() * 3.0
+	cube2.linear_velocity = sideways.normalized() * 3.0
 	await frames(2)
-	await look_at_point(cube1.global_position)
-	var going: float = cube1.linear_velocity.dot(sideways.normalized())
+	await look_at_point(cube2.global_position)
+	var going: float = cube2.linear_velocity.dot(sideways.normalized())
 	r = Spell.cast(runes("shu beh way beh"), player, player)
 	await frames(2)
-	print("    going %.2f m/s, then %.2f m/s" % [going, cube1.linear_velocity.dot(sideways.normalized())])
+	print("    going %.2f m/s, then %.2f m/s" % [going, cube2.linear_velocity.dot(sideways.normalized())])
 	check("a shove given a thing's own way sends it on its way, not away from you",
-			r.ok() and pulses(r) == 1 and cube1.linear_velocity.dot(sideways.normalized()) > going + 1.0)
-	cube1.linear_velocity = sideways.normalized() * 3.0
+			r.ok() and pulses(r) == 1 and cube2.linear_velocity.dot(sideways.normalized()) > going + 1.0)
+	cube2.linear_velocity = sideways.normalized() * 3.0
 	await frames(2)
-	await look_at_point(cube1.global_position)
+	await look_at_point(cube2.global_position)
 	r = Spell.cast(runes("zu ku shu beh unk way beh"), player, player)
 	check("unquoted, a way is kept in the spell as it was", r.ok() and pulses(r) == 1)
 	r = Spell.cast(runes("let course way beh shu beh course"), player, player)
 	check("a name after a shove is taken as its way", r.ok() and pulses(r) == 1)
 	r = Spell.cast(runes("let target beh shu beh target"), player, player)
 	check("and fizzles if it names something else", r.fizzled and pulses(r) == 0)
-	cube1.linear_velocity = Vector3.ZERO
+	cube2.linear_velocity = Vector3.ZERO
 	await frames(30)
 
 	print("  Begin, let and loops")
@@ -630,7 +665,7 @@ func _run() -> void:
 	plenty()
 
 	print("  Reserves")
-	r = Spell.cast(runes("shu em"), player, door1)
+	r = Spell.cast(runes("shu em"), player, door2)
 	check("a thing with no reserve cannot cast", r.fizzled and r.spent == 0)
 	r = Spell.cast(runes("zu ku shu em em"), player, player)
 	check("cast can be told what to draw on", r.ok() and pulses(r) == 1 and r.spent == 5)
@@ -638,7 +673,7 @@ func _run() -> void:
 	check("in the middle of a spell as well as at its end", r.ok() and pulses(r) == 2)
 	r = Spell.cast(runes("zu ku zu ku shu em em"), player, player)
 	check("a quoted cast keeps what it draws on", r.ok() and pulses(r) == 1)
-	await look_at_point(door1.magic_center())
+	await look_at_point(door2.magic_center())
 	r = Spell.cast(runes("zu ku shu em beh"), player, player)
 	check("drawing on a thing with no reserve fizzles", r.fizzled and pulses(r) == 0)
 	r = Spell.cast(runes("stop beh"), player, player)
@@ -650,36 +685,36 @@ func _run() -> void:
 	check("when leaves a trigger on you, and the spell is over at once",
 			r.ok() and not r.running and player.get_meta(Spell.WATCHING, 0) == 1)
 	await frames(30)
-	var cube_at: Vector3 = cube1.global_position
-	await look_at_point(cube1.global_position)
+	var cube_at: Vector3 = cube2.global_position
+	await look_at_point(cube2.global_position)
 	await frames(40)
 	check("after that, the next thing you look at is shoved",
-			cube1.global_position.distance_to(cube_at) > 0.3)
+			cube2.global_position.distance_to(cube_at) > 0.3)
 	await snuff()
 	check("snuffing your reserve removes the trigger", player.get_meta(Spell.WATCHING, 0) == 0)
 	plenty()
-	cube_at = cube1.global_position
+	cube_at = cube2.global_position
 	await look_at_point(Vector3(4.0, 3.0, 5.9))
-	await look_at_point(cube1.global_position)
+	await look_at_point(cube2.global_position)
 	await frames(40)
 	check("and looking at things does nothing again",
-			cube1.global_position.distance_to(cube_at) < 0.05)
-	await teleport(room(1) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(door1.magic_center())
+			cube2.global_position.distance_to(cube_at) < 0.05)
+	await teleport(room(2) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(door2.magic_center())
 
 	r = Spell.cast(runes("zu zu ku shu beh"), player, player)
 	var path: Array = r.shown[1].get("pulse", []) if r.shown.size() > 1 else []
 	check("the inner cast happens though the outer one fizzles",
 			r.fizzled and pulses(r) == 1 and path.size() == 2
 			and path[0].distance_to(player.global_position) < 0.1
-			and path[1].distance_to(door1.magic_center()) < 0.6)
+			and path[1].distance_to(door2.magic_center()) < 0.6)
 	await frames(90)
-	check("so the door opens", door1.is_open())
+	check("so the door opens", door2.is_open())
 
 	print("  The casting delay")
-	var door2 = main.get_node("Lessons/Room2Door")
-	await teleport(room(2) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(door2.magic_center())
+	var door3 = main.get_node("Lessons/Room3Door")
+	await teleport(room(3) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(door3.magic_center())
 	spell("shu beh")
 	player.cast()
 	check("a spell takes effect at once", player.recovering)
@@ -687,17 +722,17 @@ func _run() -> void:
 	player.cast()
 	await frames(50)
 	check("for a moment after it no other can be cast",
-			player.recovering and door2.rotation.y == 0.0)
+			player.recovering and door3.rotation.y == 0.0)
 	await frames(15)
 	player.cast()
 	await frames(90)
-	check("then the next one works", door2.is_open())
+	check("then the next one works", door3.is_open())
 
-	print("Room 2: a statue yanks you, then the door comes toward you")
-	var statue2 = main.get_node("Lessons/Room2Statue")
+	print("Room 3: a statue yanks you, then the door comes toward you")
+	var statue3 = main.get_node("Lessons/Room3Statue")
 	check("statue carries negate push this",
-			Array(statue2.get_node("Inscription").runes) == [&"negate", &"push", &"this"])
-	await teleport(room(2) + Vector3(0.0, 1.0, 5.0))
+			Array(statue3.get_node("Inscription").runes) == [&"negate", &"push", &"this"])
+	await teleport(room(3) + Vector3(0.0, 1.0, 5.0))
 	var west := 0.0
 	player.rotation.y = 0.0
 	hold_forward(true)
@@ -705,49 +740,49 @@ func _run() -> void:
 		await physics_frame
 		west = minf(west, player.global_position.x)
 	hold_forward(false)
-	print("    yanked to x = %.2f (statue at %.2f)" % [west, statue2.global_position.x])
+	print("    yanked to x = %.2f (statue at %.2f)" % [west, statue3.global_position.x])
 	check("crossing its gaze yanks you toward it", west < -1.5)
 	check("its door, opened a moment ago by the negated shove, swings toward you",
-			door2.is_open())
+			door3.is_open())
 
-	print("Room 3: a statue that writes")
-	var statue3 = main.get_node("Lessons/Room3Statue")
-	var plate3 = main.get_node("Lessons/Room3Plate")
-	var pinsc3 = plate3.get_node("Inscription")
+	print("Room 4: a statue that writes")
+	var statue4 = main.get_node("Lessons/Room4Statue")
+	var plate4 = main.get_node("Lessons/Room4Plate")
+	var pinsc4 = plate4.get_node("Inscription")
 	check("statue carries inscribe this quote push this",
-			Array(statue3.get_node("Inscription").runes)
+			Array(statue4.get_node("Inscription").runes)
 			== [&"inscribe", &"this", &"quote", &"push", &"this"])
 	check("it stares at a plate it has left blank",
-			Things.host_of(statue3.indicated()) == plate3 and pinsc3.runes.is_empty())
-	await teleport(room(3) + Vector3(-2.5, 1.0, 0.0))
+			Things.host_of(statue4.indicated()) == plate4 and pinsc4.runes.is_empty())
+	await teleport(room(4) + Vector3(-2.5, 1.0, 0.0))
 	check("in its gaze it sees you instead, and has nothing to write on",
-			statue3.indicated() == player and pinsc3.runes.is_empty())
-	await teleport(room(3) + Vector3(-2.5, 1.0, 3.0))
+			statue4.indicated() == player and pinsc4.runes.is_empty())
+	await teleport(room(4) + Vector3(-2.5, 1.0, 3.0))
 	check("when you leave, it sees the plate anew and writes push this on it",
-			Array(pinsc3.runes) == [&"push", &"this"])
-	pinsc3.runes.clear()
-	await teleport(room(3) + Vector3(0.0, 1.0, 3.0))
+			Array(pinsc4.runes) == [&"push", &"this"])
+	pinsc4.runes.clear()
+	await teleport(room(4) + Vector3(0.0, 1.0, 3.0))
 	await walk_north(60)
 	print("    walked to %s" % player.global_position)
 	check("walking across the blank plate is enough to get it written",
-			Array(pinsc3.runes) == [&"push", &"this"] and not on_ledge(2.5))
-	await teleport(room(3) + Vector3(0.0, 1.0, 3.0))
+			Array(pinsc4.runes) == [&"push", &"this"] and not on_ledge(2.5))
+	await teleport(room(4) + Vector3(0.0, 1.0, 3.0))
 	await walk_north(240)
 	print("    ends at %s" % player.global_position)
 	check("the written plate launches you onto the ledge", on_ledge(2.5))
-	await teleport(room(3) + Vector3(0.0, 3.5, -3.0))
-	await look_at_point(main.get_node("Lessons/Room3Door").magic_center())
+	await teleport(room(4) + Vector3(0.0, 3.5, -3.0))
+	await look_at_point(main.get_node("Lessons/Room4Door").magic_center())
 	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
 	check("writing on a door fizzles: it has nowhere to write", r.fizzled and pulses(r) == 1)
 	spell("shu beh")
 	player.cast_now()
 	await frames(90)
-	check("door on the ledge opens", main.get_node("Lessons/Room3Door").is_open())
+	check("door on the ledge opens", main.get_node("Lessons/Room4Door").is_open())
 
-	print("Room 4: write on a plate yourself")
-	var plate = main.get_node("Lessons/Room4Plate")
+	print("Room 5: write on a plate yourself")
+	var plate = main.get_node("Lessons/Room5Plate")
 	var pinsc = plate.get_node("Inscription")
-	await teleport(room(4) + Vector3(0.0, 1.0, 3.0))
+	await teleport(room(5) + Vector3(0.0, 1.0, 3.0))
 	await look_at_point(plate.magic_center())
 	check("player indicates the plate", player.target == plate)
 	check("it starts blank", pinsc.runes.is_empty())
@@ -756,25 +791,25 @@ func _run() -> void:
 	await walk_north(240)
 	print("    ends at %s" % player.global_position)
 	check("the plate launches you onto the ledge", on_ledge(2.5))
-	var cube4: RigidBody3D = null
+	var cube5: RigidBody3D = null
 	for c in main.get_node("Lessons").get_children():
-		if c is RigidBody3D and absf(c.global_position.z - room(4).z) < 5.0:
-			cube4 = c
-	cube4.global_position = plate.global_position + Vector3(0, 1.0, 0)
-	cube4.linear_velocity = Vector3.ZERO
+		if c is RigidBody3D and absf(c.global_position.z - room(5).z) < 5.0:
+			cube5 = c
+	cube5.global_position = plate.global_position + Vector3(0, 1.0, 0)
+	cube5.linear_velocity = Vector3.ZERO
 	var top := 0.0
 	for i in 120:
 		await physics_frame
-		top = maxf(top, cube4.global_position.y)
+		top = maxf(top, cube5.global_position.y)
 	print("    cube peak %.2f" % top)
 	check("the plate launches a cube that lands on it", top > 2.0)
-	var door4 = main.get_node("Lessons/Room4Door")
-	await teleport(room(4) + Vector3(0.0, 3.5, -3.0))
-	await look_at_point(door4.magic_center())
+	var door5 = main.get_node("Lessons/Room5Door")
+	await teleport(room(5) + Vector3(0.0, 3.5, -3.0))
+	await look_at_point(door5.magic_center())
 	spell("nu shu beh")
 	player.cast_now()
 	await frames(90)
-	check("door on the ledge opens toward you", door4.is_open())
+	check("door on the ledge opens toward you", door5.is_open())
 
 	var low := 2.0
 	var high := 4.5
@@ -785,116 +820,60 @@ func _run() -> void:
 	var under := Vector3(-3.0, 1.0, -1.2)   # close underneath it
 	var across := Vector3(2.0, 1.0, 2.0)
 
-	print("Room 5: write on a blank statue, one rune more")
-	var statue5 = main.get_node("Lessons/Room5Statue")
-	var insc5 = statue5.get_node("Inscription")
-	await teleport(room(5) + across)
-	await look_at_point(chest(statue5))
-	check("player indicates the statue", player.target == statue5)
+	print("Room 6: write on a blank statue, one rune more")
+	var statue6 = main.get_node("Lessons/Room6Statue")
+	var insc6 = statue6.get_node("Inscription")
+	await teleport(room(6) + across)
+	await look_at_point(chest(statue6))
+	check("player indicates the statue", player.target == statue6)
 	check("statue starts blank with three sockets and sees nothing",
-			insc5.runes.is_empty() and insc5.sockets == 3 and statue5.indicated() == null)
+			insc6.runes.is_empty() and insc6.sockets == 3 and statue6.indicated() == null)
 	r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
 	var reach: Array = r.shown.back().get("pulse", [])
 	check("from across the room inscribe falls short, four metres out",
-			r.fizzled and insc5.runes.is_empty() and reach.size() == 2
+			r.fizzled and insc6.runes.is_empty() and reach.size() == 2
 			and absf(reach[0].distance_to(reach[1]) - Spell.INSCRIBE_RANGE) < 0.01)
-	await teleport(room(5) + beside)
-	await look_at_point(chest(statue5))
+	await teleport(room(6) + beside)
+	await look_at_point(chest(statue6))
 	check("from beside the ledge the statue is in reach, and does not see you",
-			player.target == statue5 and statue5.indicated() == null)
+			player.target == statue6 and statue6.indicated() == null)
 	r = Spell.cast(runes("rit beh ku nu nu shu beh"), player, player)
 	check("four runes do not fit three sockets, and the spell fizzles",
-			r.fizzled and pulses(r) == 1 and insc5.runes.is_empty())
+			r.fizzled and pulses(r) == 1 and insc6.runes.is_empty())
 	r = Spell.cast(runes("rit beh nu shu beh"), player, player)
 	check("inscribe refuses a spell that is not quoted", r.fizzled and pulses(r) == 0)
 	r = Spell.cast(runes("rit ku nu shu beh beh"), player, player)
-	check("inscribe wants the thing first", r.fizzled and insc5.runes.is_empty())
+	check("inscribe wants the thing first", r.fizzled and insc6.runes.is_empty())
 	r = Spell.cast(runes("rit beh ku nu shu"), player, player)
-	check("a spell with a piece missing is not written", r.fizzled and insc5.runes.is_empty())
+	check("a spell with a piece missing is not written", r.fizzled and insc6.runes.is_empty())
 	r = Spell.cast(runes("ku rit beh ku nu shu beh"), player, player)
-	check("quoted, inscribe writes nothing", r.ok() and insc5.runes.is_empty())
-	await look_at_point(statue5.get_node("Trigger").global_position)
+	check("quoted, inscribe writes nothing", r.ok() and insc6.runes.is_empty())
+	await look_at_point(statue6.get_node("Trigger").global_position)
 	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
 	check("aimed at its carved trigger line, inscribe still writes in the statue's free slot",
-			player.indicated() == statue5.get_node("Trigger") and r.ok()
-			and Array(insc5.runes) == [&"push", &"this"]
-			and Array(statue5.get_node("Trigger").runes).size() == 3)
-	insc5.runes.clear()
-	insc5._redraw()
-	await look_at_point(chest(statue5))
+			player.indicated() == statue6.get_node("Trigger") and r.ok()
+			and Array(insc6.runes) == [&"push", &"this"]
+			and Array(statue6.get_node("Trigger").runes).size() == 3)
+	insc6.runes.clear()
+	insc6._redraw()
+	await look_at_point(chest(statue6))
 	await inscribe("nu shu beh")
 	await frames(3)
-	check("negate push this is written on it", Array(insc5.runes) == draw_this)
+	check("negate push this is written on it", Array(insc6.runes) == draw_this)
 	await set_off()
 	await frames(60)
 	check("set off while it sees nothing, it does nothing", not on_ledge(low))
-	await teleport(room(5) + Vector3(-3.0, 1.0, 2.5))
+	await teleport(room(6) + Vector3(-3.0, 1.0, 2.5))
 	await frames(60)
 	check("its gaze does not reach out into the room",
-			statue5.indicated() == null and not on_ledge(low))
-	await teleport(room(5) + under)
+			statue6.indicated() == null and not on_ledge(low))
+	await teleport(room(6) + under)
 	var peak := 0.0
 	for i in 150:
 		await physics_frame
 		peak = maxf(peak, player.global_position.y)
 	print("    peak %.2f, ends at %s" % [peak, player.global_position])
 	check("stepping into its gaze under the ledge lifts you onto it", on_ledge(low))
-	var door5 = main.get_node("Lessons/Room5Door")
-	await teleport(room(5) + Vector3(0.0, low + 1.0, -4.0))
-	await look_at_point(door5.magic_center())
-	spell("shu beh")
-	player.cast_now()
-	await frames(90)
-	check("door on the ledge opens", door5.is_open())
-
-	print("Room 6: cast")
-	var statue6 = main.get_node("Lessons/Room6Statue")
-	var insc6 = statue6.get_node("Inscription")
-	check("statue carries negate push caster", Array(insc6.runes) == draw_caster)
-	await teleport(room(6) + across)
-	await look_at_point(chest(statue6))
-	check("player indicates the statue", player.indicated() == statue6.get_node("Inscription"))
-	check("it stares at the sky and sees nothing", statue6.indicated() == null)
-	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
-	check("it is carved in: writing on it fizzles", r.fizzled and Array(insc6.runes) == draw_caster)
-	await look_at_point(main.get_node("Lessons/Room6Door").magic_center())
-	await set_off()
-	await frames(60)
-	check("cast this at the door only fizzles", player.global_position.distance_to(room(6) + across) < 0.5)
-	await look_at_point(statue6.magic_center())
-	r = Spell.cast(runes("zu beh"), player, player)
-	await frames(60)
-	check("cast this at the statue's head fizzles too: only its inscription can be cast",
-			player.indicated() == statue6 and r.fizzled
-			and player.global_position.distance_to(room(6) + across) < 0.5)
-	await look_at_point(chest(statue6))
-	var far: float = player.global_position.distance_to(statue6.global_position)
-	await set_off()
-	await frames(90)
-	print("    dragged from %.2f m to %.2f m" % [far, player.global_position.distance_to(statue6.global_position)])
-	check("cast this at the statue from across the room only drags you toward it",
-			not on_ledge(low) and player.global_position.distance_to(statue6.global_position) < far - 1.0)
-	for start in [under, beside]:
-		await teleport(room(6) + start)
-		await look_at_point(chest(statue6))
-		await set_off()
-		await frames(150)
-		check("from underneath at %s it brings you up" % start, on_ledge(low))
-	var gem6 = statue6.get_node("Reserve")
-	check("the statue has a gemstone to draw on", gem6 != null and gem6.gem)
-	gem6.level = 0.0
-	gem6.refill = 0.0
-	await teleport(room(6) + under)
-	await look_at_point(chest(statue6))
-	r = Spell.cast(runes("zu beh"), player, player)
-	check("with its gem empty, its spell waits", r.running and not on_ledge(low))
-	await frames(60)
-	check("and with nothing coming in for a beat it ends, without a fizzle",
-			not r.running and r.ok() and r.ran_dry and not on_ledge(low))
-	r = Spell.cast(runes("zu beh em"), player, player)
-	await frames(150)
-	check("told to draw on you instead, it brings you up", r.ok() and not r.running and on_ledge(low))
-	gem6.refill = 16.0
 	var door6 = main.get_node("Lessons/Room6Door")
 	await teleport(room(6) + Vector3(0.0, low + 1.0, -4.0))
 	await look_at_point(door6.magic_center())
@@ -903,20 +882,76 @@ func _run() -> void:
 	await frames(90)
 	check("door on the ledge opens", door6.is_open())
 
-	print("Room 7: caster and origin")
+	print("Room 7: cast")
 	var statue7 = main.get_node("Lessons/Room7Statue")
 	var insc7 = statue7.get_node("Inscription")
-	var cube7: RigidBody3D = null
-	for c in main.get_node("Lessons").get_children():
-		if c is RigidBody3D and c.global_position.y > 3.0 and absf(c.global_position.z - room(7).z) < 6.0:
-			cube7 = c
-	await teleport(room(7) + beside)
+	check("statue carries negate push caster", Array(insc7.runes) == draw_caster)
+	await teleport(room(7) + across)
 	await look_at_point(chest(statue7))
 	check("player indicates the statue", player.indicated() == statue7.get_node("Inscription"))
-	check("the statue stares at the cube on the shelf", cube7 != null and statue7.indicated() == cube7)
+	check("it stares at the sky and sees nothing", statue7.indicated() == null)
+	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
+	check("it is carved in: writing on it fizzles", r.fizzled and Array(insc7.runes) == draw_caster)
+	await look_at_point(main.get_node("Lessons/Room7Door").magic_center())
+	await set_off()
+	await frames(60)
+	check("cast this at the door only fizzles", player.global_position.distance_to(room(7) + across) < 0.5)
+	await look_at_point(statue7.magic_center())
+	r = Spell.cast(runes("zu beh"), player, player)
+	await frames(60)
+	check("cast this at the statue's head fizzles too: only its inscription can be cast",
+			player.indicated() == statue7 and r.fizzled
+			and player.global_position.distance_to(room(7) + across) < 0.5)
+	await look_at_point(chest(statue7))
+	var far: float = player.global_position.distance_to(statue7.global_position)
+	await set_off()
+	await frames(90)
+	print("    dragged from %.2f m to %.2f m" % [far, player.global_position.distance_to(statue7.global_position)])
+	check("cast this at the statue from across the room only drags you toward it",
+			not on_ledge(low) and player.global_position.distance_to(statue7.global_position) < far - 1.0)
+	for start in [under, beside]:
+		await teleport(room(7) + start)
+		await look_at_point(chest(statue7))
+		await set_off()
+		await frames(150)
+		check("from underneath at %s it brings you up" % start, on_ledge(low))
+	var gem7 = statue7.get_node("Reserve")
+	check("the statue has a gemstone to draw on", gem7 != null and gem7.gem)
+	gem7.level = 0.0
+	gem7.refill = 0.0
+	await teleport(room(7) + under)
+	await look_at_point(chest(statue7))
+	r = Spell.cast(runes("zu beh"), player, player)
+	check("with its gem empty, its spell waits", r.running and not on_ledge(low))
+	await frames(60)
+	check("and with nothing coming in for a beat it ends, without a fizzle",
+			not r.running and r.ok() and r.ran_dry and not on_ledge(low))
+	r = Spell.cast(runes("zu beh em"), player, player)
+	await frames(150)
+	check("told to draw on you instead, it brings you up", r.ok() and not r.running and on_ledge(low))
+	gem7.refill = 16.0
+	var door7 = main.get_node("Lessons/Room7Door")
+	await teleport(room(7) + Vector3(0.0, low + 1.0, -4.0))
+	await look_at_point(door7.magic_center())
+	spell("shu beh")
+	player.cast_now()
+	await frames(90)
+	check("door on the ledge opens", door7.is_open())
+
+	print("Room 8: caster and origin")
+	var statue8 = main.get_node("Lessons/Room8Statue")
+	var insc8 = statue8.get_node("Inscription")
+	var cube8: RigidBody3D = null
+	for c in main.get_node("Lessons").get_children():
+		if c is RigidBody3D and c.global_position.y > 3.0 and absf(c.global_position.z - room(8).z) < 6.0:
+			cube8 = c
+	await teleport(room(8) + beside)
+	await look_at_point(chest(statue8))
+	check("player indicates the statue", player.indicated() == statue8.get_node("Inscription"))
+	check("the statue stares at the cube on the shelf", cube8 != null and statue8.indicated() == cube8)
 	await inscribe("nu shu mu")
-	r = Spell.cast(insc7.runes, player, statue7)
-	check("origin on the statue flashes the statue", r.shown[0].get("flash") == statue7)
+	r = Spell.cast(insc8.runes, player, statue8)
+	check("origin on the statue flashes the statue", r.shown[0].get("flash") == statue8)
 	await frames(30)
 	await set_off()
 	await frames(90)
@@ -924,48 +959,48 @@ func _run() -> void:
 	await inscribe("nu shu beh")
 	await set_off()
 	await frames(150)
-	print("    cube now at %s" % cube7.global_position)
+	print("    cube now at %s" % cube8.global_position)
 	check("drawing this in knocks the cube off its shelf, and leaves you",
-			cube7.global_position.y < 3.0 and not on_ledge(low))
-	await look_at_point(chest(statue7))
+			cube8.global_position.y < 3.0 and not on_ledge(low))
+	await look_at_point(chest(statue8))
 	await inscribe("nu shu em")
-	check("negate push caster is written on it", Array(insc7.runes) == draw_caster)
-	r = Spell.cast(runes("em"), player, statue7)
+	check("negate push caster is written on it", Array(insc8.runes) == draw_caster)
+	r = Spell.cast(runes("em"), player, statue8)
 	check("caster on the statue flashes you", r.shown[0].get("flash") == player)
-	await teleport(room(7) + across)
-	await look_at_point(chest(statue7))
+	await teleport(room(8) + across)
+	await look_at_point(chest(statue8))
 	await set_off()
 	await frames(90)
 	check("from across the room drawing the caster in only drags you", not on_ledge(low))
 	for start in [under, beside]:
-		await teleport(room(7) + start)
-		await look_at_point(chest(statue7))
+		await teleport(room(8) + start)
+		await look_at_point(chest(statue8))
 		await set_off()
 		await frames(150)
 		check("from underneath at %s it brings you up" % start, on_ledge(low))
-	var door7 = main.get_node("Lessons/Room7Door")
-	await teleport(room(7) + Vector3(0.0, low + 1.0, -4.0))
-	await look_at_point(door7.magic_center())
+	var door8 = main.get_node("Lessons/Room8Door")
+	await teleport(room(8) + Vector3(0.0, low + 1.0, -4.0))
+	await look_at_point(door8.magic_center())
 	spell("shu beh")
 	player.cast_now()
 	await frames(90)
-	check("the door opens", door7.is_open())
+	check("the door opens", door8.is_open())
 
 	print("  Casting a slot")
-	var plate4 = main.get_node("Lessons/Room4Plate")
-	insc7.inscribe(runes("em"))
-	r = Spell.cast(runes("zu em"), statue7, plate4)
+	var plate5 = main.get_node("Lessons/Room5Plate")
+	insc8.inscribe(runes("em"))
+	r = Spell.cast(runes("zu em"), statue8, plate5)
 	check("a thing with a spell written on it still cannot be cast", r.fizzled)
-	var by_mark: Array[StringName] = [Runes.CAST, Runes.mark(insc7)]
-	r = Spell.cast(by_mark, statue7, plate4)
+	var by_mark: Array[StringName] = [Runes.CAST, Runes.mark(insc8)]
+	r = Spell.cast(by_mark, statue8, plate5)
 	check("a cast slot runs from the thing it is on, caused by what cast it",
-			r.ok() and r.shown.back().get("flash") == plate4)
+			r.ok() and r.shown.back().get("flash") == plate5)
 
-	print("Room 8: a longer spell")
-	var statue8 = main.get_node("Lessons/Room8Statue")
+	print("Room 9: a longer spell")
+	var statue9 = main.get_node("Lessons/Room9Statue")
 	check("statue carries cast quote push this",
-			Array(statue8.get_node("Inscription").runes) == [&"cast", &"quote", &"push", &"this"])
-	await teleport(room(8) + Vector3(0.0, 1.0, 5.0))
+			Array(statue9.get_node("Inscription").runes) == [&"cast", &"quote", &"push", &"this"])
+	await teleport(room(9) + Vector3(0.0, 1.0, 5.0))
 	east = 0.0
 	player.rotation.y = 0.0
 	hold_forward(true)
@@ -974,46 +1009,46 @@ func _run() -> void:
 		east = maxf(east, player.global_position.x)
 	hold_forward(false)
 	print("    shoved to x = %.2f" % east)
-	check("crossing its gaze shoves you, as in room 1", east > 0.4)
-	var door8 = main.get_node("Lessons/Room8Door")
-	await teleport(room(8) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(door8.magic_center())
+	check("crossing its gaze shoves you, as in room 2", east > 0.4)
+	var door9 = main.get_node("Lessons/Room9Door")
+	await teleport(room(9) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(door9.magic_center())
 	spell("ku shu beh")
 	player.cast_now()
 	await frames(60)
-	check("the copy with cast left off does nothing", not door8.is_open())
+	check("the copy with cast left off does nothing", not door9.is_open())
 	spell("zu ku shu beh")
 	player.cast_now()
 	await frames(90)
-	check("the copied spell opens the door", door8.is_open())
-	await teleport(room(5) + beside)
-	await look_at_point(chest(statue5))
-	var before: Array = Array(insc5.runes)
+	check("the copied spell opens the door", door9.is_open())
+	await teleport(room(6) + beside)
+	await look_at_point(chest(statue6))
+	var before: Array = Array(insc6.runes)
 	await inscribe("zu ku shu beh")
-	check("it does not fit a statue with three sockets", Array(insc5.runes) == before)
+	check("it does not fit a statue with three sockets", Array(insc6.runes) == before)
 	await inscribe("nu shu unk em")
 	check("an unquoted caster is written as a mark that stands for you",
-			insc5.runes.size() == 3 and Runes.marked(insc5.runes[2]) == player)
-	r = Spell.cast(insc5.runes, statue7, statue5)
+			insc6.runes.size() == 3 and Runes.marked(insc6.runes[2]) == player)
+	r = Spell.cast(insc6.runes, statue8, statue6)
 	await frames(150)
 	check("so that statue draws you up, whatever sets it off", r.ok() and on_ledge(low))
 
 	print("Triggers on a statue")
-	var gem5 = statue5.get_node("Reserve")
+	var gem6 = statue6.get_node("Reserve")
 	check("a statue starts with one trigger on it, fed by its gem",
-			statue5.get_meta(Spell.WATCHING, 0) == 1 and gem5.feeding() == 1)
-	var trigger5 = statue5.get_node("Trigger")
+			statue6.get_meta(Spell.WATCHING, 0) == 1 and gem6.feeding() == 1)
+	var trigger6 = statue6.get_node("Trigger")
 	check("it comes from a second inscription, carved, that names the slot by a mark",
-			trigger5.sealed and Array(trigger5.runes.slice(0, 2)) == [&"when", &"cast"]
-			and Runes.marked(trigger5.runes[2]) == insc5)
-	var trigger4 = plate4.get_node("Trigger")
+			trigger6.sealed and Array(trigger6.runes.slice(0, 2)) == [&"when", &"cast"]
+			and Runes.marked(trigger6.runes[2]) == insc6)
+	var trigger5 = plate5.get_node("Trigger")
 	check("a plate has the same two inscriptions",
-			trigger4.sealed and Runes.marked(trigger4.runes[2]) == plate4.get_node("Inscription"))
-	await teleport(room(5) + beside)
-	await look_at_point(chest(statue5))
+			trigger5.sealed and Runes.marked(trigger5.runes[2]) == plate5.get_node("Inscription"))
+	await teleport(room(6) + beside)
+	await look_at_point(chest(statue6))
 	player.read()
 	check("reading the statue shows both, the trigger first",
-			slate.is_open() and slate._reading.size() == trigger5.runes.size() + 1 + insc5.runes.size()
+			slate.is_open() and slate._reading.size() == trigger6.runes.size() + 1 + insc6.runes.size()
 			and slate._reading[0] == &"when" and slate._reading[3] == slate.LINE_BREAK)
 	for pressed in [true, false]:
 		var close_key := InputEventKey.new()
@@ -1022,46 +1057,83 @@ func _run() -> void:
 		Input.parse_input_event(close_key)
 		await process_frame
 		await frames(2)
-	r = Spell.cast(trigger5.runes, player, statue5)
+	r = Spell.cast(trigger6.runes, player, statue6)
 	await frames(3)
 	check("casting the carved inscription again leaves a second trigger",
-			r.ok() and statue5.get_meta(Spell.WATCHING, 0) == 2)
-	gem5.snuff()
+			r.ok() and statue6.get_meta(Spell.WATCHING, 0) == 2)
+	gem6.snuff()
 	await frames(20)
-	Spell.cast(trigger5.runes, player, statue5)
+	Spell.cast(trigger6.runes, player, statue6)
 	await frames(3)
 	check("snuffed and cast once more, it is armed as it began",
-			statue5.get_meta(Spell.WATCHING, 0) == 1 and gem5.feeding() == 1)
-	await teleport(room(5) + beside)
-	await look_at_point(chest(statue5))
+			statue6.get_meta(Spell.WATCHING, 0) == 1 and gem6.feeding() == 1)
+	await teleport(room(6) + beside)
+	await look_at_point(chest(statue6))
 	await inscribe("nu shu em")
-	await teleport(room(5) + under)
+	await teleport(room(6) + under)
 	await frames(150)
 	check("in a spell the trigger sets off, the caster is whatever came", on_ledge(low))
-	await teleport(room(5) + beside)
-	await look_at_point(chest(statue5))
+	await teleport(room(6) + beside)
+	await look_at_point(chest(statue6))
 	r = Spell.cast(runes("stop beh"), player, player)
 	await frames(20)
 	check("stop this at the statue takes its trigger away",
-			r.ok() and statue5.get_meta(Spell.WATCHING, 0) == 0 and gem5.feeding() == 0)
-	await teleport(room(5) + under)
+			r.ok() and statue6.get_meta(Spell.WATCHING, 0) == 0 and gem6.feeding() == 0)
+	await teleport(room(6) + under)
 	await frames(120)
 	check("then nothing happens in its gaze", not on_ledge(low))
-	await teleport(room(5) + beside)
-	await look_at_point(chest(statue5))
+	await teleport(room(6) + beside)
+	await look_at_point(chest(statue6))
 	await frames(60)
 	await inscribe("when shu beh")
 	check("a spell with when in it fits its three sockets",
-			Array(insc5.runes) == [&"when", &"push", &"this"])
+			Array(insc6.runes) == [&"when", &"push", &"this"])
 	await set_off()
 	await frames(5)
 	check("set off once, it leaves the statue a trigger again",
-			statue5.get_meta(Spell.WATCHING, 0) == 1 and gem5.feeding() == 1)
-	await teleport(room(5) + under)
+			statue6.get_meta(Spell.WATCHING, 0) == 1 and gem6.feeding() == 1)
+	await teleport(room(6) + under)
 	await frames(60)
-	print("    shoved to %s" % (player.global_position - room(5)))
+	print("    shoved to %s" % (player.global_position - room(6)))
 	check("which shoves away whatever steps into its gaze",
-			not on_ledge(low) and player.global_position.distance_to(room(5) + under) > 0.15)
+			not on_ledge(low) and player.global_position.distance_to(room(6) + under) > 0.15)
+
+	print("The way back")
+	for wing_name in ["Lessons", "Puzzles"]:
+		var wing: Node3D = main.get_node(wing_name)
+		var last: int = 10 if wing_name == "Lessons" else 5
+		var gate = wing.get_node("Room%dGate" % last)
+		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
+		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
+		await teleport(end_room)
+		# Carrying something through, once: a cube borrowed from a lesson
+		# that is finished with it. The puzzles' cubes are left where they are.
+		var cube = null
+		if wing_name == "Lessons":
+			cube = wing.find_children("*", "RigidBody3D", true, false)[0]
+			cube.global_position = end_room + Vector3(0.0, 0.3, 0.0) - wing.global_basis.z * 1.2
+			await look_at_point(cube.global_position)
+			player.grab(cube)
+		player.rotation.y = wing.rotation.y
+		player.camera.rotation.x = 0.0
+		hold_forward(true)
+		var came_out := Vector3.INF
+		for i in 300:
+			await physics_frame
+			if player.global_position.distance_to(out) < 4.0:
+				came_out = player.global_position
+				break
+		hold_forward(false)
+		await frames(5)
+		print("    out of the %s at %s" % [wing_name.to_lower(), came_out])
+		check("the gate at the end of the %s lets you out in the hub, by that wing's door, looking in"
+				% wing_name.to_lower(),
+				gate.title == "Hub" and came_out.distance_to(out) < 0.2
+				and absf(wrapf(player.rotation.y - wing.rotation.y - PI, -PI, PI)) < 0.01
+				and player.global_position.distance_to(main.get_node("Hub").global_position) < 5.5)
+		if cube != null:
+			check("and what you carried stays behind",
+					player.held == null and cube.global_position.distance_to(end_room) < 8.0)
 
 	print("Puzzle 1: leg up")
 	var p1_statue = main.get_node("Puzzles/Room1Statue")

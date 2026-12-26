@@ -16,6 +16,7 @@ const Plate := preload("res://things/plate.gd")
 const Statue := preload("res://things/statue.gd")
 const Tablet := preload("res://things/tablet.gd")
 const Orrery := preload("res://things/orrery.gd")
+const Gate := preload("res://things/gate.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 
@@ -58,6 +59,7 @@ func _ready() -> void:
 	_add_hub()
 
 	_start_wing("Lessons", HUB + Vector3(0.0, 0.0, -ROOM_SIZE), 0.0)
+	_room_first_cast()
 	_room_push()
 	_room_pull()
 	_room_inscribe()
@@ -79,91 +81,104 @@ func _ready() -> void:
 	_spawn_player(_add_hud())
 
 
-## Room 1: a spell. A statue by the entrance carries `push this` and shoves
-## you as you cross its gaze. The tablet names those runes; the door swings
-## away, so the same spell opens it.
+## Room 1: cast. A statue looks at the door and carries a two-rune spell,
+## but it has no trigger line, so it does nothing by itself. The tablet by
+## the door names cast and this, and one of those is on the statue too.
+## `cast this` at the door fizzles; at the statue's inscription it sets the
+## spell off, and the statue shoves the door open. Its chest faces the door,
+## so its inscription is seen from where the tablet is read.
+func _room_first_cast() -> void:
+	var room := _add_room(0.0, AWAY)
+	_add_statue_looking_at(_label() + "Statue", room + Vector3(-2.5, 0.0, -1.5),
+			room + Vector3(0.0, 1.1, -ROOM_SIZE / 2.0), [Runes.PUSH, Runes.THIS], 3, false, false)
+	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.CAST, Runes.THIS])
+
+
+## Room 2: a spell of your own. A statue by the entrance carries the same
+## two runes, and under them a small carved line the first statue did not
+## have: this one shoves you as you cross its gaze. The tablet names the
+## rune not yet known; the door swings away, so the same spell opens it.
 func _room_push() -> void:
 	var room := _add_room(0.0, AWAY)
-	_add_statue("Room1Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
+	_add_statue(_label() + "Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
 			[Runes.PUSH, Runes.THIS])
 	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.PUSH, Runes.THIS])
 	_add_cube(room + Vector3(-2.5, 0.4, -2.5), 0.8, Color(0.2, 0.55, 0.85))
 	_add_cube(room + Vector3(2.5, 0.3, -3.0), 0.6, Color(0.25, 0.75, 0.35))
 
 
-## Room 2: the same shove, reversed. The statue's spell has one rune more
+## Room 3: the same shove, reversed. The statue's spell has one rune more
 ## in front and yanks you toward it. The tablet names that rune; the door
 ## swings toward you.
 func _room_pull() -> void:
 	var room := _add_room(0.0, TOWARD)
-	_add_statue("Room2Statue", room + Vector3(-5.4, 0.0, 2.5), EAST, -8.0,
+	_add_statue(_label() + "Statue", room + Vector3(-5.4, 0.0, 2.5), EAST, -8.0,
 			[Runes.NEGATE, Runes.PUSH, Runes.THIS])
 	_add_tablet(room + Vector3(2.2, 1.6, -5.72), [Runes.NEGATE])
 	_add_cube(room + Vector3(3.0, 0.35, -1.0), 0.7, Color(0.85, 0.25, 0.2))
 
 
-## Room 3: writing. A statue carries a long spell and stares at a blank
+## Room 4: writing. A statue carries a long spell and stares at a blank
 ## plate. The first thing to leave its gaze makes it see the plate anew, and
 ## it writes `push this` there for all to see. The tablet names the two new
 ## runes; the written plate is the way up to the door.
 func _room_inscribe() -> void:
 	var room := _add_room(2.5, AWAY)
 	# Close enough to the plate for inscribe to reach it.
-	_add_statue("Room3Statue", room + Vector3(-3.4, 0.0, 0.0), EAST, -23.7,
+	_add_statue(_label() + "Statue", room + Vector3(-3.4, 0.0, 0.0), EAST, -23.7,
 			[Runes.INSCRIBE, Runes.THIS, Runes.QUOTE, Runes.PUSH, Runes.THIS])
-	_add_plate("Room3Plate", room)
+	_add_plate(_label() + "Plate", room)
 	_add_tablet(room + Vector3(2.5, 1.4, -1.97), [Runes.INSCRIBE, Runes.QUOTE])  # on the ledge face
 
 
-## Room 4: writing it yourself. The same ledge and a blank plate, but no
+## Room 5: writing it yourself. The same ledge and a blank plate, but no
 ## statue to write on it: the spell from the room before, copied as it was.
 func _room_plate() -> void:
 	var room := _add_room(2.5, TOWARD)
-	_add_plate("Room4Plate", room)
+	_add_plate(_label() + "Plate", room)
 	_add_cube(room + Vector3(-3.0, 0.3, 2.0), 0.6, Color(0.9, 0.75, 0.2))
 
 
-## Room 5: a different holder. The door is up on a ledge beside a blank
+## Room 6: a different holder. The door is up on a ledge beside a blank
 ## statue whose gaze comes down right in front of the ledge. Written with
 ## the reversed shove, it draws up whatever steps into that gaze: its `this`
 ## is what it sees. A shove toward it lifts only from close underneath, and
 ## its gaze lands nowhere else.
 func _room_gaze() -> void:
 	var room := _add_room(LOW_LEDGE, AWAY)
-	_add_statue("Room5Statue", room + LEDGE_STATUE, SOUTH, -66.0, [])
+	_add_statue(_label() + "Statue", room + LEDGE_STATUE, SOUTH, -66.0, [])
 
 
-## Room 6: cast. The statue on the ledge stares at the sky, so nothing can
-## step into its gaze, and its spell is carved in: the reversed shove and a
-## rune not met yet. The tablet names cast. `cast this` at the statue sets
-## its spell off: from across the room that only drags you toward it, from
-## underneath it brings you up.
+## Room 7: cast again. The statue on the ledge stares at the sky, so
+## nothing can step into its gaze, and its spell is carved in: the reversed
+## shove and a rune not met yet. No tablet: `cast this` at its inscription,
+## as in the first room, sets its spell off. From across the room that only
+## drags you toward it, from underneath it brings you up.
 func _room_cast() -> void:
 	var room := _add_room(LOW_LEDGE, AWAY)
-	_add_statue("Room6Statue", room + LEDGE_STATUE, SOUTH, 20.0,
+	_add_statue(_label() + "Statue", room + LEDGE_STATUE, SOUTH, 20.0,
 			[Runes.NEGATE, Runes.PUSH, Runes.CASTER])
-	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.CAST])  # on the ledge face
 
 
-## Room 7: caster and origin. The same ledge, but the statue is blank and
+## Room 8: caster and origin. The same ledge, but the statue is blank and
 ## stares at a cube on a high shelf. The tablet names the rune from the room
 ## before and its mirror image. Drawing the caster in brings you up, the
 ## origin does nothing, and `this` only knocks the cube off its shelf.
 func _room_caster() -> void:
 	var room := _add_room(LOW_LEDGE, AWAY)
-	_add_statue("Room7Statue", room + LEDGE_STATUE, SOUTH, 0.0, [])
+	_add_statue(_label() + "Statue", room + LEDGE_STATUE, SOUTH, 0.0, [])
 	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.CASTER, Runes.ORIGIN])  # on the ledge face
-	_add_static_box("Room7Shelf", Vector3(1.2, 0.2, 1.0),
+	_add_static_box(_label() + "Shelf", Vector3(1.2, 0.2, 1.0),
 			room + Vector3(-3.0, 3.2, 5.25), LEDGE_COLOR)  # too high to jump onto
 	_add_cube(room + Vector3(-3.0, 3.7, 5.25), 0.8, Color(0.6, 0.35, 0.8))
 
 
-## Room 8: a longer spell. The statue by the entrance shoves you just as the
-## first one did, but with two more runes in front. Nothing explains them;
+## Room 9: a longer spell. The statue by the entrance shoves you just as the
+## one in the second room did, but with two more runes in front. Nothing explains them;
 ## the spell can be copied and works as written.
 func _room_incantation() -> void:
 	var room := _add_room(0.0, AWAY)
-	_add_statue("Room8Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
+	_add_statue(_label() + "Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
 			[Runes.CAST, Runes.QUOTE, Runes.PUSH, Runes.THIS])
 
 
@@ -234,8 +249,23 @@ func _puzzle_pen(pen_spell: Array) -> void:
 	_add_bars(label + "BarsSouth", room + Vector3(-2.2, 0.0, 1.6), room + Vector3(0.4, 0.0, 1.6))
 
 
+## What the things in the room built last are named after.
+func _label() -> String:
+	return "Room%d" % _room_count
+
+
+## The last room of a wing: nothing in it but a gate in the far wall that
+## leads back to the hub, just inside the wing's entrance and looking into
+## the hub, so the other wing is a few steps away.
 func _room_end() -> void:
-	_add_room(0.0, 0)
+	var room := _add_room(0.0, 0)
+	var gate := Gate.new()
+	gate.name = _label() + "Gate"
+	gate.title = "Hub"
+	gate.position = room + Vector3(0.0, 0.0, -ROOM_SIZE / 2.0 + WALL_THICKNESS / 2.0 + Gate.POST / 2.0)
+	gate.leads_to = _wing.to_global(Vector3(0.0, 1.0, ROOM_SIZE / 2.0 + 2.5))
+	gate.facing = _wing.rotation.y + PI
+	_wing.add_child(gate)
 
 
 ## The hub: a room with a solid wall to the south and west and an orrery in
@@ -376,20 +406,21 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
 
 ## Adds a statue whose gaze passes through [param target].
 func _add_statue_looking_at(node_name: String, pos: Vector3, target: Vector3, spell: Array,
-		sockets := 3, written_on_back := false) -> void:
+		sockets := 3, written_on_back := false, armed := true) -> void:
 	var toward := Vector3(target.x - pos.x, 0.0, target.z - pos.z).normalized()
 	var eye := pos + Vector3.UP * Statue.EYE_HEIGHT + toward * Statue.DEPTH / 2.0
 	var run := Vector2(target.x - eye.x, target.z - eye.z).length()
 	_add_statue(node_name, pos, atan2(-toward.x, -toward.z),
-			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets, written_on_back)
+			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets, written_on_back, armed)
 
 
 ## Adds a statue looking along [param yaw], its gaze tilted by [param pitch]
 ## degrees (negative is down). With a [param spell] it is carved with it;
 ## without, it is blank with [param sockets]. Its inscriptions are on its
-## chest, or on its back if [param written_on_back].
+## chest, or on its back if [param written_on_back]. If not [param armed]
+## it has no trigger line and does nothing until its slot is cast.
 func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array,
-		sockets := 3, written_on_back := false) -> void:
+		sockets := 3, written_on_back := false, armed := true) -> void:
 	var statue := Statue.new()
 	statue.name = node_name
 	statue.position = pos
@@ -398,6 +429,7 @@ func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spel
 	statue.spell = spell
 	statue.sockets = sockets if spell.is_empty() else spell.size()
 	statue.written_on_back = written_on_back
+	statue.armed = armed
 	_wing.add_child(statue)
 
 
