@@ -10,6 +10,7 @@ extends RefCounted
 ##   magic_flash()                        show that a rune just stood for it
 ##   magic_color() -> Color               the colour a mark for it is drawn in
 ##   magic_velocity() -> Vector3          how it is moving, if a body would not say
+##   magic_kind() -> StringName           what sort of thing it is, if not just its script
 ## and optionally a child node named "Inscription" that holds a spell, and
 ## one named "Reserve" that holds mana.
 ##
@@ -104,6 +105,69 @@ static func velocity_of(thing: Node3D) -> Vector3:
 	if thing is CharacterBody3D:
 		return thing.velocity
 	return Vector3.ZERO
+
+
+## What sort of thing something is: what "all like this one" goes by. Things
+## made by the same script are one sort unless they say otherwise.
+static func kind_of(thing: Node3D) -> StringName:
+	if thing.has_method("magic_kind"):
+		return thing.magic_kind()
+	var script: Script = thing.get_script()
+	return StringName(script.resource_path) if script != null else StringName(thing.get_class())
+
+
+## Everything of the sorts of [param examples] that [param origin] can see,
+## nearest first. Never the origin itself or anything on it: nothing sees
+## itself. An inscription is seen if the thing it is on is. Only scenery,
+## a wall or a ledge, hides a thing: other things do not, so one of a row
+## standing behind another is seen as well, and so is something beyond
+## whoever has just stepped in the way.
+static func all_like(examples: Array[Node3D], origin: Node3D) -> Array[Node3D]:
+	var kinds := {}
+	for example in examples:
+		if is_instance_valid(example):
+			kinds[kind_of(example)] = true
+	var found: Array[Node3D] = []
+	if kinds.is_empty() or not is_instance_valid(origin) or not origin.is_inside_tree():
+		return found
+	var away := {}
+	var bodies: Array[RID] = []  # of every thing: none of them hides another
+	for node in origin.get_tree().get_nodes_in_group(GROUP):
+		if node is CollisionObject3D:
+			bodies.append(node.get_rid())
+		for part in node.find_children("*", "CollisionObject3D", true, false):
+			bodies.append(part.get_rid())
+	for node in origin.get_tree().get_nodes_in_group(GROUP):
+		var thing := node as Node3D
+		if thing == null:
+			continue
+		var candidates: Array[Node3D] = [thing]
+		for child in thing.get_children():
+			if is_slot(child) and child.visible:
+				candidates.append(child)
+		for candidate in candidates:
+			if (not kinds.has(kind_of(candidate)) or candidate == origin
+					or origin.is_ancestor_of(candidate)):
+				continue
+			var distance := _seen_at(origin, candidate, bodies)
+			if distance >= 0.0:
+				found.append(candidate)
+				away[candidate] = distance
+	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return away[a] < away[b])
+	return found
+
+
+## How far [param target] is from [param origin] if no scenery stands
+## between them, or -1 if some does. [param bodies] are the things' own
+## bodies, which do not count.
+static func _seen_at(origin: Node3D, target: Node3D, bodies: Array[RID]) -> float:
+	var to := center(host_of(target))
+	var from := point_toward(origin, to)
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = bodies
+	if not origin.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return -1.0
+	return from.distance_to(to)
 
 
 ## Whether a node is a slot that holds a spell, and not a thing.

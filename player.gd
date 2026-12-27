@@ -224,7 +224,7 @@ func cast() -> void:
 	saying = -1
 	slate.show_saying(-1)
 	last_cast = Spell.cast(runes, self, self, null, noted)
-	slate.show_cast(last_cast.ok())
+	slate.show_cast(last_cast.ok(), last_cast.acted or last_cast.running)
 
 
 ## How long the rune at [param index] of the ready spell takes to say (s).
@@ -257,7 +257,7 @@ func cast_now() -> void:
 		slate.show_cast(false)
 		return
 	var result := Spell.cast(slate.spell(), self, self)
-	slate.show_cast(result.ok())
+	slate.show_cast(result.ok(), result.acted or result.running)
 
 
 ## Brings up the spell written on the thing we are pointing at, to look at

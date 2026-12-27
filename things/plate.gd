@@ -89,6 +89,7 @@ func _ready() -> void:
 	var trigger := Inscription.new()
 	trigger.name = "Trigger"
 	trigger.sealed = true
+	trigger.kind = &"trigger"
 	trigger.glyph_size = 0.11
 	trigger.runes = [Runes.WHEN, Runes.CAST, Runes.mark(_inscription)]
 	trigger.sockets = trigger.runes.size()

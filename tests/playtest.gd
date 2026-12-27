@@ -416,7 +416,7 @@ func _run() -> void:
 			and slate.unlock("zu") and slate.unlock("ku") and slate.unlock("rit")
 			and slate.unlock("unk") and slate.unlock("begin")
 			and slate.unlock("end") and slate.unlock("let") and slate.unlock("way")
-			and slate.unlock("stop") and slate.unlock("when")
+			and slate.unlock("stop") and slate.unlock("when") and slate.unlock("all")
 			and slate.known.size() == Runes.ALL.size())
 	spell("let loop ku begin shu beh zu loop end zu loop")
 	check("a word that let introduces is a name of your own",
@@ -432,7 +432,8 @@ func _run() -> void:
 	check("a verb with no argument fizzles", r.fizzled and r.shown.is_empty())
 	await look_at_point(Vector3(4.0, 3.0, 5.9))  # bare wall
 	r = Spell.cast(runes("shu beh"), player, player)
-	check("this fizzles when you point at nothing", r.fizzled)
+	check("this, when you point at nothing, is an empty set: the spell goes through and nothing comes of it",
+			r.ok() and not r.acted and pulses(r) == 0 and r.spent == 2)
 	mana(1.0, 4.0)
 	r = Spell.cast(runes("shu em"), player, player)
 	check("with one mana in reserve, a spell stops after one rune",
@@ -735,6 +736,76 @@ func _run() -> void:
 	await frames(90)
 	check("so the door opens", door2.is_open())
 
+	print("  Sets")
+	var set_cubes: Array = main.get_node("Lessons").find_children("*", "RigidBody3D", true, false).filter(
+			func(c): return c.global_position.distance_to(room(2)) < 9.0)
+	check("the room has two cubes to try sets on", set_cubes.size() == 2)
+	var near_cube = set_cubes[0]
+	var far_cube = set_cubes[1]
+	var lay_out := func() -> void:
+		near_cube.global_position = room(2) + Vector3(-1.0, 0.5, 0.0)
+		far_cube.global_position = room(2) + Vector3(1.5, 0.5, -2.5)
+		for cube in set_cubes:
+			cube.linear_velocity = Vector3.ZERO
+			cube.angular_velocity = Vector3.ZERO
+		await frames(30)
+		await look_at_point(far_cube.global_position)
+	await teleport(room(2) + Vector3(0.0, 1.0, 3.0))
+	await lay_out.call()
+	check("cubes are one kind of thing, a door is another, and a carved trigger line is not a slot's kind",
+			Things.kind_of(near_cube) == Things.kind_of(far_cube)
+			and Things.kind_of(near_cube) != Things.kind_of(door2)
+			and Things.kind_of(statue2.get_node("Inscription")) != Things.kind_of(statue2.get_node("Trigger")))
+	check("the far cube is the one pointed at", player.indicated() == far_cube)
+	r = Spell.cast(runes("shu all beh"), player, player)
+	var shoved: Array = r.shown.filter(func(what): return what.has("pulse"))
+	check("all this is every cube in sight: each is shoved, the nearest first, the second for one mana more",
+			r.ok() and r.acted and shoved.size() == 2 and r.spent == 4
+			and shoved[0]["pulse"][1].distance_to(player.global_position)
+			< shoved[1]["pulse"][1].distance_to(player.global_position))
+	await frames(60)
+	check("both moved", near_cube.global_position.distance_to(room(2) + Vector3(-1.0, 0.5, 0.0)) > 0.5
+			and far_cube.global_position.distance_to(room(2) + Vector3(1.5, 0.5, -2.5)) > 0.5)
+	await lay_out.call()
+	r = Spell.cast(runes("shu all em"), player, player)
+	check("all never holds the one it is cast from: all like you is nobody", r.ok() and pulses(r) == 0)
+	r = Spell.cast(runes("zu ku shu unk all beh"), player, player)
+	check("an unquoted set is those particular things, and a spell holding it acts on each",
+			r.ok() and pulses(r) == 2)
+	await frames(60)
+	var both: Array[Node3D] = [near_cube, far_cube]
+	var none: Array[Node3D] = []
+	check("a set is written as one mark, an empty one too",
+			Runes.is_mark(Runes.mark_all(both)) and Runes.marked_all(Runes.mark_all(both)) == both
+			and Runes.is_mark(Runes.mark_all(none)) and Runes.marked_all(Runes.mark_all(none)).is_empty()
+			and Runes.marked(Runes.mark_all(both)) == near_cube)
+	await lay_out.call()
+	r = Spell.cast(runes("way all beh"), player, player)
+	check("way wants one thing: a set of two fizzles", r.fizzled)
+	r = Spell.cast(runes("all ku em"), player, player)
+	check("all wants things: a spell is of no kind", r.fizzled)
+	r = Spell.cast(runes("zu all beh"), player, player)
+	check("cast still wants inscriptions: a set of cubes fizzles", r.fizzled)
+	await snuff()
+	mana(3.0, 0.0)
+	r = Spell.cast(runes("shu all beh"), player, player)
+	await frames(40)
+	check("on three mana that does not come back, only the nearest of two is shoved, and the spell ends there",
+			pulses(r) == 1 and r.ran_dry and r.ok() and not r.running
+			and near_cube.global_position.distance_to(room(2) + Vector3(-1.0, 0.5, 0.0)) > 0.3
+			and far_cube.global_position.distance_to(room(2) + Vector3(1.5, 0.5, -2.5)) < 0.3)
+	plenty()
+	await look_at_point(Vector3(4.0, 3.0, 5.9))  # bare wall
+	r = Spell.cast(runes("shu beh shu em"), player, player)
+	check("after a verb that found nothing the spell goes on", r.ok() and pulses(r) == 1)
+	r = Spell.cast(runes("zu beh"), player, player)
+	check("cast on nothing casts nothing, and is no fizzle", r.ok() and not r.acted)
+	spell("shu beh")
+	player.cast_now()
+	check("the book shows a spell that went through and did nothing in its own pale colour",
+			slate._cast_color == slate.NOTHING_COLOR)
+	await frames(40)
+
 	print("  Saying a spell")
 	var door3 = main.get_node("Lessons/Room3Door")
 	var wall3 := room(3) + Vector3(4.0, 3.0, 5.9)
@@ -760,8 +831,8 @@ func _run() -> void:
 	await look_at_point(wall3)
 	await until_said()
 	await frames(60)
-	check("this is what you point at as it is said: at nothing, the spell fizzles at the end",
-			player.last_cast.fizzled and door3.rotation.y == 0.0)
+	check("this is what you point at as it is said: at nothing, nothing comes of the spell",
+			player.last_cast.ok() and not player.last_cast.acted and door3.rotation.y == 0.0)
 	# One rune more, so that the end comes after this has been said.
 	spell("nu shu beh em")
 	await look_at_point(door3.magic_center())
@@ -784,12 +855,13 @@ func _run() -> void:
 	await until_saying(5)
 	await look_at_point(wall3)
 	await until_said()
-	check("a this that is only quoted is not noted as it is said", player.last_cast.fizzled)
+	check("a this that is only quoted is not noted as it is said",
+			player.last_cast.ok() and not player.last_cast.acted)
 	player.cast()
 	await until_saying(5)
 	await look_at_point(door3.magic_center())
 	await until_said()
-	check("it is what you point at when the quote is cast", player.last_cast.ok())
+	check("it is what you point at when the quote is cast", player.last_cast.ok() and player.last_cast.acted)
 	check("each rune is said by the name it goes by, a name of your own by its word",
 			Array(player.said) == ["let", "f", "ku", "shu", "beh", "zu", "f"])
 	check("a rune can be given a long name", slate.rename(&"negate", "Abracadabra"))
@@ -1225,7 +1297,7 @@ func _run() -> void:
 	print("The way back")
 	for wing_name in ["Lessons", "Puzzles", "Workshop", "Workshop II"]:
 		var wing: Node3D = main.get_node(wing_name)
-		var last: int = {"Lessons": 10, "Puzzles": 5, "Workshop": 2, "Workshop II": 2}[wing_name]
+		var last: int = {"Lessons": 10, "Puzzles": 5, "Workshop": 3, "Workshop II": 2}[wing_name]
 		var gate = wing.get_node("Room%dGate" % last)
 		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
 		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
@@ -1565,6 +1637,121 @@ func _run() -> void:
 	player.cast_now()
 	await frames(90)
 	check("the workshop door opens", shop.get_node("Room1Door").is_open())
+
+	print("Workshop, second room: all")
+	var skip = shop.get_node("Room1Skip")
+	await teleport(shop.to_global(Vector3(4.0, 1.0, 4.6)))
+	player.rotation.y = shop.rotation.y - PI / 2.0  # toward the room's east wall
+	player.camera.rotation.x = 0.0
+	hold_forward(true)
+	var into_next := false
+	for i in 120:
+		await physics_frame
+		if shop.to_local(player.global_position).z < -ROOM / 2.0:
+			into_next = true
+			break
+	hold_forward(false)
+	await frames(10)
+	check("the gate by the entrance of the first workshop room leads into the second",
+			skip.title == "Next" and into_next
+			and shop.to_local(player.global_position).distance_to(Vector3(0.0, 1.0, -ROOM + 4.5)) < 1.5)
+	var all_upper = shop.get_node("Room2Statue")
+	var all_catch = shop.get_node("Room2Catch")
+	var all_plate = shop.get_node("Room2Plate")
+	var all_slot = all_catch.get_node("Inscription")
+	var in_room2 := func(local: Vector3) -> Vector3:
+		return shop.to_global(Vector3(0.0, 0.0, -ROOM) + local)
+	check("the statue on the ledge is carved to draw in what it sees, with no trigger line",
+			Array(all_upper.get_node("Inscription").runes) == draw_this
+			and all_upper.get_node_or_null("Trigger") == null and all_upper.get_meta(Spell.WATCHING, 0) == 0)
+	check("the statue by the near wall is blank and armed",
+			all_slot.runes.is_empty() and all_catch.get_meta(Spell.WATCHING, 0) == 1)
+	check("the two statues look straight at each other over the plate",
+			all_catch.indicated() == all_upper and all_upper.indicated() == all_catch)
+	var all_plate_at := Vector3(-3.0, 1.0, 3.3)
+	var all_lane_end := Vector3(-3.0, 1.0, 1.3)  # the open end of the rails, in reach of the blank statue
+	# Walks onto the plate from the open end of the rails, as a player would,
+	# letting go once launched. Returns whether that ended up on the ledge.
+	var all_take_launch := func(from: Vector3) -> bool:
+		await teleport(in_room2.call(from))
+		await frames(30)
+		player.rotation.y = shop.rotation.y + PI  # toward the room's south, where the plate is
+		player.camera.rotation.x = 0.0
+		hold_forward(true)
+		for i in 240:
+			await physics_frame
+			if player.global_position.y > 1.3:
+				break
+		hold_forward(false)
+		await frames(200)
+		return on_ledge(4.5)
+	check("as it stands the launch is not caught", not await all_take_launch.call(all_lane_end))
+	var all_hidden := true
+	for spot in [all_lane_end, Vector3(2.0, 1.0, 2.0), Vector3(-5.0, 1.0, 1.5), Vector3(4.5, 1.0, 5.0)]:
+		await teleport(in_room2.call(spot))
+		await look_at_point(all_upper.magic_center())
+		if player.indicated() != all_upper:
+			print("    from %s the statue itself is not in view" % spot)
+		all_hidden = all_hidden and player.target == all_upper and player.indicated() == all_upper
+		await look_at_point(writing(all_upper))
+		if player.indicated() == all_upper.get_node("Inscription"):
+			print("    from %s its inscription can be pointed at" % spot)
+		all_hidden = all_hidden and player.indicated() != all_upper.get_node("Inscription")
+	check("from the floor the statue on the ledge can be pointed at, its inscription never", all_hidden)
+	await teleport(in_room2.call(all_lane_end))
+	await look_at_point(writing(all_catch))
+	check("from the open end of the rails the blank statue's inscription can be pointed at, within reach",
+			player.indicated() == all_slot)
+	r = Spell.cast(runes("rit beh ku zu unk beh"), player, player)
+	check("it can be written on from there", r.ok() and all_slot.runes.size() == 2)
+	check("naming its own inscription only makes it cast itself: the launch is still not caught",
+			not await all_take_launch.call(all_lane_end))
+	# The solution, spoken as a player would, the aim held on the blank statue's inscription.
+	await teleport(in_room2.call(all_lane_end))
+	await look_at_point(writing(all_catch))
+	spell("rit beh ku zu all unk beh")
+	player.cast()
+	while player.saying >= 0:
+		face(writing(all_catch))
+		await physics_frame
+	await frames(3)
+	check("cast all like this inscription fits its three sockets",
+			player.last_cast.ok() and all_slot.runes.size() == 3 and all_slot.runes[0] == &"cast"
+			and all_slot.runes[1] == &"every" and Runes.marked(all_slot.runes[2]) == all_slot)
+	var all_in_sight: Array[Node3D] = [all_slot]
+	all_in_sight = Things.all_like(all_in_sight, all_catch)
+	print("    inscriptions the blank statue sees: %s" % [all_in_sight.map(func(s): return s.get_parent().name)])
+	check("from where it stands it sees the plate's inscription and the one on the ledge statue's back, not its own",
+			all_in_sight.size() == 2 and all_in_sight[0] == all_plate.get_node("Inscription")
+			and all_in_sight[1] == all_upper.get_node("Inscription"))
+	# However the plate is come onto between the rails, the launch is caught.
+	for from: Vector3 in [all_lane_end, all_lane_end + Vector3(0.28, 0.0, 0.0), all_lane_end + Vector3(-0.28, 0.0, 0.0)]:
+		var all_caught: bool = await all_take_launch.call(from)
+		print("    walking in from %s: ends at %s" % [from, shop.to_local(player.global_position) + Vector3(0.0, 0.0, ROOM)])
+		check("walked onto from %s, the launch is caught: the blank statue casts the inscription nobody could point at" % from,
+				all_caught)
+	await teleport(in_room2.call(all_plate_at))
+	await frames(200)
+	check("and from the middle of the plate", on_ledge(4.5))
+	# Pointing at the plate's inscription for the example works as well.
+	await teleport(in_room2.call(all_lane_end))
+	await look_at_point(writing(all_catch))
+	spell("rit beh ku zu all unk beh")
+	player.cast()
+	await until_saying(2)
+	while player.saying >= 0:
+		face(writing(all_plate))
+		await physics_frame
+	await frames(3)
+	check("with the plate's inscription as the example the spell written is as good",
+			player.last_cast.ok() and all_slot.runes.size() == 3
+			and Runes.marked(all_slot.runes[2]) == all_plate.get_node("Inscription"))
+	check("and the launch is caught again", await all_take_launch.call(all_lane_end))
+	await teleport(in_room2.call(Vector3(0.0, 5.5, -4.0)))
+	await look_at_point(shop.get_node("Room2Door").magic_center())
+	r = Spell.cast(runes("shu beh"), player, player)
+	await frames(90)
+	check("the door of the second workshop room opens", shop.get_node("Room2Door").is_open())
 
 	print("Workshop II: a statue with an arm")
 	var shop2: Node3D = main.get_node("Workshop II")

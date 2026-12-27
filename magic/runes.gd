@@ -14,7 +14,8 @@ extends RefCounted
 ## A spell can also hold marks and names, which are not runes. A mark stands
 ## for one particular thing, fixed when the spell was written; in a row of
 ## runes it is an id that starts with "@" and carries the thing's instance
-## id. A name is a word of the writer's own that let gives a value to; it is
+## id. A mark can also stand for several particular things, or for none: it
+## then carries all their ids. A name is a word of the writer's own that let gives a value to; it is
 ## an id that starts with "$" and carries the word, and its glyph is worked
 ## out from the word, so the same word always looks the same.
 ##
@@ -39,9 +40,10 @@ const LET := &"let"
 const WAY := &"way"
 const STOP := &"stop"
 const WHEN := &"when"
+const EVERY := &"every"  ## The rune the player calls ALL; ALL below is the list of runes.
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY]
 
 const MARK_PREFIX := "@"
 const NAME_PREFIX := "$"
@@ -216,6 +218,22 @@ const DEFS := {
 			[Vector2(0.94, 0.15), Vector2(0.82, 0.15), Vector2(0.82, 0.85), Vector2(0.94, 0.85)],
 		],
 	},
+
+	# All is everything of the kind of the thing it is given that the origin
+	# can see, nearest first. Its name is a placeholder until the user
+	# invents a word.
+	EVERY: {
+		"name": "ALL",
+		"arity": 1,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.26, 0.14), Vector2(0.42, 0.3), Vector2(0.26, 0.46), Vector2(0.1, 0.3),
+					Vector2(0.26, 0.14)],
+			[Vector2(0.26, 0.54), Vector2(0.42, 0.7), Vector2(0.26, 0.86), Vector2(0.1, 0.7),
+					Vector2(0.26, 0.54)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
 }
 
 ## Drawn for a mark: a ring around a point.
@@ -243,12 +261,30 @@ static func is_mark(item: StringName) -> bool:
 	return String(item).begins_with(MARK_PREFIX)
 
 
-## The thing a mark stands for, or null if it is gone or this is no mark.
+## The mark that stands for these particular things, however many.
+static func mark_all(things: Array[Node3D]) -> StringName:
+	var ids := PackedStringArray()
+	for thing in things:
+		ids.append(str(thing.get_instance_id()))
+	return StringName(MARK_PREFIX + ",".join(ids))
+
+
+## The thing a mark stands for, the first if it stands for several; null if
+## it is gone or this is no mark.
 static func marked(item: StringName) -> Node3D:
-	if not is_mark(item):
-		return null
-	var found := instance_from_id(int(String(item).substr(MARK_PREFIX.length())))
-	return found as Node3D if is_instance_valid(found) else null
+	var all := marked_all(item)
+	return all[0] if not all.is_empty() else null
+
+
+## Everything a mark stands for that is still there, in the order written.
+static func marked_all(item: StringName) -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	if is_mark(item):
+		for id in String(item).substr(MARK_PREFIX.length()).split(",", false):
+			var thing := instance_from_id(int(id))
+			if is_instance_valid(thing) and thing is Node3D:
+				found.append(thing)
+	return found
 
 
 ## The name that [param word] is, in a written spell.

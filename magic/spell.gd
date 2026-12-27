@@ -81,6 +81,22 @@ extends RefCounted
 ## The world supplies the context: who caused the cast (caster) and what it
 ## comes out of (origin). `this` is whatever the origin is indicating.
 ##
+## What a noun gives is a set of things. Mostly it is a set of one. It can be
+## empty: `this` when nothing is indicated, a mark whose thing is gone. And
+## all gives everything of the kind of the thing it is handed that the
+## origin can see, nearest first, never the origin itself. A verb acts on
+## every member in turn, nearest first, and on an empty set it does
+## nothing: that is no fizzle, and the spell goes on. The first member is
+## paid for by the verb's own rune, each further one costs one more, so a
+## reserve that runs out stops the verb partway, the nearest done. An
+## unquoted set is left in the spell as one mark for those particular
+## things. Cast, given a set, casts each inscription in it.
+##
+## Still fizzles: the wrong kind of value (cast on a thing that is no
+## inscription, a shove on a spell), a spell with a piece missing, an effect
+## that cannot be carried out on a member, and having nothing to pay with.
+## A fizzle partway through a set leaves the nearer members done.
+##
 ## A cast can be handed what some of its `this` runes stand for, by their
 ## place in the row: whoever spoke the spell noted what they pointed at as
 ## each was said. That holds for the row as it was spoken, an unquoted
@@ -117,10 +133,16 @@ class Way:
 	var speed := 1.0  ## Against the speed of an ordinary shove.
 
 
+## Several things at once, nearest first, or none at all. One thing is a
+## set of one, and is kept as the thing itself.
+class Group:
+	var things: Array[Node3D] = []
+
+
 ## A verb with its arguments, ready to affect the world.
 class Effect:
 	var verb: StringName
-	var thing: Node3D
+	var things: Array[Node3D] = []  ## What it acts on, in this order. None: it does nothing.
 	var origin: Node3D
 	var spell: Array[StringName] = []  ## What inscribe will write.
 	var way: Way    ## The way a shove was told to go, if it was told.
@@ -137,6 +159,7 @@ class Result:
 	var running := false  ## Still going: waiting for mana, or looping.
 	var ran_dry := false  ## Ended because its reserve was spent and got nothing more.
 	var stopped := false  ## Ended because its reserve was snuffed.
+	var acted := false    ## Whether anything came of it: an effect on something, a trigger left, a thing named.
 	var spent := 0
 
 	func ok() -> bool:
@@ -245,6 +268,10 @@ func _statements() -> Variant:
 			var source: Variant = await _source()
 			if _proc.halted or not await _pay(rune):
 				break
+			if spell is Group or _blank(spell):
+				await _cast(spell, source)  # several, or nothing: there is no one spell to go on as
+				value = null
+				continue
 			var reserve := _reserve_for(spell, source)
 			if spell is Quoted and reserve != null:
 				_runes = spell.runes
@@ -271,7 +298,7 @@ func _statements() -> Variant:
 
 		value = await _eval()
 		if value is Effect:
-			_perform(value)
+			await _perform(value)
 			value = null
 	return null if _proc.halted else value
 
@@ -287,8 +314,7 @@ func _eval() -> Variant:
 	if Runes.is_mark(rune):
 		if not await _pay(rune):
 			return null
-		var marked := Runes.marked(rune)
-		return marked if marked != null else _fizzle()  # what it stood for is gone
+		return _as_value(Runes.marked_all(rune))  # what is gone is left out
 
 	if Runes.is_name(rune):
 		if not await _pay(rune):
@@ -336,7 +362,7 @@ func _eval() -> Variant:
 				if _proc.halted:
 					return null
 				if value is Effect:
-					_perform(value)
+					await _perform(value)
 					value = null
 
 		Runes.END:
@@ -380,12 +406,17 @@ func _eval() -> Variant:
 			return _noun(_caster if is_instance_valid(_caster) else null)
 		Runes.ORIGIN:
 			return _noun(_origin)
+		Runes.EVERY:
+			var examples: Variant = _set_of(args[0])
+			if examples == null:
+				return _fizzle()  # only things are of a kind
+			return _as_value(Things.all_like(examples, _origin))
 		Runes.PUSH:
-			if not args[0] is Node3D:
+			if _set_of(args[0]) == null:
 				return _fizzle()  # only a thing can be moved
 			var effect := Effect.new()
 			effect.verb = rune
-			effect.thing = Things.host_of(args[0])
+			effect.things = _hosts(_set_of(args[0]))
 			effect.origin = _origin
 			if _starts(_pos, A_WAY):
 				var way: Variant = await _eval()
@@ -397,7 +428,7 @@ func _eval() -> Variant:
 			return effect
 		Runes.WAY:
 			if not args[0] is Node3D:
-				return _fizzle()  # only a thing moves
+				return _fizzle()  # only one thing's motion can be measured
 			var to := Things.center(args[0])
 			var from := Things.point_toward(_origin, to)
 			var velocity := Things.velocity_of(args[0])
@@ -408,20 +439,20 @@ func _eval() -> Variant:
 			way.speed = velocity.length() / PUSH_SPEED
 			return way
 		Runes.INSCRIBE:
-			if not (args[0] is Node3D and args[1] is Quoted):
+			if _set_of(args[0]) == null or not args[1] is Quoted:
 				return _fizzle()  # it writes a spell on a thing
 			var effect := Effect.new()
 			effect.verb = rune
-			effect.thing = Things.host_of(args[0])  # the thing, wherever on it was meant
+			effect.things = _hosts(_set_of(args[0]))  # the thing, wherever on it was meant
 			effect.origin = _origin
 			effect.spell = args[1].runes
 			return effect
 		Runes.STOP:
-			if not args[0] is Node3D:
+			if _set_of(args[0]) == null:
 				return _fizzle()  # only a thing has a reserve to snuff
 			var effect := Effect.new()
 			effect.verb = rune
-			effect.thing = args[0]
+			effect.things = _hosts(_set_of(args[0]))
 			effect.origin = _origin
 			return effect
 		Runes.UNQUOTE:
@@ -523,6 +554,8 @@ func _quote_into(out: Array[StringName]) -> bool:
 			return false
 		if value is Node3D:
 			out.append(Runes.mark(value))
+		elif value is Group:
+			out.append(Runes.mark_all(value.things))  # those particular things, as one mark
 		elif value is Way:
 			out.append(Runes.way_item(value.spin, value.speed))
 		elif value is Quoted:
@@ -577,7 +610,10 @@ func _quote_into(out: Array[StringName]) -> bool:
 ## the reserve was snuffed, or it waited a beat in which the reserve did not
 ## fill at all.
 func _pay(rune: StringName) -> bool:
-	var cost := Runes.cost(rune)
+	return await _pay_cost(Runes.cost(rune))
+
+
+func _pay_cost(cost: int) -> bool:
 	if cost == 0 or _proc.halted:
 		return not _proc.halted
 	var reserve := _proc.reserve
@@ -628,6 +664,7 @@ func _leave_trigger(runes: Array[StringName]) -> bool:
 	if not reserve.feed(_last_id):
 		return false
 	_watch(_last_id, runes, _origin, reserve)
+	_proc.result.acted = true
 	return true
 
 
@@ -672,17 +709,61 @@ func _fizzle() -> Variant:
 
 func _noun(thing: Node3D) -> Variant:
 	if thing == null:
-		return _fizzle()  # nothing to stand for
+		return Group.new()  # it stands for nothing: an empty set
 	if not _quiet:
 		_record({"flash": thing})
 		Things.flash(thing)
+		_proc.result.acted = true
 	return thing
+
+
+## The things a value stands for, or null if it is not things at all.
+static func _set_of(value: Variant) -> Variant:
+	if value is Group:
+		return value.things
+	if value is Node3D:
+		var one: Array[Node3D] = [value]
+		return one
+	return null
+
+
+## A set as a value: one thing is the thing itself.
+static func _as_value(things: Array[Node3D]) -> Variant:
+	if things.size() == 1:
+		return things[0]
+	var group := Group.new()
+	group.things = things
+	return group
+
+
+## The things these are, or are on, each once and in the same order.
+static func _hosts(things: Array[Node3D]) -> Array[Node3D]:
+	var hosts: Array[Node3D] = []
+	for thing in things:
+		var host := Things.host_of(thing)
+		if not host in hosts:
+			hosts.append(host)
+	return hosts
+
+
+## Whether a value is an inscription with nothing written in it.
+static func _blank(value: Variant) -> bool:
+	return value is Node3D and Things.is_slot(value) and value.runes.is_empty()
 
 
 ## Runs a spell from the middle of another: a quoted one right here, or the
 ## one written in a slot from the thing the slot is on, with whatever this
 ## cast comes out of as its cause. It draws on [param source] if that is given.
 func _cast(spell: Variant, source: Variant) -> Variant:
+	if spell is Group:
+		var last: Variant = null
+		for slot in spell.things:  # each in turn, nearest first
+			if _proc.halted:
+				break
+			last = await _cast(slot, source)
+		return null if _proc.halted else last
+	if _blank(spell):
+		return null  # nothing is written there: there is nothing to cast
 	if _proc.depth >= MAX_DEPTH:
 		return _fizzle()  # nested too deep
 	var reserve := _reserve_for(spell, source)
@@ -708,31 +789,40 @@ func _cast(spell: Variant, source: Variant) -> Variant:
 
 
 func _perform(effect: Effect) -> void:
-	if not is_instance_valid(effect.thing) or not is_instance_valid(effect.origin):
-		return
-	var path: Array[Vector3]
-	match effect.verb:
-		Runes.PUSH:
-			path = _push(effect)
-		Runes.INSCRIBE:
-			var to := Things.center(effect.thing)
-			var from := Things.point_toward(effect.origin, to)
-			if from.distance_to(to) > INSCRIBE_RANGE:
-				to = from + (to - from).normalized() * INSCRIBE_RANGE
-				_fizzle()  # it falls short
-			elif not Things.inscribe(effect.thing, effect.spell):
-				_fizzle()  # nowhere to write it, or no room
-			path = [from, to]
-		Runes.STOP:
-			var to := Things.center(effect.thing)
-			path = [Things.point_toward(effect.origin, to), to]
-			var reserve := Things.reserve_of(effect.thing)
-			if reserve == null:
-				_fizzle()  # it has no reserve
-			else:
-				reserve.snuff()
-	_record({"pulse": path})
-	Effects.pulse(_proc.result.stage, path[0], path[1])
+	var first := true
+	for thing in effect.things:
+		if _proc.halted or not is_instance_valid(effect.origin):
+			return
+		if not is_instance_valid(thing):
+			continue
+		# The verb's own rune paid for the first; each further one costs one.
+		if not first and not await _pay_cost(1):
+			return
+		first = false
+		var path: Array[Vector3]
+		match effect.verb:
+			Runes.PUSH:
+				path = _push(effect, thing)
+			Runes.INSCRIBE:
+				var to := Things.center(thing)
+				var from := Things.point_toward(effect.origin, to)
+				if from.distance_to(to) > INSCRIBE_RANGE:
+					to = from + (to - from).normalized() * INSCRIBE_RANGE
+					_fizzle()  # it falls short
+				elif not Things.inscribe(thing, effect.spell):
+					_fizzle()  # nowhere to write it, or no room
+				path = [from, to]
+			Runes.STOP:
+				var to := Things.center(thing)
+				path = [Things.point_toward(effect.origin, to), to]
+				var reserve := Things.reserve_of(thing)
+				if reserve == null:
+					_fizzle()  # it has no reserve
+				else:
+					reserve.snuff()
+		_proc.result.acted = true
+		_record({"pulse": path})
+		Effects.pulse(_proc.result.stage, path[0], path[1])
 
 
 ## Notes something the cast did, up to a point: a spell that never ends
@@ -742,11 +832,11 @@ func _record(what: Dictionary) -> void:
 		_proc.result.shown.append(what)
 
 
-## Shoves a thing: straight away from the origin, or the way it was told to
+## Shoves one thing: straight away from the origin, or the way it was told to
 ## go, and the reverse of that if the shove is negated. Returns the path of
 ## the shove, the way it pushes.
-static func _push(effect: Effect) -> Array[Vector3]:
-	var to := Things.center(effect.thing)
+static func _push(effect: Effect, thing: Node3D) -> Array[Vector3]:
+	var to := Things.center(thing)
 	var from := Things.point_toward(effect.origin, to)
 	if from.distance_to(to) >= TOUCHING:
 		var velocity := (to - from).normalized() * PUSH_SPEED
@@ -754,7 +844,7 @@ static func _push(effect: Effect) -> Array[Vector3]:
 			velocity = effect.way.spin * velocity * effect.way.speed
 		if effect.negated:
 			velocity = -velocity
-		Things.impulse(effect.thing, velocity)
+		Things.impulse(thing, velocity)
 	var path: Array[Vector3] = [from, to]
 	if effect.negated:
 		path.reverse()

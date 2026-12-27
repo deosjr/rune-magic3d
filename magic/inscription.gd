@@ -29,6 +29,7 @@ var glyph_size := 0.26  ## Width of one rune (m).
 var runes: Array[StringName] = []
 var sealed := false
 var mark_color := IDLE_COLOR  ## The colour a mark that stands for this slot is drawn in.
+var kind := &"inscription"    ## What sort of slot it is, for "all like this one". A carved trigger line is its own sort.
 
 var _sockets: Array[MeshInstance3D] = []
 var _half := Vector2.ZERO  ## Half its width and height (m).
@@ -90,6 +91,10 @@ func show_cast(ok: bool) -> void:
 
 func magic_color() -> Color:
 	return mark_color
+
+
+func magic_kind() -> StringName:
+	return kind
 
 
 ## How far along the line from [param from] toward [param toward] that line

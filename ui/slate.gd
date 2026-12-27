@@ -69,6 +69,7 @@ const IDLE_COLOR := Color(0.95, 0.9, 0.7)
 const DIM_COLOR := Color(0.95, 0.9, 0.7, 0.35)
 const LIT_COLOR := Color(0.4, 0.9, 1.0)
 const FAIL_COLOR := Color(1.0, 0.25, 0.2)
+const NOTHING_COLOR := Color(0.7, 0.7, 0.75)  ## A spell that went through and did nothing.
 const GEM_COLOR := Color(0.55, 0.85, 1.0)
 const MANA_BAR := Vector2(180.0, 5.0)
 
@@ -241,11 +242,12 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-## Lights the ready spell to show that it was cast, and whether it fizzled.
-func show_cast(ok: bool) -> void:
+## Lights the ready spell to show that it was cast: lit if something came
+## of it, pale if it went through and nothing did, red if it fizzled.
+func show_cast(ok: bool, acted := true) -> void:
 	_casts += 1
 	var ticket := _casts
-	_cast_color = LIT_COLOR if ok else FAIL_COLOR
+	_cast_color = FAIL_COLOR if not ok else (LIT_COLOR if acted else NOTHING_COLOR)
 	queue_redraw()
 	await get_tree().create_timer(FLASH_TIME).timeout
 	if ticket != _casts:

@@ -79,12 +79,18 @@ func _ready() -> void:
 	_room_end()
 
 	# A place to try one thing out, straight off the hub.
+	# Workshops: rooms for trying one thing out. A gate by each entrance
+	# leads on to the next room, so none has to be solved to reach another.
 	_start_wing("Workshop", HUB + Vector3(-ROOM_SIZE, 0.0, 0.0), PI / 2.0)
 	_puzzle_pen([], true)
+	_add_skip()
+	_puzzle_all()
+	_add_skip()
 	_room_end()
 
 	_start_wing("Workshop II", HUB + Vector3(0.0, 0.0, ROOM_SIZE), PI)
 	_puzzle_arm()
+	_add_skip()
 	_room_end()
 
 	_spawn_player(_add_hud())
@@ -267,6 +273,48 @@ func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 	else:
 		_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.725, 1.0, 0.0), pen_spell,
 				sockets, true)
+
+
+## All. The plate launches, and the statue on the ledge is carved to draw in
+## what it sees; but it has no trigger line, so it does nothing unless its
+## inscription is cast, and that is written on its back, where nobody on the
+## floor can point at it. A blank statue stands against the near wall. It
+## can see the statue on the ledge, and so it can cast every inscription
+## like its own that it sees: what cannot be pointed at can still be one of
+## all.
+##
+## The two statues look straight at each other, over the plate. Whatever
+## crosses that line is seen by both in the same moment, so when the blank
+## one casts, the one on the ledge already has what to draw in. The blank
+## statue's beam shows the line. Low rails beside the plate bring whoever
+## steps on it in under the line, from the open end.
+func _puzzle_all() -> void:
+	var room := _add_room(HIGH_LEDGE, AWAY)
+	var plate := Vector3(-3.0, 0.0, 3.3)
+	_add_plate(_label() + "Plate", room + plate, [Runes.PUSH, Runes.THIS])
+	var low := room + Vector3(-3.0, 0.0, 5.3)  # its back to the near wall, facing the ledge
+	var high := room + HIGH_STATUE
+	var low_eye := low + Vector3(0.0, Statue.EYE_HEIGHT, -Statue.DEPTH / 2.0)
+	var high_eye := high + Vector3(0.0, Statue.EYE_HEIGHT, Statue.DEPTH / 2.0)
+	_add_statue_looking_at(_label() + "Statue", high, low_eye, DRAW_IN, 3, true, false)
+	_add_statue_looking_at(_label() + "Catch", low, high_eye, [])
+	for side: float in [-1.0, 1.0]:
+		_add_static_box(_label() + ("RailWest" if side < 0.0 else "RailEast"), Vector3(0.1, 1.2, 2.7),
+				room + plate + Vector3(side * 0.75, 0.6, -0.35), LEDGE_COLOR)
+
+
+## Adds a gate by the entrance of the room built last that leads into the
+## room built next, for wings where rooms are tried out, not earned.
+func _add_skip() -> void:
+	var room := Vector3(0.0, 0.0, -(_room_count - 1) * ROOM_SIZE)
+	var gate := Gate.new()
+	gate.name = _label() + "Skip"
+	gate.title = "Next"
+	gate.position = room + Vector3(ROOM_SIZE / 2.0 - WALL_THICKNESS / 2.0 - Gate.POST / 2.0, 0.0, 4.6)
+	gate.rotation.y = -PI / 2.0  # against the east wall, facing into the room
+	gate.leads_to = _wing.to_global(room + Vector3(0.0, 1.0, -ROOM_SIZE + 4.5))
+	gate.facing = _wing.rotation.y
+	_wing.add_child(gate)
 
 
 ## The arm. The plate launches and the statue on the ledge is carved to draw
