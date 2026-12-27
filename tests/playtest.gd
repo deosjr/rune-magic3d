@@ -56,6 +56,35 @@ func capped(peak: float) -> String:
 	return " (stopped by the ceiling)" if peak > 7.05 else ""
 
 
+## Walks from [param from] toward [param toward], as a player would onto a
+## plate, lets go once launched, and waits for it to play out.
+func walk_onto(from: Vector3, toward: Vector3) -> void:
+	await teleport(from)
+	await frames(30)
+	var dir := toward - from
+	player.rotation.y = atan2(-dir.x, -dir.z)
+	player.camera.rotation.x = 0.0
+	hold_forward(true)
+	for i in 240:
+		await physics_frame
+		if player.global_position.y > 1.3:
+			break
+	hold_forward(false)
+	await frames(200)
+
+
+## Says the ready spell as a player would, the aim held on [param first]
+## until rune [param turn] is being said and on [param second] after that.
+func say_at(first: Vector3, turn: int = 999, second: Vector3 = Vector3.ZERO) -> void:
+	face(first)
+	await frames(3)
+	player.cast()
+	while player.saying >= 0:
+		face(first if player.saying < turn else second)
+		await physics_frame
+	await frames(3)
+
+
 ## Waits until the player is saying rune [param index] of a spell, or is done.
 func until_saying(index: int) -> void:
 	while player.saying >= 0 and player.saying < index:
@@ -1297,7 +1326,7 @@ func _run() -> void:
 	print("The way back")
 	for wing_name in ["Lessons", "Puzzles", "Workshop", "Workshop II"]:
 		var wing: Node3D = main.get_node(wing_name)
-		var last: int = {"Lessons": 10, "Puzzles": 5, "Workshop": 3, "Workshop II": 2}[wing_name]
+		var last: int = {"Lessons": 13, "Puzzles": 5, "Workshop": 3, "Workshop II": 2}[wing_name]
 		var gate = wing.get_node("Room%dGate" % last)
 		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
 		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
@@ -1668,7 +1697,8 @@ func _run() -> void:
 			all_slot.runes.is_empty() and all_catch.get_meta(Spell.WATCHING, 0) == 1)
 	check("the two statues look straight at each other over the plate",
 			all_catch.indicated() == all_upper and all_upper.indicated() == all_catch)
-	var all_plate_at := Vector3(-3.0, 1.0, 3.3)
+	var all_plate_at := Vector3(-3.0, 1.0, 3.9)
+	var all_write := Vector3(-1.5, 1.0, 3.6)  # on the floor beside the rails, in reach of the blank statue
 	var all_lane_end := Vector3(-3.0, 1.0, 1.3)  # the open end of the rails, in reach of the blank statue
 	# Walks onto the plate from the open end of the rails, as a player would,
 	# letting go once launched. Returns whether that ended up on the ledge.
@@ -1698,16 +1728,16 @@ func _run() -> void:
 			print("    from %s its inscription can be pointed at" % spot)
 		all_hidden = all_hidden and player.indicated() != all_upper.get_node("Inscription")
 	check("from the floor the statue on the ledge can be pointed at, its inscription never", all_hidden)
-	await teleport(in_room2.call(all_lane_end))
+	await teleport(in_room2.call(all_write))
 	await look_at_point(writing(all_catch))
-	check("from the open end of the rails the blank statue's inscription can be pointed at, within reach",
+	check("from beside the rails the blank statue's inscription can be pointed at, within reach",
 			player.indicated() == all_slot)
 	r = Spell.cast(runes("rit beh ku zu unk beh"), player, player)
 	check("it can be written on from there", r.ok() and all_slot.runes.size() == 2)
 	check("naming its own inscription only makes it cast itself: the launch is still not caught",
 			not await all_take_launch.call(all_lane_end))
 	# The solution, spoken as a player would, the aim held on the blank statue's inscription.
-	await teleport(in_room2.call(all_lane_end))
+	await teleport(in_room2.call(all_write))
 	await look_at_point(writing(all_catch))
 	spell("rit beh ku zu all unk beh")
 	player.cast()
@@ -1733,16 +1763,15 @@ func _run() -> void:
 	await teleport(in_room2.call(all_plate_at))
 	await frames(200)
 	check("and from the middle of the plate", on_ledge(4.5))
-	# Pointing at the plate's inscription for the example works as well.
-	await teleport(in_room2.call(all_lane_end))
+	# Pointing at the plate's inscription for the example works as well. The
+	# rails hide it from beside them, so this is done from their open end.
+	await teleport(in_room2.call(Vector3(-3.0, 1.0, 1.9)))
 	await look_at_point(writing(all_catch))
+	check("from the open end of the rails the blank statue is still within reach of inscribe",
+			player.indicated() == all_slot
+			and player.global_position.distance_to(all_catch.magic_center()) < Spell.INSCRIBE_RANGE)
 	spell("rit beh ku zu all unk beh")
-	player.cast()
-	await until_saying(2)
-	while player.saying >= 0:
-		face(writing(all_plate))
-		await physics_frame
-	await frames(3)
+	await say_at(writing(all_catch), 2, writing(all_plate))
 	check("with the plate's inscription as the example the spell written is as good",
 			player.last_cast.ok() and all_slot.runes.size() == 3
 			and Runes.marked(all_slot.runes[2]) == all_plate.get_node("Inscription"))
@@ -1847,6 +1876,254 @@ func _run() -> void:
 	r = Spell.cast(runes("shu beh"), player, player)
 	await frames(90)
 	check("the second workshop's door opens", shop2.get_node("Room1Door").is_open())
+
+	print("The gate to the later lessons")
+	var hub_gate = main.get_node("Hub/LessonsGate")
+	var hub_at: Vector3 = main.get_node("Hub").global_position
+	await teleport(hub_at + Vector3(3.9, 1.0, -3.5))
+	player.rotation.y = 0.0
+	player.camera.rotation.x = 0.0
+	hold_forward(true)
+	var hub_gate_out := Vector3.INF
+	for i in 120:
+		await physics_frame
+		if player.global_position.z < room(9).z:
+			hub_gate_out = player.global_position
+			break
+	hold_forward(false)
+	await frames(10)
+	print("    out of the hub gate at %s (room ten is at %s)" % [hub_gate_out, room(10)])
+	check("a gate in the hub beside the lessons leads straight into the tenth room",
+			hub_gate.title == "More lessons"
+			and hub_gate_out.distance_to(room(10) + Vector3(0.0, 1.0, 4.5)) < 0.3)
+
+	print("Room 10: all")
+	var lessons: Node3D = main.get_node("Lessons")
+	var l10_shover = lessons.get_node("Room10Shover")
+	var l10_high = lessons.get_node("Room10Statue")
+	var l10_cubes: Array = lessons.find_children("*", "RigidBody3D", true, false).filter(
+			func(c): return c.global_position.distance_to(room(10)) < 8.5)
+	var l10_from := room(10) + Vector3(-3.0, 1.0, 2.6)   # north of the plate, on the line of the gaze
+	var l10_plate := room(10) + Vector3(-3.0, 1.0, 4.9)
+	check("a statue on the floor carries push all this and has no trigger line",
+			Array(l10_shover.get_node("Inscription").runes) == [&"push", &"every", &"this"]
+			and l10_shover.get_node_or_null("Trigger") == null)
+	check("there are four cubes, and one of them is what the statue on the ledge sees",
+			l10_cubes.size() == 4 and l10_high.indicated() in l10_cubes)
+	check("the statue on the floor looks at a cube on a pillar", l10_shover.indicated() in l10_cubes
+			and l10_shover.indicated().global_position.y > 4.0)
+	await walk_onto(l10_from, l10_plate)
+	check("with its gaze blocked, the launch is not caught", not on_ledge(4.5))
+	var l10_were: Array = l10_cubes.map(func(c): return c.global_position)
+	await teleport(room(10) + Vector3(-1.0, 1.0, 2.6))
+	await look_at_point(writing(l10_shover))
+	check("its inscription can be pointed at from the room", player.indicated() == l10_shover.get_node("Inscription"))
+	spell("zu beh")
+	await say_at(writing(l10_shover))
+	await frames(150)
+	var l10_moved := 0
+	for i in l10_cubes.size():
+		print("    cube at %s moved %.2f m" % [l10_were[i] - room(10), l10_cubes[i].global_position.distance_to(l10_were[i])])
+		if l10_cubes[i].global_position.distance_to(l10_were[i]) > 0.5:
+			l10_moved += 1
+	print("    the statue's cast: %s" % [player.last_cast.shown.map(func(w): return w.keys()[0])])
+	print("    cubes moved by the statue: %d of %d" % [l10_moved, l10_cubes.size()])
+	check("cast, it shoves every cube it can see", player.last_cast.ok() and l10_moved == 4)
+	check("and the view of the statue on the ledge is clear", l10_high.indicated() == null)
+	await walk_onto(l10_from, l10_plate)
+	print("    ends at %s" % (player.global_position - room(10)))
+	check("now the launch is caught and you are brought up", on_ledge(4.5))
+	await teleport(room(10) + Vector3(0.0, 5.5, -4.0))
+	await look_at_point(lessons.get_node("Room10Door").magic_center())
+	r = Spell.cast(runes("shu beh"), player, player)
+	await frames(90)
+	check("door ten opens", lessons.get_node("Room10Door").is_open())
+
+	print("Room 11: unquote")
+	var l11_marker = lessons.get_node("Room11Marker")
+	var l11_catch = lessons.get_node("Room11Catch")
+	var l11_upper = lessons.get_node("Room11Statue")
+	var l11_slot = l11_catch.get_node("Inscription")
+	var l11_cube = lessons.find_children("*", "RigidBody3D", true, false).filter(
+			func(c): return c.global_position.distance_to(room(11)) < 8.5)[0]
+	var l11_lane := room(11) + Vector3(-3.0, 1.0, 1.3)
+	var l11_plate := room(11) + Vector3(-3.0, 1.0, 3.9)
+	var l11_write := room(11) + Vector3(-1.5, 1.0, 3.6)  # beside the rails, in reach of the blank statue
+	check("the statue by the entrance carries push and a mark for the red cube, drawn as one ring",
+			l11_marker.get_node("Inscription").runes.size() == 2
+			and Runes.marked(l11_marker.get_node("Inscription").runes[1]) == l11_cube
+			and Runes.strokes(l11_marker.get_node("Inscription").runes[1]) == Runes.MARK_STROKES)
+	var l11_cube_was: Vector3 = l11_cube.global_position
+	await teleport(room(11) + Vector3(0.0, 1.0, 5.6))
+	await walk_north(45)
+	await frames(60)
+	check("crossing its gaze, it is the red cube that is shoved, not you",
+			l11_cube.global_position.distance_to(l11_cube_was) > 0.5
+			and absf(player.global_position.x - room(11).x) < 0.3)
+	check("the statue on the ledge has no trigger line, and the two look at each other",
+			l11_upper.get_node_or_null("Trigger") == null and l11_catch.indicated() == l11_upper
+			and l11_upper.indicated() == l11_catch)
+	await walk_onto(l11_lane, l11_plate)
+	check("as it stands the launch is not caught", not on_ledge(4.5))
+	# What the room must not allow: the blank statue throwing you up itself.
+	for shortcut in ["shu em", "shu beh", "nu shu em"]:
+		await teleport(l11_write)
+		await look_at_point(writing(l11_catch))
+		r = Spell.cast(runes("rit beh ku " + shortcut), player, player)
+		await walk_onto(l11_lane, l11_plate)
+		var let_go: bool = on_ledge(4.5)
+		# And again, steering toward the ledge once launched.
+		await teleport(l11_lane)
+		await frames(30)
+		player.rotation.y = PI
+		player.camera.rotation.x = 0.0
+		hold_forward(true)
+		for i in 240:
+			await physics_frame
+			if player.global_position.y > 1.3:
+				break
+		player.rotation.y = 0.0
+		await frames(300)
+		hold_forward(false)
+		await frames(40)
+		check("with %s written on the blank statue it cannot throw you up, however you steer" % shortcut,
+				r.ok() and Array(l11_slot.runes) == Array(runes(shortcut)) and not let_go
+				and not (player.is_on_floor() and player.global_position.y > 5.2))
+	await teleport(l11_write)
+	await look_at_point(writing(l11_catch))
+	check("from beside the rails the blank statue's inscription can be pointed at",
+			player.indicated() == l11_slot)
+	await look_at_point(writing(l11_upper))
+	check("and so can the inscription on the ledge statue",
+			player.indicated() == l11_upper.get_node("Inscription"))
+	# rit0 beh1 ku2 zu3 unk4 beh5
+	await teleport(l11_write)
+	spell("rit beh ku zu unk beh")
+	await say_at(writing(l11_catch), 2, writing(l11_upper))
+	check("write on this one, cast that one: the blank statue now holds cast and a mark for that inscription",
+			player.last_cast.ok() and l11_slot.runes.size() == 2 and l11_slot.runes[0] == &"cast"
+			and Runes.marked(l11_slot.runes[1]) == l11_upper.get_node("Inscription"))
+	await walk_onto(l11_lane, l11_plate)
+	print("    ends at %s" % (player.global_position - room(11)))
+	check("and the launch is caught", on_ledge(4.5))
+	await teleport(room(11) + Vector3(0.0, 5.5, -4.0))
+	await look_at_point(lessons.get_node("Room11Door").magic_center())
+	r = Spell.cast(runes("shu beh"), player, player)
+	await frames(90)
+	check("door eleven opens", lessons.get_node("Room11Door").is_open())
+
+	print("Room 12: the two orders")
+	var l12_kept = lessons.get_node("Room12Kept")
+	var l12_looked = lessons.get_node("Room12Looked")
+	var l12_catch = lessons.get_node("Room12Catch")
+	var l12_upper = lessons.get_node("Room12Statue")
+	var l12_slot = l12_catch.get_node("Inscription")
+	var l12_cubes: Array = lessons.find_children("*", "RigidBody3D", true, false).filter(
+			func(c): return c.global_position.distance_to(room(12)) < 8.5)
+	var l12_kept_mark: StringName = l12_kept.get_node("Inscription").runes[1]
+	var l12_old: Array = Runes.marked_all(l12_kept_mark)
+	var l12_new: Array = l12_cubes.filter(func(c): return not c in l12_old)
+	var l12_lane := room(12) + Vector3(-3.0, 1.0, 1.3)
+	var l12_plate := room(12) + Vector3(-3.0, 1.0, 3.9)
+	var l12_write := room(12) + Vector3(-1.5, 1.0, 3.6)
+	check("three cubes: two the first statue's mark stands for, and one that came since",
+			l12_cubes.size() == 3 and l12_old.size() == 2 and l12_new.size() == 1)
+	check("the first statue's spell is push and one mark for both, drawn as two rings",
+			l12_kept.get_node("Inscription").runes.size() == 2
+			and Runes.strokes(l12_kept_mark) == Runes.SET_MARK_STROKES)
+	check("the second statue's spell is push all and a mark for one of them",
+			Array(l12_looked.get_node("Inscription").runes.slice(0, 2)) == [&"push", &"every"]
+			and Runes.marked(l12_looked.get_node("Inscription").runes[2]) == l12_old[0])
+	# Casts a statue's inscription by voice, as a player would, and returns
+	# the cubes that moved because of it. How many it shoved, moved far or
+	# not, is the number of pulses in the cast. (Everything it needs is
+	# worked out inside: a lambda keeps its own copy of any outer variable
+	# it assigns.)
+	var l12_cast := func(statue: Node3D, from: Vector3) -> Array:
+		await teleport(from)
+		await frames(40)
+		var were: Array = l12_cubes.map(func(c): return c.global_position)
+		spell("zu beh")
+		await say_at(writing(statue))
+		await frames(120)
+		var which: Array = []
+		for i in l12_cubes.size():
+			if l12_cubes[i].global_position.distance_to(were[i]) > 0.3:
+				which.append(l12_cubes[i])
+		return which
+	var l12_by_kept := room(12) + Vector3(0.6, 1.0, 1.0)
+	var l12_by_looked := room(12) + Vector3(3.0, 1.0, 1.2)
+	var l12_seen: Array[Node3D] = [l12_old[0]]
+	check("the third cube is by the entrance behind a screen: neither statue can see it",
+			l12_new[0].global_position.z > room(12).z + 4.4
+			and not l12_new[0] in Things.all_like(l12_seen, l12_looked)
+			and not l12_new[0] in Things.all_like(l12_seen, l12_kept))
+	await teleport(room(12) + Vector3(2.5, 1.0, 5.3))
+	await look_at_point(l12_new[0].global_position)
+	check("you can see it as you come in, and carry it", player.indicated() == l12_new[0]
+			and l12_new[0] is RigidBody3D)
+	await teleport(l12_by_kept)
+	await look_at_point(writing(l12_kept))
+	check("the first statue's inscription can be pointed at", player.indicated() == l12_kept.get_node("Inscription"))
+	var l12_first: Array = await l12_cast.call(l12_kept, l12_by_kept)
+	check("cast as the room stands, the first statue shoves its two cubes",
+			pulses(player.last_cast) == 2 and l12_first.size() == 2
+			and l12_old[0] in l12_first and l12_old[1] in l12_first)
+	await teleport(l12_by_looked)
+	await look_at_point(writing(l12_looked))
+	check("the second statue's inscription can be pointed at", player.indicated() == l12_looked.get_node("Inscription"))
+	var l12_second: Array = await l12_cast.call(l12_looked, l12_by_looked)
+	print("    the second statue shoved %d and moved %d: the first left them against the wall"
+			% [pulses(player.last_cast), l12_second.size()])
+	check("and so does the second: as the room stands they reach the same two",
+			pulses(player.last_cast) == 2 and not l12_new[0] in l12_second)
+	# The player carries the third cube out into the open.
+	l12_new[0].global_position = room(12) + Vector3(4.6, 0.4, 2.4)
+	l12_new[0].linear_velocity = Vector3.ZERO
+	await frames(30)
+	l12_first = await l12_cast.call(l12_kept, l12_by_kept)
+	check("with the third cube brought out, the first statue still reaches only its two and leaves the third be",
+			pulses(player.last_cast) == 2 and not l12_new[0] in l12_first)
+	l12_second = await l12_cast.call(l12_looked, l12_by_looked)
+	check("and the second reaches all three and sends the third flying: it looks for cubes when it is cast",
+			pulses(player.last_cast) == 3 and l12_new[0] in l12_second)
+	await walk_onto(l12_lane, l12_plate)
+	check("as it stands the launch is not caught", not on_ledge(4.5))
+	var l12_hidden := true
+	for spot in [l12_lane, room(12) + Vector3(2.0, 1.0, 2.0), room(12) + Vector3(4.5, 1.0, 5.0)]:
+		await teleport(spot)
+		await look_at_point(l12_upper.magic_center())
+		l12_hidden = l12_hidden and player.indicated() == l12_upper
+		await look_at_point(writing(l12_upper))
+		l12_hidden = l12_hidden and player.indicated() != l12_upper.get_node("Inscription")
+	check("the statue on the ledge can be pointed at, the inscription on its back cannot", l12_hidden)
+	await teleport(l12_write)
+	# Unquote first: what you see as you write, the blank statue's own inscription among it.
+	spell("rit beh ku zu unk all beh")
+	await say_at(writing(l12_catch))
+	check("with unquote first the blank statue holds cast and one mark for a set",
+			player.last_cast.ok() and l12_slot.runes.size() == 2
+			and Runes.strokes(l12_slot.runes[1]) == Runes.SET_MARK_STROKES
+			and l12_slot in Runes.marked_all(l12_slot.runes[1]))
+	await walk_onto(l12_lane, l12_plate)
+	check("that set holds its own inscription, so it casts itself without end: the launch is not caught",
+			not on_ledge(4.5))
+	await frames(420)  # let that run itself out
+	# All first: all inscriptions like this one, looked for when it casts.
+	await teleport(l12_write)
+	spell("rit beh ku zu all unk beh")
+	await say_at(writing(l12_catch))
+	check("with all first it holds cast, all, and a mark for one inscription",
+			player.last_cast.ok() and l12_slot.runes.size() == 3 and l12_slot.runes[1] == &"every"
+			and Runes.marked(l12_slot.runes[2]) == l12_slot)
+	await walk_onto(l12_lane, l12_plate)
+	print("    ends at %s" % (player.global_position - room(12)))
+	check("and the launch is caught", on_ledge(4.5))
+	await teleport(room(12) + Vector3(0.0, 5.5, -4.0))
+	await look_at_point(lessons.get_node("Room12Door").magic_center())
+	r = Spell.cast(runes("shu beh"), player, player)
+	await frames(90)
+	check("door twelve opens", lessons.get_node("Room12Door").is_open())
 
 	print("FAILURES: %d" % failures)
 	quit(failures)

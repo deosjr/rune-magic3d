@@ -68,6 +68,10 @@ func _ready() -> void:
 	_room_cast()
 	_room_caster()
 	_room_incantation()
+	_add_hub_gate("More lessons")  # straight to the lessons that follow, for who knows the first nine
+	_room_all()
+	_room_unquote()
+	_room_two_orders()
 	_room_end()
 
 	# Puzzles teach nothing new: each needs the runes put together.
@@ -78,7 +82,6 @@ func _ready() -> void:
 	_puzzle_pen([])
 	_room_end()
 
-	# A place to try one thing out, straight off the hub.
 	# Workshops: rooms for trying one thing out. A gate by each entrance
 	# leads on to the next room, so none has to be solved to reach another.
 	_start_wing("Workshop", HUB + Vector3(-ROOM_SIZE, 0.0, 0.0), PI / 2.0)
@@ -275,32 +278,152 @@ func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 				sockets, true)
 
 
-## All. The plate launches, and the statue on the ledge is carved to draw in
-## what it sees; but it has no trigger line, so it does nothing unless its
-## inscription is cast, and that is written on its back, where nobody on the
-## floor can point at it. A blank statue stands against the near wall. It
-## can see the statue on the ledge, and so it can cast every inscription
-## like its own that it sees: what cannot be pointed at can still be one of
-## all.
+## Room 10: all. The plate launches and the statue on the ledge draws in
+## what it sees, as in the first puzzles, but two cubes on pillars stand in
+## its gaze. A statue on the floor carries a three-rune spell with a rune not
+## met yet, and has no trigger line. Cast, it shoves every cube it can see:
+## the two on the pillars and two more on low stands. The tablet names the
+## rune. Each cube could be shoved one by one; the statue shows it done at
+## once.
+func _room_all() -> void:
+	var room := _add_room(HIGH_LEDGE, AWAY)
+	_add_plate(_label() + "Plate", room + FAR_PLATE, [Runes.PUSH, Runes.THIS])
+	_add_statue_looking_at(_label() + "Statue", room + HIGH_STATUE, room + FAR_PLATE + OVER_PLATE,
+			DRAW_IN)
+	var eye := HIGH_STATUE + Vector3(0.0, Statue.EYE_HEIGHT, Statue.DEPTH / 2.0)
+	var falls := (eye.y - OVER_PLATE.y) / (FAR_PLATE.z - eye.z)  # how fast that gaze comes down
+	var colors := [Color(0.85, 0.45, 0.2), Color(0.25, 0.6, 0.85)]
+	var blockers: Array[Vector3] = []
+	for i in 2:
+		var z: float = [-1.6, 0.4][i]
+		var top := eye.y - falls * (z - eye.z) - 0.5  # the cube on it sits across the gaze
+		_add_static_box("%sPillar%d" % [_label(), i + 1], Vector3(0.6, top, 0.6),
+				room + Vector3(-3.0, top / 2.0, z), LEDGE_COLOR)
+		blockers.append(Vector3(-3.0, top + 0.4, z))
+		_add_cube(room + blockers[i], 0.8, colors[i])
+	# Two more on low stands, level with the floor statue's eye, so that its
+	# shove sends them off sideways and is not spent against the floor.
+	var stands := [Vector3(-1.6, 0.0, -0.8), Vector3(-1.4, 0.0, 1.0)]
+	var edges := [0.7, 0.6]
+	var stand_colors := [Color(0.85, 0.25, 0.2), Color(0.9, 0.75, 0.2)]
+	for i in 2:
+		_add_static_box("%sStand%d" % [_label(), i + 1], Vector3(0.6, 1.4, 0.6),
+				room + stands[i] + Vector3(0.0, 0.7, 0.0), LEDGE_COLOR)
+		_add_cube(room + stands[i] + Vector3(0.0, 1.4 + edges[i] / 2.0, 0.0), edges[i], stand_colors[i])
+	_add_statue_looking_at(_label() + "Shover", room + Vector3(1.0, 0.0, 0.0), room + blockers[1],
+			[Runes.PUSH, Runes.EVERY, Runes.THIS], 3, false, false)
+	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.EVERY])  # on the ledge face
+
+
+## Room 11: unquote. A statue by the entrance shoves when you cross its
+## gaze, but what it shoves is a red cube across the room: its spell holds a
+## mark for that one cube. The tablet names the rune that leaves a mark.
+##
+## The way up is the plate between the rails, under the line the two statues
+## look along. The one on the ledge draws in what it sees but has no trigger
+## line. The blank one below can cast that statue's inscription for it, if
+## the spell written on it names that inscription: write on this one, cast
+## that one. Two things pointed at in one spell.
+func _room_unquote() -> void:
+	var room := _room_two_statues(false)
+	var cube := _add_cube(room + Vector3(3.0, 0.4, -0.5), 0.8, Color(0.85, 0.2, 0.2))
+	_add_statue(_label() + "Marker", room + Vector3(5.4, 0.0, 4.5), WEST, -8.0,
+			[Runes.PUSH, Runes.mark(cube)])
+	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.UNQUOTE])  # on the ledge face
+
+
+## Room 12: the two orders. Two statues stand side by side, each under a
+## tablet that spells what was written to make its spell. One was written
+## with unquote first: its spell holds one mark for the two cubes that were
+## there. The other with all first: its spell says all, of a marked cube.
+## Cast as the room stands, both shove the same two cubes. A third cube sits
+## by the entrance behind a low screen, where neither statue can see it.
+## Carried out into the open and the statues cast again, the first still
+## shoves only its two, and the second shoves all three: it looks for cubes
+## each time it is cast. The difference shows only once something has
+## changed since the spells were written, and here the player changes it.
+##
+## The way up is as in the room before, but the inscription to be cast is on
+## the back of the statue on the ledge and cannot be pointed at. The blank
+## statue can still cast all inscriptions like one that can be pointed at,
+## looked for when it casts. With the other order the spell would hold what
+## the writer saw, the blank statue's own inscription among it.
+func _room_two_orders() -> void:
+	var room := _room_two_statues(true)
+	var first := _add_cube(room + Vector3(1.9, 0.35, 2.4), 0.7, Color(0.25, 0.6, 0.85))
+	var second := _add_cube(room + Vector3(3.2, 0.35, 2.9), 0.7, Color(0.85, 0.45, 0.2))
+	# The cube that is not there yet, as far as the statues can tell: by the
+	# entrance, behind a screen that hides it from both of them.
+	_add_static_box(_label() + "Screen", Vector3(2.1, 1.6, 0.2), room + Vector3(4.65, 0.8, 4.2),
+			LEDGE_COLOR)
+	_add_cube(room + Vector3(4.8, 0.3, 5.1), 0.6, Color(0.3, 0.75, 0.35))
+	var both: Array[Node3D] = [first, second]
+	_add_statue(_label() + "Kept", room + Vector3(1.9, 0.0, -0.9), SOUTH, -20.0,
+			[Runes.PUSH, Runes.mark_all(both)], 3, false, false)
+	_add_statue(_label() + "Looked", room + Vector3(4.5, 0.0, -0.9), SOUTH, -20.0,
+			[Runes.PUSH, Runes.EVERY, Runes.mark(first)], 3, false, false)
+	# High on the ledge face, over each statue.
+	_add_tablet(room + Vector3(1.9, 3.0, -1.97), [Runes.UNQUOTE, Runes.EVERY, Runes.THIS])
+	_add_tablet(room + Vector3(4.5, 3.0, -1.97), [Runes.EVERY, Runes.UNQUOTE, Runes.THIS])
+
+
+## All, as a puzzle on its own: the room of lesson 12 without its two
+## statues and tablets.
+func _puzzle_all() -> void:
+	_room_two_statues(true)
+
+
+## A room two lessons and a puzzle share. The plate launches, and the statue
+## on the ledge is carved to draw in what it sees; but it has no trigger
+## line, so it does nothing unless its inscription is cast. A blank statue
+## stands against the near wall.
 ##
 ## The two statues look straight at each other, over the plate. Whatever
 ## crosses that line is seen by both in the same moment, so when the blank
 ## one casts, the one on the ledge already has what to draw in. The blank
 ## statue's beam shows the line. Low rails beside the plate bring whoever
 ## steps on it in under the line, from the open end.
-func _puzzle_all() -> void:
+##
+## The blank statue stands on a pedestal, with the plate close in front of
+## it. Its eye is then about level with whoever crosses the line, so a
+## shove of its own goes level and not up: whatever is written on it, it
+## cannot throw anyone onto the ledge itself. It is still low enough to be
+## written on from the floor beside it.
+##
+## If [param hidden], the inscription of the statue on the ledge is on its
+## back, where nobody on the floor can point at it. The blank statue can
+## see that statue all the same, and so can cast every inscription like its
+## own that it sees: what cannot be pointed at can still be one of all.
+func _room_two_statues(hidden: bool) -> Vector3:
 	var room := _add_room(HIGH_LEDGE, AWAY)
-	var plate := Vector3(-3.0, 0.0, 3.3)
+	var plate := Vector3(-3.0, 0.0, 3.9)  # close under the blank statue, where the line is lowest
 	_add_plate(_label() + "Plate", room + plate, [Runes.PUSH, Runes.THIS])
-	var low := room + Vector3(-3.0, 0.0, 5.3)  # its back to the near wall, facing the ledge
+	var pedestal := 1.4  # lower, its shove starts to lift; higher, the line is out of a launch's reach
+	var low := room + Vector3(-3.0, pedestal, 5.3)  # its back to the near wall, facing the ledge
+	_add_static_box(_label() + "Pedestal", Vector3(1.6, pedestal, 0.9),
+			room + Vector3(-3.0, pedestal / 2.0, 5.3), LEDGE_COLOR)
 	var high := room + HIGH_STATUE
 	var low_eye := low + Vector3(0.0, Statue.EYE_HEIGHT, -Statue.DEPTH / 2.0)
 	var high_eye := high + Vector3(0.0, Statue.EYE_HEIGHT, Statue.DEPTH / 2.0)
-	_add_statue_looking_at(_label() + "Statue", high, low_eye, DRAW_IN, 3, true, false)
+	_add_statue_looking_at(_label() + "Statue", high, low_eye, DRAW_IN, 3, hidden, false)
 	_add_statue_looking_at(_label() + "Catch", low, high_eye, [])
 	for side: float in [-1.0, 1.0]:
-		_add_static_box(_label() + ("RailWest" if side < 0.0 else "RailEast"), Vector3(0.1, 1.2, 2.7),
-				room + plate + Vector3(side * 0.75, 0.6, -0.35), LEDGE_COLOR)
+		_add_static_box(_label() + ("RailWest" if side < 0.0 else "RailEast"), Vector3(0.1, 1.2, 2.6),
+				room + plate + Vector3(side * 0.75, 0.6, -0.4), LEDGE_COLOR)
+	return room
+
+
+## Adds a gate in the hub, beside the entrance of the wing being built, that
+## leads into the room of that wing built next.
+func _add_hub_gate(title: String) -> void:
+	var gate := Gate.new()
+	gate.name = _wing.name + "Gate"
+	gate.title = title
+	# Far enough along the wall for its title to stand clear of the wing's.
+	gate.position = Vector3(3.9, 0.0, -ROOM_SIZE / 2.0 + WALL_THICKNESS / 2.0 + Gate.POST / 2.0)
+	gate.leads_to = _wing.to_global(Vector3(0.0, 1.0, -_room_count * ROOM_SIZE + 4.5))
+	gate.facing = _wing.rotation.y
+	get_node("Hub").add_child(gate)
 
 
 ## Adds a gate by the entrance of the room built last that leads into the
@@ -483,12 +606,14 @@ func _add_static_box(node_name: String, size: Vector3, pos: Vector3, color: Colo
 	_wing.add_child(body)
 
 
-func _add_cube(pos: Vector3, edge: float, color: Color) -> void:
+func _add_cube(pos: Vector3, edge: float, color: Color) -> Pickable:
 	var cube := Pickable.new()
 	cube.position = pos
 	cube.mass = edge * edge * edge * 10.0
+	cube.color = color
 	_attach_box(cube, Vector3.ONE * edge, color)
 	_wing.add_child(cube, true)
+	return cube
 
 
 ## Adds a statue whose gaze passes through [param target].

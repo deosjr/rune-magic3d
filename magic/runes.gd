@@ -245,6 +245,16 @@ const MARK_STROKES := [
 			Vector2(0.5, 0.38)],
 ]
 
+## Drawn for a mark that stands for several things, or for none: two rings.
+const SET_MARK_STROKES := [
+	[Vector2(0.36, 0.14), Vector2(0.56, 0.24), Vector2(0.64, 0.5), Vector2(0.56, 0.76),
+			Vector2(0.36, 0.86), Vector2(0.16, 0.76), Vector2(0.08, 0.5), Vector2(0.16, 0.24),
+			Vector2(0.36, 0.14)],
+	[Vector2(0.64, 0.14), Vector2(0.84, 0.24), Vector2(0.92, 0.5), Vector2(0.84, 0.76),
+			Vector2(0.64, 0.86), Vector2(0.44, 0.76), Vector2(0.36, 0.5), Vector2(0.44, 0.24),
+			Vector2(0.64, 0.14)],
+]
+
 ## Outline drawn for an empty socket.
 const SOCKET_STROKES := [
 	[Vector2(0.04, 0.04), Vector2(0.96, 0.04), Vector2(0.96, 0.96),
@@ -259,6 +269,11 @@ static func mark(thing: Node3D) -> StringName:
 
 static func is_mark(item: StringName) -> bool:
 	return String(item).begins_with(MARK_PREFIX)
+
+
+## Whether a mark was written for exactly one thing.
+static func is_one(item: StringName) -> bool:
+	return is_mark(item) and String(item).length() > MARK_PREFIX.length() and not "," in String(item)
 
 
 ## The mark that stands for these particular things, however many.
@@ -341,7 +356,7 @@ static func cost(rune: StringName) -> int:
 
 static func strokes(rune: StringName) -> Array:
 	if is_mark(rune):
-		return MARK_STROKES
+		return MARK_STROKES if is_one(rune) else SET_MARK_STROKES
 	if is_name(rune):
 		return _sigil(name_of(rune))
 	if is_way(rune):
