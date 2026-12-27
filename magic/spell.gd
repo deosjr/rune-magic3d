@@ -81,6 +81,12 @@ extends RefCounted
 ## The world supplies the context: who caused the cast (caster) and what it
 ## comes out of (origin). `this` is whatever the origin is indicating.
 ##
+## A cast can be handed what some of its `this` runes stand for, by their
+## place in the row: whoever spoke the spell noted what they pointed at as
+## each was said. That holds for the row as it was spoken, an unquoted
+## `this` included. A `this` that is only quoted is not noted: it is found
+## out when the quote is cast, by whatever casts it.
+##
 ## The cost model lives here, not in the world, so another magic system can
 ## count work differently.
 
@@ -155,6 +161,7 @@ static var _last_id := 0
 var _proc: Process
 var _runes: Array[StringName]
 var _caster: Node3D
+var _noted: Dictionary = {}  ## What `this` stands for at some places of the row: place -> thing or null.
 var _origin: Node3D
 var _pos := 0
 var _quiet := false  ## While a noun is evaluated that should not flash.
@@ -165,7 +172,7 @@ var _quiet := false  ## While a noun is evaluated that should not flash.
 ## happened when this returns; the result goes on changing for as long as
 ## it says it is running.
 static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
-		reserve: Node3D = null) -> Result:
+		reserve: Node3D = null, noted: Dictionary = {}) -> Result:
 	_last_id += 1
 	var proc := Process.new()
 	proc.id = _last_id
@@ -174,13 +181,13 @@ static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
 	proc.result = Result.new()
 	proc.result.stage = origin.get_parent()
 	proc.result.running = true
-	_main(proc, runes, caster, origin)
+	_main(proc, runes, caster, origin, noted)
 	return proc.result
 
 
 static func _main(proc: Process, runes: Array[StringName], caster: Node3D,
-		origin: Node3D) -> void:
-	await _run(proc, runes, caster, origin)
+		origin: Node3D, noted: Dictionary) -> void:
+	await _run(proc, runes, caster, origin, noted)
 	proc.result.running = false
 	for reserve: Variant in proc.fed_by:
 		if is_instance_valid(reserve):
@@ -196,9 +203,10 @@ static func _alive(proc: Process) -> bool:
 ## Runs a spell as part of a cast. Returns what its last expression came to,
 ## if that was not an effect.
 static func _run(proc: Process, runes: Array[StringName], caster: Node3D,
-		origin: Node3D) -> Variant:
+		origin: Node3D, noted: Dictionary = {}) -> Variant:
 	var frame := new()
 	frame._proc = proc
+	frame._noted = noted
 	frame._runes = runes
 	frame._caster = caster
 	frame._origin = origin
@@ -255,6 +263,7 @@ func _statements() -> Variant:
 				_proc.reserve.leave(_proc.id)
 				_proc.fed_by.erase(_proc.reserve)
 			_proc.reserve = reserve
+			_noted = {}  # what was noted belonged to the row this one replaces
 			_pos = 0
 			end = _runes.size()
 			value = null
@@ -272,6 +281,7 @@ func _eval() -> Variant:
 	if _pos >= _runes.size():
 		return _fizzle()
 	var rune := _runes[_pos]
+	var place := _pos
 	_pos += 1
 
 	if Runes.is_mark(rune):
@@ -362,6 +372,9 @@ func _eval() -> Variant:
 
 	match rune:
 		Runes.THIS:
+			if _noted.has(place):
+				var kept: Variant = _noted[place]  # null: nothing was pointed at
+				return _noun(kept if is_instance_valid(kept) else null)
 			return _noun(Things.indicated_by(_origin))
 		Runes.CASTER:
 			return _noun(_caster if is_instance_valid(_caster) else null)

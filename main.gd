@@ -2,7 +2,8 @@ extends Node3D
 ## Builds the whole game in code: a hub with wings leading off it, plus the
 ## player and the HUD. A wing is a row of rooms, each closed by a door that
 ## is the goal of that room. Lessons run north of the hub and puzzles east,
-## so a player who knows the runes can walk straight to the puzzles.
+## so a player who knows the runes can walk straight to the puzzles. West is
+## the workshop: a room for trying one thing out without the walk.
 ##
 ## Every wing is built as if it ran north (-Z) and then turned as a whole, so
 ## room code can keep saying north, south, east and west.
@@ -31,6 +32,7 @@ const TOWARD := -1  ## Door swings into the room: shove it toward you from insid
 
 const SOUTH := PI          ## Yaw that makes a statue look back into its room.
 const EAST := -PI / 2.0
+const WEST := PI / 2.0
 
 const LOW_LEDGE := 2.0     ## A shove toward a statue on it lifts you there, from underneath.
 const HIGH_LEDGE := 4.5    ## Too high for a launch or a shove alone, or to write on from below.
@@ -76,6 +78,11 @@ func _ready() -> void:
 	_puzzle_clear_the_view()
 	_puzzle_pen(PEN_SPELL)
 	_puzzle_pen([])
+	_room_end()
+
+	# A place to try one thing out, straight off the hub.
+	_start_wing("Workshop", HUB + Vector3(-ROOM_SIZE, 0.0, 0.0), PI / 2.0)
+	_puzzle_pen([], true)
 	_room_end()
 
 	_spawn_player(_add_hud())
@@ -219,7 +226,13 @@ func _puzzle_clear_the_view() -> void:
 ## With [param pen_spell] the pen is carved with it and only needs setting
 ## off. Without, it is blank: the spell that writes on the upper statue has
 ## to be written on the pen first.
-func _puzzle_pen(pen_spell: Array) -> void:
+##
+## If [param pen_looks_away] the pen faces the other way and stares at the
+## sky, so its own `this` is never the upper statue. The spell written on
+## it then has to name the upper statue by a mark, and whoever writes it
+## has to point at two things in one spell: the pen, to write on it, and
+## the upper statue, to be named.
+func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 	var room := _add_room(PEN_LEDGE, AWAY)
 	var label := "Room%d" % _room_count
 	var plate := Vector3(1.0, 0.0, 4.4)
@@ -236,13 +249,19 @@ func _puzzle_pen(pen_spell: Array) -> void:
 	# faces the pier, so it is written on its back, where its inscription
 	# can be seen, and aimed at, through the west bars.
 	var sockets := PEN_SPELL.size()
-	var step := 0.2
+	# Turned away, its eye is on its far side from the pier: a higher step
+	# keeps the upper statue within its reach.
+	var step := 0.5 if pen_looks_away else 0.2
 	var pen := room + Vector3(-0.3, step, -0.5)
 	_add_static_box(label + "Step",
 			Vector3(Statue.DEPTH, step, sockets * Statue.GLYPH_SIZE * 1.25 + 0.1),
 			pen + Vector3(0.0, -step / 2.0, 0.0), LEDGE_COLOR)
-	_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.725, 1.0, 0.0), pen_spell, sockets,
-			true)
+	if pen_looks_away:
+		# Its chest, and what is written on it, face the west bars.
+		_add_statue(label + "Pen", pen, WEST, 60.0, pen_spell, sockets)
+	else:
+		_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.725, 1.0, 0.0), pen_spell,
+				sockets, true)
 
 	# The cage: the ledge and the pier close two sides, bars the other two.
 	_add_bars(label + "BarsWest", room + Vector3(-2.2, 0.0, -2.0), room + Vector3(-2.2, 0.0, 1.6))
@@ -268,8 +287,8 @@ func _room_end() -> void:
 	_wing.add_child(gate)
 
 
-## The hub: a room with a solid wall to the south and west and an orrery in
-## the middle, turning by a spell far beyond the first lessons. Its other two
+## The hub: a room with a solid wall to the south and an orrery in the
+## middle, turning by a spell far beyond the first lessons. Its other three
 ## walls are the entrances of the wings.
 func _add_hub() -> void:
 	var half := ROOM_SIZE / 2.0
@@ -283,8 +302,6 @@ func _add_hub() -> void:
 			Vector3(0.0, WALL_HEIGHT + WALL_THICKNESS / 2.0, 0.0), Color.TRANSPARENT)
 	_add_static_box("WallSouth", Vector3(ROOM_SIZE, WALL_HEIGHT, WALL_THICKNESS),
 			Vector3(0.0, WALL_HEIGHT / 2.0, half), WALL_COLOR)
-	_add_static_box("WallWest", Vector3(WALL_THICKNESS, WALL_HEIGHT, ROOM_SIZE),
-			Vector3(-half, WALL_HEIGHT / 2.0, 0.0), WALL_COLOR)
 
 	var orrery := Orrery.new()
 	orrery.name = "Orrery"

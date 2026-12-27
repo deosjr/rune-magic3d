@@ -18,9 +18,10 @@ extends Control
 ## single word no other rune goes by. Spells are written, and said aloud,
 ## with the given names; spells already written follow a rename.
 ##
-## Each spell also has a chant: its runes' names as one phrase for the voice
-## to say when it is cast. The chant is worked out when the spell is written,
-## not when it is cast.
+## Each spell also has a chant: its runes' names, in order, for the voice to
+## say one at a time as it is cast. The chant is worked out when the spell
+## is written, not when it is cast, and that is also when the voice learns
+## how long each name takes to say.
 ##
 ## A spell may use words of the player's own as names: a word that is no
 ## rune is a name wherever the same spell introduces it with let.
@@ -88,7 +89,8 @@ var _reading: Array[StringName] = []  ## The written spell being read, if any.
 var _fresh := &""          ## The rune that was just named, shown lit for a moment.
 var _edge := 0.0           ## Strength of the screen-edge glow, 0 to 1.
 var _cast_color := IDLE_COLOR  ## Colour of the ready spell; changes briefly after a cast.
-var _charge := 0.0         ## How much of the wait after a cast is left, 1 to 0.
+var _saying := -1          ## Which rune of the ready spell is being said; -1 when none is.
+var _noted := {}           ## Colours of the runes that noted something as they were said: place -> Color.
 var _mana := 1.0           ## How full the reserve was when last drawn, 0 to 1.
 var _casts := 0
 
@@ -139,6 +141,11 @@ func misspelled() -> bool:
 ## mark on it.
 func chant() -> String:
 	return _chants[active]
+
+
+## The same, a word for each rune of the ready spell.
+func chant_words() -> PackedStringArray:
+	return _chants[active].split(" ", false)
 
 
 ## Makes [param slot] the ready spell.
@@ -211,21 +218,27 @@ func rename(rune: StringName, word: String) -> bool:
 	return true
 
 
-## Shows the wait after a cast: a line under the ready spell runs down until
-## the next can be made.
-func show_recovering(duration: float) -> void:
-	create_tween().tween_method(_set_charge, 1.0, 0.0, duration)
+## Shows how far the ready spell has been said: the runes said are lit, the
+## one being said is white, the rest are dim. -1 when it is over.
+func show_saying(index: int) -> void:
+	if index <= 0:
+		_noted.clear()
+	_saying = index
+	queue_redraw()
+
+
+## Shows that the rune at [param index] noted [param thing] as it was said,
+## in that thing's colour; or noted nothing.
+func show_noted(index: int, thing: Node3D) -> void:
+	_noted[index] = Things.color_of(thing) if thing != null else FAIL_COLOR
+	queue_redraw()
 
 
 func _process(_delta: float) -> void:
+	Voice.tick(_saying >= 0)
 	if is_instance_valid(reserve) and absf(reserve.fullness() - _mana) > 0.004:
 		_mana = reserve.fullness()
 		queue_redraw()
-
-
-func _set_charge(amount: float) -> void:
-	_charge = amount
-	queue_redraw()
 
 
 ## Lights the ready spell to show that it was cast, and whether it fizzled.
@@ -311,6 +324,7 @@ func _read(slot: int) -> void:
 		cells.append(item)
 	_cells[slot] = cells
 	_chants[slot] = "" if &"" in cells else Voice.phrase(spoken)
+	Voice.learn(_chants[slot].split(" ", false))
 	queue_redraw()
 
 
@@ -483,11 +497,16 @@ func _draw() -> void:
 	var width := shown * CELL + (shown - 1) * GAP
 	var y := size.y - BOTTOM_MARGIN - CELL
 	for i in shown:
+		var color := _cast_color
+		if _saying >= 0:
+			if _noted.has(i):
+				color = _noted[i]
+			elif i == _saying:
+				color = Color.WHITE
+			else:
+				color = LIT_COLOR if i < _saying else DIM_COLOR
 		_draw_cell(_cells[active][i], Rect2((size.x - width) / 2.0 + i * (CELL + GAP), y,
-				CELL, CELL), _cast_color, 3.0)
-	if _charge > 0.0:
-		var left := Vector2((size.x - width) / 2.0, y + CELL + 5.0)
-		draw_line(left, left + Vector2(width * _charge, 0.0), LIT_COLOR, 3.0)
+				CELL, CELL), color, 3.0)
 	for slot in SLOTS:
 		var color := IDLE_COLOR if slot == active else DIM_COLOR
 		draw_string(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),

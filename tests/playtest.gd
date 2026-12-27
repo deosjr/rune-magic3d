@@ -5,6 +5,7 @@ extends SceneTree
 ## Exits with the number of failed checks.
 
 const Runes := preload("res://magic/runes.gd")
+const Voice := preload("res://magic/voice.gd")
 const Spell := preload("res://magic/spell.gd")
 const Things := preload("res://magic/things.gd")
 
@@ -39,10 +40,33 @@ func room(number: int) -> Vector3:
 
 
 func look_at_point(point: Vector3) -> void:
+	face(point)
+	await frames(3)
+
+
+## Turns to [param point] this instant.
+func face(point: Vector3) -> void:
 	var dir: Vector3 = point - player.camera.global_position
 	player.rotation.y = atan2(-dir.x, -dir.z)
 	player.camera.rotation.x = atan2(dir.y, Vector2(dir.x, dir.z).length())
-	await frames(3)
+
+
+## A note for a measured height that is as high as the room lets you go.
+func capped(peak: float) -> String:
+	return " (stopped by the ceiling)" if peak > 7.05 else ""
+
+
+## Waits until the player is saying rune [param index] of a spell, or is done.
+func until_saying(index: int) -> void:
+	while player.saying >= 0 and player.saying < index:
+		await physics_frame
+
+
+## Waits until the spell the player is saying has been said and cast.
+func until_said() -> void:
+	while player.saying >= 0:
+		await physics_frame
+	await frames(1)
 
 
 ## Writes [param text] into the first slot of the book and readies it.
@@ -711,22 +735,85 @@ func _run() -> void:
 	await frames(90)
 	check("so the door opens", door2.is_open())
 
-	print("  The casting delay")
+	print("  Saying a spell")
 	var door3 = main.get_node("Lessons/Room3Door")
+	var wall3 := room(3) + Vector3(4.0, 3.0, 5.9)
 	await teleport(room(3) + Vector3(0.0, 1.0, -2.0))
 	await look_at_point(door3.magic_center())
-	spell("shu beh")
-	player.cast()
-	check("a spell takes effect at once", player.recovering)
 	spell("nu shu beh")
 	player.cast()
-	await frames(50)
-	check("for a moment after it no other can be cast",
-			player.recovering and door3.rotation.y == 0.0)
-	await frames(15)
+	check("a spell is said a rune at a time, and the book shows which",
+			player.saying == 0 and slate._saying == 0)
+	await frames(60)
+	check("nothing happens until the last rune is said",
+			player.saying == 2 and door3.rotation.y == 0.0)
 	player.cast()
 	await frames(90)
-	check("then the next one works", door3.is_open())
+	check("casting again breaks it off with nothing done",
+			player.saying == -1 and slate._saying == -1 and door3.rotation.y == 0.0)
+	player.cast()
+	await frames(30)
+	player.select(0)
+	await frames(90)
+	check("so does readying a spell", player.saying == -1 and door3.rotation.y == 0.0)
+	player.cast()
+	await look_at_point(wall3)
+	await until_said()
+	await frames(60)
+	check("this is what you point at as it is said: at nothing, the spell fizzles at the end",
+			player.last_cast.fizzled and door3.rotation.y == 0.0)
+	# One rune more, so that the end comes after this has been said.
+	spell("nu shu beh em")
+	await look_at_point(door3.magic_center())
+	var began := Time.get_ticks_msec()
+	player.cast()
+	await until_saying(3)
+	check("the rune that noted something shows it", slate._noted.has(2))
+	await look_at_point(wall3)
+	check("the door has not moved yet", door3.rotation.y == 0.0)
+	await until_said()
+	print("    four runes took %.2f s to say" % ((Time.get_ticks_msec() - began) / 1000.0))
+	await frames(90)
+	check("what you pointed at when this was said is what the spell acts on, wherever you look at the end",
+			player.last_cast.ok() and door3.is_open())
+	# let0 f1 ku2 shu3 beh4 zu5 f6: the quote is cast at the end.
+	spell("let f ku shu beh zu f")
+	check("a spell with a name of its own can be said", not slate.misspelled())
+	await look_at_point(door3.magic_center())
+	player.cast()
+	await until_saying(5)
+	await look_at_point(wall3)
+	await until_said()
+	check("a this that is only quoted is not noted as it is said", player.last_cast.fizzled)
+	player.cast()
+	await until_saying(5)
+	await look_at_point(door3.magic_center())
+	await until_said()
+	check("it is what you point at when the quote is cast", player.last_cast.ok())
+	check("each rune is said by the name it goes by, a name of your own by its word",
+			Array(player.said) == ["let", "f", "ku", "shu", "beh", "zu", "f"])
+	check("a rune can be given a long name", slate.rename(&"negate", "Abracadabra"))
+	spell("abracadabra shu em")
+	var long_frames := int(Voice.time_of("abracadabra") * 60.0)
+	var short_frames := int(Voice.time_of("shu") * 60.0)
+	var frame_began := Engine.get_physics_frames()
+	player.cast()
+	await until_saying(1)
+	var first_rune := int(Engine.get_physics_frames() - frame_began)
+	await until_saying(2)
+	var second_rune := int(Engine.get_physics_frames() - frame_began) - first_rune
+	await until_said()
+	print("    abracadabra %d frames, shu %d frames, the spell %d" % [first_rune, second_rune,
+			Engine.get_physics_frames() - frame_began])
+	check("a rune takes as long as its name takes to say: a long name is slower than a short one",
+			absi(first_rune - long_frames) <= 2 and absi(second_rune - short_frames) <= 2
+			and long_frames > short_frames + 20)
+	check("a renamed rune is said by its new name", Array(player.said) == ["abracadabra", "shu", "em"]
+			and player.last_cast.ok())
+	check("no name is over in no time", Voice.time_of("") >= Voice.SHORTEST and Voice.time_of("a") >= Voice.SHORTEST)
+	check("and the rune takes its name back", slate.rename(&"negate", "nu"))
+	spell("shu beh")
+	await frames(30)
 
 	print("Room 3: a statue yanks you, then the door comes toward you")
 	var statue3 = main.get_node("Lessons/Room3Statue")
@@ -915,6 +1002,43 @@ func _run() -> void:
 		await set_off()
 		await frames(150)
 		check("from underneath at %s it brings you up" % start, on_ledge(low))
+	# How much is gained by a second cast on top of the first. Measured, not
+	# checked: it is what the pace of speaking has to be judged by.
+	print("  Piling one cast on another")
+	# Without its trigger, so that nothing but the casts counted here moves you.
+	statue7.get_node("Reserve").snuff()
+	await frames(5)
+	check("snuffed, the statue is disarmed for the measurement", statue7.get_meta(Spell.WATCHING, 0) == 0)
+	for way in ["once, spoken", "twice, at once and a second later (the rule before)",
+			"twice, spoken one after the other"]:
+		statue7.get_node("Reserve").level = statue7.get_node("Reserve").limit
+		await teleport(room(7) + under)
+		await look_at_point(chest(statue7))
+		slate.write(1, "zu beh")
+		slate.select(1)
+		peak = 0.0
+		var casts := 1 if way.begins_with("once") else 2
+		for n in casts:
+			if way.contains("rule before"):
+				player.cast_now()
+				for i in (60 if n == 0 else 0):
+					face(chest(statue7))
+					await physics_frame
+					peak = maxf(peak, player.global_position.y)
+			else:
+				player.cast()
+				while player.saying >= 0:
+					face(chest(statue7))
+					await physics_frame
+					peak = maxf(peak, player.global_position.y)
+		for i in 150:
+			await physics_frame
+			peak = maxf(peak, player.global_position.y)
+		slate.select(0)
+		print("    %s: feet reach %.2f m%s" % [way, peak - 0.9, capped(peak)])
+	Spell.cast(statue7.get_node("Trigger").runes, statue7, statue7)
+	await frames(5)
+	check("and armed again after it", statue7.get_meta(Spell.WATCHING, 0) == 1)
 	var gem7 = statue7.get_node("Reserve")
 	check("the statue has a gemstone to draw on", gem7 != null and gem7.gem)
 	gem7.level = 0.0
@@ -1099,9 +1223,9 @@ func _run() -> void:
 			not on_ledge(low) and player.global_position.distance_to(room(6) + under) > 0.15)
 
 	print("The way back")
-	for wing_name in ["Lessons", "Puzzles"]:
+	for wing_name in ["Lessons", "Puzzles", "Workshop"]:
 		var wing: Node3D = main.get_node(wing_name)
-		var last: int = 10 if wing_name == "Lessons" else 5
+		var last: int = {"Lessons": 10, "Puzzles": 5, "Workshop": 2}[wing_name]
 		var gate = wing.get_node("Room%dGate" % last)
 		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
 		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
@@ -1284,12 +1408,16 @@ func _run() -> void:
 				await inscribe("nu shu em")
 			slate.write(1, "zu beh")
 			slate.select(1)
-			await frames(70)  # let the wait after the last cast run out
-			if jump:
-				player.velocity.y = 4.5
-				await frames(3)
-				await look_at_point(writing(p4_pen))
+			await frames(5)
 			player.cast()
+			if jump:
+				# Jump as the last rune is being said, so that the spell lands in mid-air.
+				await until_saying(1)
+				await frames(int(player.rune_time(1) * 60.0) - 6)
+				player.velocity.y = 4.5
+			while player.saying >= 0:
+				face(writing(p4_pen))
+				await physics_frame
 			slate.select(0)
 			peak = 0.0
 			hold_forward(true)
@@ -1350,7 +1478,97 @@ func _run() -> void:
 		await physics_frame
 		peak = maxf(peak, player.global_position.y)
 	hold_forward(false)
-	print("    known gap, jumping onto a launching plate: feet reach %.2f m" % (peak - 0.9))
+	print("    known gap, jumping onto a launching plate: feet reach %.2f m%s" % [peak - 0.9, capped(peak)])
+
+	print("Two pointings")
+	var plate_w = main.get_node("Lessons/Room5Plate")
+	var cubes_w: Array = main.get_node("Lessons").find_children("*", "RigidBody3D", true, false).filter(
+			func(c): return c.global_position.distance_to(room(5)) < 5.5)
+	check("the plate room has a cube to point at", cubes_w.size() > 0)
+	var cube_w = cubes_w[0]
+	cube_w.global_position = room(5) + Vector3(-3.0, 0.5, 2.0)  # off the plate, wherever it was left
+	cube_w.linear_velocity = Vector3.ZERO
+	await teleport(room(5) + Vector3(1.5, 1.0, 2.0))
+	await look_at_point(plate_w.magic_center())
+	spell("rit beh ku shu unk beh")  # rit0 beh1 ku2 shu3 unk4 beh5
+	player.cast()
+	check("the plate is in view as the first this is said", player.target == plate_w)
+	await until_saying(2)
+	await look_at_point(cube_w.global_position)
+	check("and the cube as the second", player.target == cube_w)
+	await until_said()
+	await frames(3)
+	check("one spell is written on the thing pointed at first, about the thing pointed at second",
+			player.last_cast.ok()
+			and Array(plate_w.get_node("Inscription").runes) == [&"push", Runes.mark(cube_w)])
+
+	print("Workshop: a pen that looks away")
+	var shop: Node3D = main.get_node("Workshop")
+	var w_pen = shop.get_node("Room1Pen")
+	var w_upper = shop.get_node("Room1Upper")
+	var w_pen_insc = w_pen.get_node("Inscription")
+	var w_upper_insc = w_upper.get_node("Inscription")
+	var w_cage: Vector3 = shop.to_global(by_cage)
+	check("the workshop opens off the hub's west wall",
+			shop.global_position.distance_to(main.get_node("Hub").global_position + Vector3(-ROOM, 0.0, 0.0)) < 0.01
+			and main.get_node("Hub").get_node_or_null("WallWest") == null)
+	check("its pen is blank with six sockets, armed, and sees nothing",
+			w_pen_insc.runes.is_empty() and w_pen_insc.sockets == 6 and w_pen.indicated() == null
+			and w_pen.get_node_or_null("Trigger") != null and w_upper_insc.runes.is_empty())
+	await teleport(w_cage)
+	await look_at_point(writing(w_pen))
+	check("the pen's writing faces the bars and can be aimed at through them",
+			player.indicated() == w_pen_insc)
+	r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
+	await look_at_point(w_upper.magic_center())
+	check("the upper statue can be pointed at from there, but not written on",
+			player.target == w_upper and Spell.cast(runes("rit beh ku nu shu beh"), player, player).fizzled
+			and w_upper_insc.runes.is_empty())
+	# The spell that did for the fourth puzzle: the pen writes on what it sees.
+	await look_at_point(writing(w_pen))
+	spell("rit beh ku rit beh ku nu shu beh")
+	player.cast()
+	await until_said()
+	check("the old pen spell can still be written on it", Array(w_pen_insc.runes) == pen_spell)
+	await look_at_point(writing(w_pen))
+	await set_off()
+	await frames(5)
+	check("but set off it fizzles: this pen does not see the upper statue",
+			w_upper_insc.runes.is_empty())
+	# rit0 beh1 ku2 rit3 unk4 beh5 ku6 nu7 shu8 beh9
+	spell("rit beh ku rit unk beh ku nu shu beh")
+	check("the spell with two pointings is ten runes and fits a slot", not slate.misspelled()
+			and slate.spell().size() == 10)
+	await look_at_point(writing(w_pen))
+	var between := 0
+	player.cast()
+	await until_saying(2)
+	await look_at_point(w_upper.magic_center())
+	while player.saying >= 0 and player.saying < 6:
+		between += 1
+		await physics_frame
+	await until_said()
+	await frames(3)
+	print("    time to swing from the pen to the upper statue: about %.2f s" % (between / 60.0))
+	check("said with the pen pointed at first and the upper statue second, it names the upper statue on the pen",
+			player.last_cast.ok() and w_pen_insc.runes.size() == 6
+			and Array(w_pen_insc.runes.slice(2)) == [&"quote", &"negate", &"push", &"this"]
+			and w_pen_insc.runes[0] == &"inscribe" and Runes.is_mark(w_pen_insc.runes[1])
+			and Things.host_of(Runes.marked(w_pen_insc.runes[1])) == w_upper)
+	await look_at_point(writing(w_pen))
+	await set_off()
+	await frames(5)
+	check("set off, the pen now writes negate push this on the upper statue",
+			Array(w_upper_insc.runes) == draw_this)
+	await teleport(shop.to_global(pen_plate))
+	await frames(200)
+	check("and the launch is caught: you are brought up", on_ledge(pen_high))
+	await teleport(shop.to_global(Vector3(0.0, pen_high + 1.0, -4.0)))
+	await look_at_point(shop.get_node("Room1Door").magic_center())
+	spell("shu beh")
+	player.cast_now()
+	await frames(90)
+	check("the workshop door opens", shop.get_node("Room1Door").is_open())
 
 	print("FAILURES: %d" % failures)
 	quit(failures)

@@ -1,12 +1,19 @@
 extends CharacterBody3D
 ## First-person controller: walk, look, point at things, carry them, and cast
 ## the ready spell. Everything else magic does, it does through that spell.
+##
+## A spell is cast by saying it, and saying it takes time: each rune takes
+## as long as the name you give it takes to say. What you point at is noted as each `this` is said, so one spell can
+## be about several things. Nothing happens until the last rune is said;
+## then the whole spell is carried out at once. Casting again, or readying
+## another spell, before the end breaks it off with nothing done.
 
 const Pickable := preload("res://pickable.gd")
 const Slate := preload("res://ui/slate.gd")
 const Spell := preload("res://magic/spell.gd")
 const Things := preload("res://magic/things.gd")
 const Voice := preload("res://magic/voice.gd")
+const Runes := preload("res://magic/runes.gd")
 const Reserve := preload("res://magic/reserve.gd")
 
 const SPEED := 5.0
@@ -17,7 +24,6 @@ const REACH := 4.0          ## How far away you can grab one (m).
 const HOLD_DISTANCE := 2.0  ## How far in front of the camera a held object floats (m).
 const HOLD_STIFFNESS := 12.0
 const KNOCK_FRICTION := 30.0
-const CAST_DELAY := 1.0     ## After a cast, how long before the next can be made (s).
 
 var slate: Slate
 var camera: Camera3D
@@ -25,7 +31,11 @@ var target: Node3D    ## The thing the crosshair is on right now, or null.
 var aim: Node3D       ## The inscription on it the crosshair is on, or null.
 var held: Pickable    ## What we are carrying, or null.
 var knock := Vector3.ZERO  ## Sideways velocity from spells, on top of walking.
-var recovering := false    ## Whether a spell was just cast and the next has to wait.
+var saying := -1           ## Which rune of the spell being spoken is being said; -1 when silent.
+var last_cast: Spell.Result  ## What came of the last spell spoken to its end.
+var said := PackedStringArray()  ## The names said so far in the spell being spoken, or the last one.
+
+var _speech := 0  ## Counts spells begun, so one broken off knows it was.
 
 
 func _ready() -> void:
@@ -80,10 +90,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
-				slate.select(event.physical_keycode - KEY_1)
+				select(event.physical_keycode - KEY_1)
 
 
 func _physics_process(delta: float) -> void:
+	if saying >= 0 and slate.is_open():
+		break_off()  # the book is open: there is no pointing to note
 	_move(delta)
 	_update_target()
 	_carry()
@@ -176,26 +188,70 @@ func arrive(pos: Vector3, yaw: float) -> void:
 	camera.rotation.x = 0.0
 
 
-## Casts the ready spell, saying it aloud. It takes effect at once; after
-## that no spell can be cast for a moment. A shove adds to the speed you
-## already have, so without the wait one cast could be piled on another in
-## mid-air.
+## Says the ready spell aloud, a rune at a time, noting what you indicate as
+## each `this` is said, and casts it when the last rune has been said. While
+## a spell is being said this breaks it off instead.
 func cast() -> void:
-	if recovering:
+	if saying >= 0:
+		break_off()
 		return
 	if slate.misspelled():
 		slate.show_cast(false)
 		return
-	recovering = true
-	Voice.speak(slate.chant())
-	cast_now()
-	slate.show_recovering(CAST_DELAY)
-	await get_tree().create_timer(CAST_DELAY, false, true).timeout
-	recovering = false
+	var runes := slate.spell().duplicate()
+	var words := slate.chant_words()  # a name for each rune, as the player calls it
+	var noted := {}
+	_speech += 1
+	var ticket := _speech
+	said = PackedStringArray()
+	for i in runes.size():
+		saying = i
+		slate.show_saying(i)
+		if i < words.size():
+			said.append(words[i])
+			Voice.say(words[i])
+		await get_tree().create_timer(rune_time(i), false, true).timeout
+		if ticket != _speech:
+			return  # broken off
+		if runes[i] == Runes.THIS:
+			var thing := indicated()
+			noted[i] = thing
+			slate.show_noted(i, thing)
+			if Things.is_slot(thing):
+				thing.show_cast(true)
+			elif thing != null:
+				Things.flash(thing)
+	saying = -1
+	slate.show_saying(-1)
+	last_cast = Spell.cast(runes, self, self, null, noted)
+	slate.show_cast(last_cast.ok())
 
 
-## Casts the ready spell from yourself, wait or no wait: you are both caster
-## and origin.
+## How long the rune at [param index] of the ready spell takes to say (s).
+func rune_time(index: int) -> float:
+	var words := slate.chant_words()
+	return Voice.time_of(words[index] if index < words.size() else "")
+
+
+## Stops the spell being said. Nothing of it has happened.
+func break_off() -> void:
+	if saying < 0:
+		return
+	_speech += 1
+	saying = -1
+	slate.show_saying(-1)
+	Voice.stop()
+
+
+## Readies another of the five spells, breaking off one being said.
+func select(slot: int) -> void:
+	break_off()
+	slate.select(slot)
+
+
+## Casts the ready spell at once and unspoken, every `this` in it being what
+## you indicate right now. No key does this: it is for trying a spell out
+## without the time it takes to say.
 func cast_now() -> void:
 	if slate.misspelled():
 		slate.show_cast(false)
