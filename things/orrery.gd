@@ -13,8 +13,8 @@ extends StaticBody3D
 ## turns its moon, and since a planet has no mana that cast is told to draw
 ## on the orrery's. Spells are measured from the sun.
 ##
-## The mana comes from a gemstone on the pedestal that fills just fast
-## enough for one round each beat.
+## The mana comes from a gemstone on the pedestal. A round is five shoves,
+## and the gem holds five: one for each, every beat.
 ##
 ## The tablet has no sockets and cannot be rewritten, but it can be read,
 ## and set off again like any other written spell.
@@ -151,8 +151,8 @@ func _ready() -> void:
 	var reserve := Reserve.new()
 	reserve.name = "Reserve"
 	reserve.gem = true
-	reserve.limit = 24.0
-	reserve.refill = 84.0  # a round costs 21 and a beat is a quarter second
+	reserve.limit = 5.0  # four planets and a moon, one mana each, every beat
+	reserve.gem_size = 0.14
 	reserve.position = Vector3(0.32, PEDESTAL.y + 0.16, -0.3)
 	add_child(reserve)
 

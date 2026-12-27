@@ -2,9 +2,9 @@ extends Control
 ## The player's spellbook, and the spell they have ready, which is always
 ## drawn at the bottom of the screen.
 ##
-## The book (Tab) has two pages. The Spells page holds five spells, each a
-## line of text: rune names with spaces between them. Keys 1-5 choose the one
-## that is cast and written while playing. Beside each line the book draws
+## The book (Tab) has two pages. The Spells page holds four spells, each a
+## line of text: rune names with spaces between them. Keys Z, X, C and V
+## choose the one that is cast and written while playing. Beside each line the book draws
 ## the runes it recognised. A word that is not the name of a rune in the book
 ## is marked, and so is any rune past the cap; a spell with a mark on it
 ## cannot be cast.
@@ -42,7 +42,8 @@ const Things := preload("res://magic/things.gd")
 
 enum Page { SPELLS, RUNES }
 
-const SLOTS := 5
+const SLOTS := 4
+const SLOT_KEYS := "ZXCV"  ## The key that readies each spell.
 const CAP := 12  ## Most runes one spell can hold: room for a short loop.
 const NAME_LENGTH := 12  ## Most letters a given name can have.
 
@@ -71,9 +72,12 @@ const LIT_COLOR := Color(0.4, 0.9, 1.0)
 const FAIL_COLOR := Color(1.0, 0.25, 0.2)
 const NOTHING_COLOR := Color(0.7, 0.7, 0.75)  ## A spell that went through and did nothing.
 const GEM_COLOR := Color(0.55, 0.85, 1.0)
-const MANA_BAR := Vector2(180.0, 5.0)
+const FLOW_COLOR := Color(0.5, 1.0, 0.65)
+const BOUND_COLOR := Color(1.0, 0.9, 0.55)
+const RING_PITCH := 26.0  ## From one ring to the next in the row that shows them.
+const RING_GAP := 34.0    ## Between the two hands in that row.
 
-var reserve: Node3D                ## The player's mana, shown as a bar with no numbers.
+var reserve: Node3D                ## The player's rings, shown as a row of gems with no numbers.
 var known: Array[StringName] = []  ## Runes in the book, in the order they were named.
 var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
@@ -91,7 +95,7 @@ var _fresh := &""          ## The rune that was just named, shown lit for a mome
 var _edge := 0.0           ## Strength of the screen-edge glow, 0 to 1.
 var _cast_color := IDLE_COLOR  ## Colour of the ready spell; changes briefly after a cast.
 var _saying := -1          ## Which rune of the ready spell is being said; -1 when none is.
-var _mana := 1.0           ## How full the reserve was when last drawn, 0 to 1.
+var _rings := ""           ## What the rings looked like when last drawn.
 var _casts := 0
 
 
@@ -227,9 +231,14 @@ func show_saying(index: int) -> void:
 
 func _process(_delta: float) -> void:
 	Voice.tick(_saying >= 0)
-	if is_instance_valid(reserve) and absf(reserve.fullness() - _mana) > 0.004:
-		_mana = reserve.fullness()
-		queue_redraw()
+	if is_instance_valid(reserve):
+		var look := ""
+		for ring: int in reserve.COUNT:
+			look += "%d%d%d" % [int(reserve.out[ring]), int(reserve.busy(ring)),
+					roundi(reserve.ring_fullness(ring) * 8.0)]
+		if look != _rings:
+			_rings = look
+			queue_redraw()
 
 
 ## Lights the ready spell to show that it was cast: lit if something came
@@ -478,13 +487,9 @@ func _draw() -> void:
 		_draw_reading(font)
 		return
 
-	# How much mana is left: a bar, on purpose without a number.
-	var bar := Rect2((size.x - MANA_BAR.x) / 2.0, size.y - BOTTOM_MARGIN - CELL - 18.0,
-			MANA_BAR.x, MANA_BAR.y)
-	draw_rect(bar, Color(GEM_COLOR, 0.2))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _mana, bar.size.y)), GEM_COLOR)
+	_draw_rings(Vector2(size.x / 2.0, size.y - BOTTOM_MARGIN - CELL - 26.0))
 
-	# The ready spell, and which of the five it is.
+	# The ready spell, and which of the four it is.
 	var shown := mini(_cells[active].size(), CAP + 2)
 	var width := shown * CELL + (shown - 1) * GAP
 	var y := size.y - BOTTOM_MARGIN - CELL
@@ -500,10 +505,37 @@ func _draw() -> void:
 	for slot in SLOTS:
 		var color := IDLE_COLOR if slot == active else DIM_COLOR
 		draw_string(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),
-				str(slot + 1), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
+				SLOT_KEYS[slot], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
 
 
-## The Spells page: the runes in the book for reference, then the five spells.
+## The rings, as a row of gems centred on [param middle]: the left hand's
+## four, a gap, the right hand's four, each where its key is among the
+## eight. On purpose without numbers: a gem's size is what its ring holds.
+## One on a finger held out is bright, and as full as it glows; one on a
+## curled finger is an outline.
+func _draw_rings(middle: Vector2) -> void:
+	if not is_instance_valid(reserve):
+		return
+	var player := reserve.get_parent()
+	for key: int in reserve.COUNT:
+		var ring: int = player.ring_on_key(key)
+		var left: bool = key < reserve.HAND
+		var at := middle + Vector2((key - reserve.HAND + 0.5) * RING_PITCH
+				+ (-RING_GAP if left else RING_GAP) / 2.0, 0.0)
+		var color := GEM_COLOR
+		if reserve.flows(ring):
+			color = BOUND_COLOR if reserve.busy(ring) else FLOW_COLOR
+		var radius: float = 5.0 * pow(reserve.SIZES[ring], 1.0 / 3.0)
+		var cut := PackedVector2Array([at + Vector2(0.0, -radius * 1.3), at + Vector2(radius, 0.0),
+				at + Vector2(0.0, radius * 1.3), at + Vector2(-radius, 0.0)])
+		if reserve.out[ring]:
+			draw_colored_polygon(cut, color.darkened(0.7 * (1.0 - reserve.ring_fullness(ring))))
+		else:
+			cut.append(cut[0])
+			draw_polyline(cut, Color(color, 0.5), 1.5)
+
+
+## The Spells page: the runes in the book for reference, then the four spells.
 func _draw_spells(font: Font) -> void:
 	for i in known.size():
 		var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
@@ -514,7 +546,7 @@ func _draw_spells(font: Font) -> void:
 				SMALL + SMALL_GAP * 4.0, 12, color)
 	for slot in SLOTS:
 		var origin := _row_origin(slot)
-		draw_string(font, origin + Vector2(0.0, 25.0), str(slot + 1),
+		draw_string(font, origin + Vector2(0.0, 25.0), SLOT_KEYS[slot],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 				LIT_COLOR if slot == active else DIM_COLOR)
 		var x := origin.x + NUMBER_WIDTH + FIELD_SIZE.x + 20.0

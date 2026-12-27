@@ -2,8 +2,8 @@ extends RefCounted
 ## The rune vocabulary of the Lisp magic system.
 ##
 ## Each rune has a name (the word the player types), an arity (how many
-## expressions it takes after itself), a cost (mana paid when it is
-## evaluated, not when it is written) and a glyph. The ids below are only
+## expressions it takes after itself) and a glyph. No rune costs anything
+## to say or to evaluate: mana pays for what a spell does. The ids below are only
 ## used in code; the player never sees them. Glyphs are strokes on a unit
 ## square with y pointing down, so the same data draws the rune on the HUD
 ## and on objects in the world.
@@ -54,7 +54,6 @@ const DEFS := {
 	THIS: {
 		"name": "BEH",
 		"arity": 0,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.5, 0.12), Vector2(0.88, 0.5), Vector2(0.5, 0.88),
 					Vector2(0.12, 0.5), Vector2(0.5, 0.12)],
@@ -68,7 +67,6 @@ const DEFS := {
 	THAT: {
 		"name": "THAT",
 		"arity": 0,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.5, 0.12), Vector2(0.88, 0.5), Vector2(0.5, 0.88),
 					Vector2(0.12, 0.5), Vector2(0.5, 0.12)],
@@ -80,7 +78,6 @@ const DEFS := {
 	CASTER: {
 		"name": "EM",
 		"arity": 0,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.5, 0.12), Vector2(0.5, 0.88)],
 			[Vector2(0.2, 0.12), Vector2(0.5, 0.48), Vector2(0.8, 0.12)],
@@ -89,7 +86,6 @@ const DEFS := {
 	ORIGIN: {
 		"name": "MU",
 		"arity": 0,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.5, 0.12), Vector2(0.5, 0.88)],
 			[Vector2(0.2, 0.88), Vector2(0.5, 0.52), Vector2(0.8, 0.88)],
@@ -98,7 +94,6 @@ const DEFS := {
 	PUSH: {
 		"name": "SHU",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.12, 0.25), Vector2(0.4, 0.5), Vector2(0.12, 0.75)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
@@ -108,7 +103,6 @@ const DEFS := {
 	NEGATE: {
 		"name": "NU",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.08, 0.5), Vector2(0.42, 0.5)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
@@ -118,7 +112,6 @@ const DEFS := {
 	CAST: {
 		"name": "ZU",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.1, 0.78), Vector2(0.26, 0.22), Vector2(0.42, 0.78)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
@@ -129,7 +122,6 @@ const DEFS := {
 	QUOTE: {
 		"name": "KU",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.1, 0.32), Vector2(0.42, 0.32), Vector2(0.42, 0.68),
 					Vector2(0.1, 0.68), Vector2(0.1, 0.32)],
@@ -141,7 +133,6 @@ const DEFS := {
 	INSCRIBE: {
 		"name": "RIT",
 		"arity": 2,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.06, 0.78), Vector2(0.4, 0.78)],
 			[Vector2(0.23, 0.78), Vector2(0.23, 0.22)],
@@ -155,7 +146,6 @@ const DEFS := {
 	UNQUOTE: {
 		"name": "UNK",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.26, 0.26), Vector2(0.43, 0.5), Vector2(0.26, 0.74),
 					Vector2(0.09, 0.5), Vector2(0.26, 0.26)],
@@ -168,7 +158,6 @@ const DEFS := {
 	BEGIN: {
 		"name": "BEGIN",
 		"arity": 0,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.68, 0.12), Vector2(0.3, 0.5), Vector2(0.68, 0.88)],
 		],
@@ -176,7 +165,6 @@ const DEFS := {
 	END: {
 		"name": "END",
 		"arity": 0,
-		"cost": 0,
 		"strokes": [
 			[Vector2(0.32, 0.12), Vector2(0.7, 0.5), Vector2(0.32, 0.88)],
 		],
@@ -187,7 +175,6 @@ const DEFS := {
 	WAY: {
 		"name": "WAY",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.08, 0.78), Vector2(0.4, 0.26)],
 			[Vector2(0.2, 0.26), Vector2(0.4, 0.26), Vector2(0.4, 0.5)],
@@ -201,7 +188,6 @@ const DEFS := {
 	WHEN: {
 		"name": "WHEN",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.08, 0.3), Vector2(0.25, 0.72), Vector2(0.42, 0.3)],
 			[Vector2(0.25, 0.72), Vector2(0.25, 0.86)],
@@ -213,7 +199,6 @@ const DEFS := {
 	STOP: {
 		"name": "STOP",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.08, 0.28), Vector2(0.42, 0.72)],
 			[Vector2(0.42, 0.28), Vector2(0.08, 0.72)],
@@ -225,7 +210,6 @@ const DEFS := {
 	LET: {
 		"name": "LET",
 		"arity": 3,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.05, 0.38), Vector2(0.3, 0.38)],
 			[Vector2(0.05, 0.62), Vector2(0.3, 0.62)],
@@ -241,7 +225,6 @@ const DEFS := {
 	EVERY: {
 		"name": "ALL",
 		"arity": 1,
-		"cost": 1,
 		"strokes": [
 			[Vector2(0.26, 0.14), Vector2(0.42, 0.3), Vector2(0.26, 0.46), Vector2(0.1, 0.3),
 					Vector2(0.26, 0.14)],
@@ -364,10 +347,6 @@ static func named(word: String) -> StringName:
 
 static func arity(rune: StringName) -> int:
 	return 0 if is_mark(rune) or is_name(rune) or is_way(rune) else DEFS[rune]["arity"]
-
-
-static func cost(rune: StringName) -> int:
-	return 1 if is_mark(rune) or is_name(rune) or is_way(rune) else DEFS[rune]["cost"]
 
 
 static func strokes(rune: StringName) -> Array:

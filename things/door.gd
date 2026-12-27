@@ -8,6 +8,10 @@ extends AnimatableBody3D
 ## A door can have a bar across it. Then a shove only opens it if the bar is
 ## shoved out of its brackets in the same moment; otherwise the door rattles
 ## and stays shut.
+##
+## A door can be heavy: stone where the others are wood. It takes that much
+## more mana to swing as far, and it sits in a catch: a shove too weak to
+## swing it open in one go only rattles it, the harder the nearer it came.
 
 const Things := preload("res://magic/things.gd")
 
@@ -17,6 +21,9 @@ const THICKNESS := 0.12
 const MAX_ANGLE := deg_to_rad(100.0)
 const RESPONSE := 0.25  ## How much of a spell's shove turns into swing.
 const DAMPING := 2.5
+const TOP_SPEED := 8.0  ## However hard it is shoved, it swings no faster (rad/s).
+const CATCH := 2.8  ## How fast a shove has to set a heavy door swinging to get it out of its catch (rad/s).
+const STONE := Color(0.42, 0.42, 0.46)
 
 const RATTLE_TIME := 0.3   ## How long a barred door shakes when shoved (s).
 const RATTLE := deg_to_rad(4.0)
@@ -24,6 +31,7 @@ const RATTLE := deg_to_rad(4.0)
 ## +1 opens toward local -Z, -1 toward local +Z.
 var opens := 1
 var bar: Node3D  ## What bars it, if anything: a thing with shoved_in(frame), release() and released.
+var weight := 1.0  ## How much mana a shove needs to swing it as one mana swings a wooden door.
 
 var _angle := 0.0     ## 0 is closed, MAX_ANGLE fully open.
 var _speed := 0.0     ## rad/s, positive is opening.
@@ -31,6 +39,7 @@ var _closed_yaw := 0.0
 var _held := 0.0        ## A shove waiting to see whether the bar came up with it.
 var _held_frame := -10
 var _rattle := 0.0      ## Time left of a shake (s).
+var _shake := 1.0       ## How hard that shake is, 0 to 1.
 
 
 func _ready() -> void:
@@ -44,7 +53,7 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.5, 0.3, 0.15)
+	material.albedo_color = Color(0.5, 0.3, 0.15) if weight <= 1.0 else STONE  # a heavy one is stone
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box
 	mesh.material_override = material
@@ -67,12 +76,15 @@ func _physics_process(delta: float) -> void:
 			_speed += _held
 		else:
 			_rattle = RATTLE_TIME
+			_shake = 1.0
 		_held = 0.0
 	if _rattle > 0.0:
 		_rattle = maxf(_rattle - delta, 0.0)
-		rotation.y = _closed_yaw + opens * (_angle + RATTLE * sin(TAU * 3.0 * _rattle / RATTLE_TIME))
+		rotation.y = _closed_yaw + opens * (_angle
+				+ RATTLE * _shake * sin(TAU * 3.0 * _rattle / RATTLE_TIME))
 	if _speed == 0.0:
 		return
+	_speed = clampf(_speed, -TOP_SPEED, TOP_SPEED)
 	_angle += _speed * delta
 	_speed *= exp(-DAMPING * delta)
 	if _angle <= 0.0 or _angle >= MAX_ANGLE or absf(_speed) < 0.01:
@@ -85,6 +97,10 @@ func magic_center() -> Vector3:
 	return to_global(Vector3(WIDTH / 2.0, HEIGHT / 2.0, 0.0))
 
 
+func magic_weight() -> float:
+	return weight
+
+
 ## Turns a shove at the middle of the panel into swing around the hinge.
 func magic_impulse(velocity: Vector3) -> void:
 	var arm := magic_center() - global_position
@@ -93,6 +109,10 @@ func magic_impulse(velocity: Vector3) -> void:
 	if is_instance_valid(bar) and not bar.released:
 		_held += opens * spin * RESPONSE
 		_held_frame = Engine.get_physics_frames()
+		return
+	if weight > 1.0 and _angle == 0.0 and opens * spin * RESPONSE < CATCH:
+		_rattle = RATTLE_TIME  # not hard enough to leave its catch
+		_shake = clampf(opens * spin * RESPONSE / CATCH, 0.2, 1.0)
 		return
 	_speed += opens * spin * RESPONSE
 

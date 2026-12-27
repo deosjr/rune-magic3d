@@ -69,7 +69,8 @@ func _ready() -> void:
 	_room_cast()
 	_room_caster()
 	_room_incantation()
-	_add_hub_gate("More lessons")  # straight to the lessons that follow, for who knows the first nine
+	_room_strength()
+	_add_hub_gate("More lessons")  # straight to the lessons that follow, for who knows the first ten
 	_room_all()
 	_room_hands()
 	_room_unquote()
@@ -213,6 +214,34 @@ func _room_incantation() -> void:
 			[Runes.CAST, Runes.QUOTE, Runes.PUSH, Runes.THIS])
 
 
+## Room 10: strength. Two statues stand along the west wall, carved with
+## the same two runes and without a trigger line, each staring at a big cube
+## on a stand in front of it. They differ only in the gem on their heads:
+## one is as big as every gem so far, the other tiny. Cast, the first sends
+## its cube flying across the room and the second barely moves its own. The door
+## is stone, and one finger's worth only rattles it: the gem on that
+## finger's ring is as small as the tiny one. With more fingers held out, it
+## opens. Nothing explains the fingers but the line of keys on screen and
+## the rings on your own hands.
+##
+## The cubes sit level with the statues' eyes, so that a shove sends them
+## sideways and is not spent against the floor. They go east, across the
+## room. The statues stand far enough apart to be cast from between their
+## two lanes, where each one's inscription shows past its cube.
+func _room_strength() -> void:
+	var room := _add_room(0.0, AWAY, 3.0)
+	var powers := [8.0, 1.0]
+	var names := ["Big", "Small"]
+	for i in 2:
+		var z: float = [-3.2, 1.6][i]  # far enough apart for both statues to show from the entrance
+		var top := Statue.EYE_HEIGHT - 0.4
+		_add_static_box("%sStand%s" % [_label(), names[i]], Vector3(0.6, top, 0.6),
+				room + Vector3(-2.4, top / 2.0, z), LEDGE_COLOR)
+		_add_cube(room + Vector3(-2.4, top + 0.4, z), 0.8, Color(0.85, 0.45, 0.2))
+		_add_statue_looking_at(_label() + names[i], room + Vector3(-4.8, 0.0, z),
+				room + Vector3(-2.4, top + 0.4, z), [Runes.PUSH, Runes.THIS], 3, false, false, powers[i])
+
+
 ## Puzzle 1: two movers. A carved statue by the door draws in whatever it
 ## sees, but it looks out over the room, too high to step or jump into, and
 ## from that far its shove would not lift you anyway. A blank plate lies
@@ -291,13 +320,14 @@ func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 				sockets, true)
 
 
-## Room 10: all. The plate launches and the statue on the ledge draws in
+## Room 11: all. The plate launches and the statue on the ledge draws in
 ## what it sees, as in the first puzzles, but two cubes on pillars stand in
 ## its gaze. A statue on the floor carries a three-rune spell with a rune not
 ## met yet, and has no trigger line. Cast, it shoves every cube it can see:
 ## the two on the pillars and two more on low stands. The tablet names the
 ## rune. Each cube could be shoved one by one; the statue shows it done at
-## once.
+## once. Its gem is twice the usual size: what it has is shared over all it
+## shoves.
 func _room_all() -> void:
 	var room := _add_room(HIGH_LEDGE, AWAY)
 	_add_plate(_label() + "Plate", room + FAR_PLATE, [Runes.PUSH, Runes.THIS])
@@ -324,11 +354,11 @@ func _room_all() -> void:
 				room + stands[i] + Vector3(0.0, 0.7, 0.0), LEDGE_COLOR)
 		_add_cube(room + stands[i] + Vector3(0.0, 1.4 + edges[i] / 2.0, 0.0), edges[i], stand_colors[i])
 	_add_statue_looking_at(_label() + "Shover", room + Vector3(1.0, 0.0, 0.0), room + blockers[1],
-			[Runes.PUSH, Runes.EVERY, Runes.THIS], 3, false, false)
+			[Runes.PUSH, Runes.EVERY, Runes.THIS], 3, false, false, 16.0)
 	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.EVERY])  # on the ledge face
 
 
-## Room 11: two hands. The door has a bar across it. A shove at the door
+## Room 12: two hands. The door has a bar across it. A shove at the door
 ## only rattles it, and a shove at the bar only makes the bar jump and drop
 ## back. The door opens when both are shoved in the same moment: one hand
 ## fixed on the bar, the other pointing at the door, and a spell that shoves
@@ -352,7 +382,7 @@ func _room_hands() -> void:
 	_add_tablet(room + Vector3(2.4, 1.6, -5.72), [Runes.THAT])
 
 
-## Room 12: unquote. A statue by the entrance shoves when you cross its
+## Room 13: unquote. A statue by the entrance shoves when you cross its
 ## gaze, but what it shoves is a red cube across the room: its spell holds a
 ## mark for that one cube. The tablet names the rune that leaves a mark.
 ##
@@ -373,7 +403,7 @@ func _room_unquote() -> void:
 	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.UNQUOTE])  # on the ledge face
 
 
-## Room 13: the two orders. Two statues stand side by side, each under a
+## Room 14: the two orders. Two statues stand side by side, each under a
 ## tablet that spells what was written to make its spell. One was written
 ## with unquote first: its spell holds one mark for the two cubes that were
 ## there. The other with all first: its spell says all, of a marked cube.
@@ -408,7 +438,7 @@ func _room_two_orders() -> void:
 	_add_tablet(room + Vector3(4.5, 3.0, -1.97), [Runes.EVERY, Runes.UNQUOTE, Runes.THIS])
 
 
-## Keep hold: a puzzle for two hands. The room of lesson 13, but the blank
+## Keep hold: a puzzle for two hands. The room of lesson 14, but the blank
 ## statue has two sockets: room for cast and one mark. The inscription that
 ## has to be cast is on the back of the statue on the ledge, and no mark
 ## can be made for what cannot be pointed at.
@@ -473,7 +503,7 @@ func _puzzle_lob() -> void:
 	_add_cube(room + Vector3(2.6, 0.3, 2.2), 0.6, Color(0.25, 0.6, 0.85))
 
 
-## All, as a puzzle on its own: the room of lesson 13 without its two
+## All, as a puzzle on its own: the room of lesson 14 without its two
 ## statues and tablets.
 func _puzzle_all() -> void:
 	_room_two_statues(true)
@@ -652,8 +682,9 @@ func _add_doorway_wall(label: String, z: float, sill_height: float) -> void:
 ## Adds the shell of the next room of the wing and returns its centre at
 ## floor level. The north wall gets a doorway with a door on a ledge of
 ## [param ledge_height] (0 for none); pass 0 for [param door_opens] for a
-## solid wall instead.
-func _add_room(ledge_height: float, door_opens: int) -> Vector3:
+## solid wall instead. A door with a [param door_weight] over 1 is a heavy
+## one, of stone.
+func _add_room(ledge_height: float, door_opens: int, door_weight := 1.0) -> Vector3:
 	var index := _room_count
 	_room_count += 1
 	var room := Vector3(0.0, 0.0, -index * ROOM_SIZE)
@@ -684,6 +715,7 @@ func _add_room(ledge_height: float, door_opens: int) -> Vector3:
 	var door := Door.new()
 	door.name = label + "Door"
 	door.opens = door_opens
+	door.weight = door_weight
 	door.position = Vector3(-Door.WIDTH / 2.0, ledge_height, north)
 	_wing.add_child(door)
 	return room
@@ -717,7 +749,7 @@ func _add_static_box(node_name: String, size: Vector3, pos: Vector3, color: Colo
 func _add_cube(pos: Vector3, edge: float, color: Color) -> Pickable:
 	var cube := Pickable.new()
 	cube.position = pos
-	cube.mass = edge * edge * edge * 10.0
+	cube.weight = roundf(edge * edge * edge * 10.0)  # 2, 3 and 5 for the three sizes of cube
 	cube.color = color
 	_attach_box(cube, Vector3.ONE * edge, color)
 	_wing.add_child(cube, true)
@@ -726,21 +758,22 @@ func _add_cube(pos: Vector3, edge: float, color: Color) -> Pickable:
 
 ## Adds a statue whose gaze passes through [param target].
 func _add_statue_looking_at(node_name: String, pos: Vector3, target: Vector3, spell: Array,
-		sockets := 3, written_on_back := false, armed := true) -> void:
+		sockets := 3, written_on_back := false, armed := true, power := Statue.Reserve.PERSON) -> void:
 	var toward := Vector3(target.x - pos.x, 0.0, target.z - pos.z).normalized()
 	var eye := pos + Vector3.UP * Statue.EYE_HEIGHT + toward * Statue.DEPTH / 2.0
 	var run := Vector2(target.x - eye.x, target.z - eye.z).length()
 	_add_statue(node_name, pos, atan2(-toward.x, -toward.z),
-			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets, written_on_back, armed)
+			rad_to_deg(atan2(target.y - eye.y, run)), spell, sockets, written_on_back, armed, power)
 
 
 ## Adds a statue looking along [param yaw], its gaze tilted by [param pitch]
 ## degrees (negative is down). With a [param spell] it is carved with it;
 ## without, it is blank with [param sockets]. Its inscriptions are on its
 ## chest, or on its back if [param written_on_back]. If not [param armed]
-## it has no trigger line and does nothing until its slot is cast.
+## it has no trigger line and does nothing until its slot is cast. Its gem
+## holds [param power]: how hard it shoves.
 func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array,
-		sockets := 3, written_on_back := false, armed := true) -> void:
+		sockets := 3, written_on_back := false, armed := true, power := Statue.Reserve.PERSON) -> void:
 	var statue := Statue.new()
 	statue.name = node_name
 	statue.position = pos
@@ -750,6 +783,7 @@ func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spel
 	statue.sockets = sockets if spell.is_empty() else spell.size()
 	statue.written_on_back = written_on_back
 	statue.armed = armed
+	statue.power = power
 	_wing.add_child(statue)
 
 
@@ -796,8 +830,8 @@ func _add_hud() -> Slate:
 	layer.add_child(slate)
 
 	var hint := Label.new()
-	hint.text = ("WASD move · Space jump · Left click grab/drop/read · Q E fix a hand · Tab spellbook · "
-			+ "1-5 choose spell · Right click cast · Esc free mouse")
+	hint.text = ("WASD move · Space jump · Left click grab/drop/read · Q E fix a hand · "
+			+ "1-8 fingers · Tab spellbook · Z X C V choose spell · Right click cast · Esc free mouse")
 	hint.position = Vector2(12.0, 8.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hint)

@@ -19,6 +19,15 @@ extends CharacterBody3D
 ## looked while saying it does not matter: two things at once take two
 ## hands. Casting again, or readying another spell, before the end breaks
 ## it off with nothing done.
+##
+## Your mana is in the rings on your fingers, and a ring gives only while
+## its finger is held out. Keys 1 to 8 are the eight fingers as they lie on
+## the keys, 1 to 4 the left hand and 5 to 8 the right, the index fingers on
+## 4 and 5: each key holds its finger out or curls it. A spell shoves with
+## all that the fingers held out have, so they are how hard it shoves. The
+## dominant hand counts: its rings hold 1, 2, 4 and 8. The other hand's
+## rings keep a lasting spell going for as long as they stay out. You start
+## with one finger out: the index finger of the dominant hand.
 
 const Pickable := preload("res://pickable.gd")
 const Slate := preload("res://ui/slate.gd")
@@ -27,6 +36,7 @@ const Things := preload("res://magic/things.gd")
 const Voice := preload("res://magic/voice.gd")
 const Runes := preload("res://magic/runes.gd")
 const Reserve := preload("res://magic/reserve.gd")
+const Rings := preload("res://magic/rings.gd")
 
 const SPEED := 5.0
 const JUMP_VELOCITY := 4.5
@@ -36,6 +46,7 @@ const REACH := 4.0          ## How far away you can grab one (m).
 const HOLD_DISTANCE := 2.0  ## How far in front of the camera a held object floats (m).
 const HOLD_STIFFNESS := 12.0
 const KNOCK_FRICTION := 30.0
+const WEIGHT := Reserve.PERSON  ## How much mana a shove needs to move you as one mana moves a door.
 
 const THIS_HAND := 0  ## The dominant hand: what `this` goes by.
 const THAT_HAND := 1  ## The other hand: `that`, and the one that carries.
@@ -45,8 +56,15 @@ const SHOULDER := Vector3(0.38, -0.42, -0.05)  ## Where the right arm swings fro
 const ARM_LENGTH := 0.85  ## From the shoulder to the fingertips (m).
 const ARM_SWING := deg_to_rad(38.0)  ## How far from straight ahead an arm swings: the hand stays in view.
 const HOLD_ASIDE := 0.55  ## How far to the carrying hand's side a held object floats (m).
+const SKIN := Color(0.78, 0.72, 0.64)
+const KNUCKLES := 0.76    ## From the shoulder to where the fingers begin (m).
+const FINGER_PITCH := 0.03  ## From one finger to the next (m).
+const CURL := -2.0        ## How far a curled finger is folded under (rad).
+const FLOW_COLOR := Color(0.5, 1.0, 0.65)   ## The gems of the rings that keep a spell going.
+const BOUND_COLOR := Color(1.0, 0.9, 0.55)  ## One of those while a spell has it.
 
 var slate: Slate
+var rings: Rings      ## Your mana: a ring on every finger.
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var aim: Node3D       ## The inscription on it the crosshair is on, or null.
@@ -63,18 +81,17 @@ var _look_point := Vector3.ZERO  ## Where the crosshair lands, if it lands on a 
 var _lock_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  ## Where on its thing each fixed hand points, in that thing's own space.
 var _arms: Array[Node3D] = []    ## The two hands as drawn, by hand.
 var _beams: Array[MeshInstance3D] = []
+var _fingers: Array[Node3D] = []  ## Each finger where it bends, by ring.
+var _gems: Array[StandardMaterial3D] = []  ## The gem on each ring, by ring.
 
 
 func _ready() -> void:
 	add_to_group(Things.GROUP)
 
-	# Your own mana: enough for any one spell, slow for one that keeps going.
-	var reserve := Reserve.new()
-	reserve.name = "Reserve"
-	reserve.limit = 60.0
-	reserve.refill = 32.0
-	add_child(reserve)
-	slate.reserve = reserve
+	rings = Rings.new()
+	rings.name = "Reserve"
+	add_child(rings)
+	slate.reserve = rings
 
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.4
@@ -117,8 +134,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
-				select(event.physical_keycode - KEY_1)
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
+				rings.toggle(ring_on_key(event.physical_keycode - KEY_1))
+			KEY_Z:
+				select(0)
+			KEY_X:
+				select(1)
+			KEY_C:
+				select(2)
+			KEY_V:
+				select(3)
 			KEY_Q:
 				point(THAT_HAND if right_handed else THIS_HAND)  # the left hand
 			KEY_E:
@@ -321,7 +346,7 @@ func cast() -> void:
 	saying = -1
 	slate.show_saying(-1)
 	last_cast = Spell.cast(runes, self, self)
-	slate.show_cast(last_cast.ok(), last_cast.acted or last_cast.running)
+	slate.show_cast(last_cast.ok(), _came_of(last_cast))
 
 
 ## How long the rune at [param index] of the ready spell takes to say (s).
@@ -340,7 +365,7 @@ func break_off() -> void:
 	Voice.stop()
 
 
-## Readies another of the five spells, breaking off one being said.
+## Readies another of the four spells, breaking off one being said.
 func select(slot: int) -> void:
 	break_off()
 	slate.select(slot)
@@ -354,7 +379,15 @@ func cast_now() -> void:
 		slate.show_cast(false)
 		return
 	var result := Spell.cast(slate.spell(), self, self)
-	slate.show_cast(result.ok(), result.acted or result.running)
+	slate.show_cast(result.ok(), _came_of(result))
+
+
+## Whether anything came of a spell, for the book to show. One whose shoves
+## found nothing to draw on, and that did nothing else, came to nothing.
+func _came_of(result: Spell.Result) -> bool:
+	if result.ran_dry and not result.did:
+		return false
+	return result.acted or result.running
 
 
 ## Brings up the spell written on the thing we are pointing at, to look at
@@ -372,6 +405,16 @@ func read() -> void:
 			lines.append_array(slot.runes)
 	if not lines.is_empty():
 		slate.read(lines)
+
+
+## The ring on the finger that the [param key]th of the eight finger keys
+## moves, counted from the left: four for the left hand, little finger
+## first, then four for the right, index finger first.
+func ring_on_key(key: int) -> int:
+	var left := key < Rings.HAND
+	var finger := Rings.HAND - 1 - key if left else key - Rings.HAND
+	var dominant := left != right_handed
+	return finger if dominant else Rings.HAND + finger
 
 
 ## Which way a shove sends what you are carrying: the way you look.
@@ -393,8 +436,11 @@ func indicated_other() -> Node3D:
 	return locks[THAT_HAND] if is_instance_valid(locks[THAT_HAND]) else looked_at()
 
 
-## Builds the two hands: a forearm each, and a beam for when it is fixed.
+## Builds the two hands: a forearm each, a palm with four fingers and a ring
+## on every one, and a beam for when the hand is fixed.
 func _add_hands() -> void:
+	_fingers.resize(Rings.COUNT)
+	_gems.resize(Rings.COUNT)
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		var right: bool = (hand == THIS_HAND) == right_handed
 		# The arm swings from the shoulder, so the hand moves across your
@@ -403,25 +449,41 @@ func _add_hands() -> void:
 		arm.position = Vector3(SHOULDER.x if right else -SHOULDER.x, SHOULDER.y, SHOULDER.z)
 		camera.add_child(arm)
 		var skin := StandardMaterial3D.new()
-		skin.albedo_color = Color(0.78, 0.72, 0.64)
-		var forearm := BoxMesh.new()
-		forearm.size = Vector3(0.07, 0.07, 0.5)
-		var forearm_mesh := MeshInstance3D.new()
-		forearm_mesh.mesh = forearm
-		forearm_mesh.material_override = skin
-		forearm_mesh.position.z = -(ARM_LENGTH - 0.06 - 0.25)
-		arm.add_child(forearm_mesh)
+		skin.albedo_color = SKIN
+		var wrist := KNUCKLES - 0.1
+		_add_box(arm, Vector3(0.07, 0.07, wrist - 0.28), Vector3(0.0, 0.0, -(0.28 + wrist) / 2.0), skin)
+		_add_box(arm, Vector3(FINGER_PITCH * 4.0 + 0.01, 0.035, 0.1),
+				Vector3(0.0, 0.0, -(KNUCKLES - 0.05)), skin)  # the palm
 		var glow := StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		glow.albedo_color = Color(HAND_COLORS[hand], 0.55)
-		var tip := BoxMesh.new()
-		tip.size = Vector3(0.075, 0.075, 0.06)
-		var tip_mesh := MeshInstance3D.new()
-		tip_mesh.mesh = tip
-		tip_mesh.material_override = glow
-		tip_mesh.position.z = -(ARM_LENGTH - 0.03)  # a band at the fingertips, in the hand's colour
-		arm.add_child(tip_mesh)
+		# A band at the wrist, in the hand's colour.
+		_add_box(arm, Vector3(0.078, 0.078, 0.04), Vector3(0.0, 0.0, -(wrist - 0.02)), glow)
+		for finger in Rings.HAND:
+			var ring := finger if hand == THIS_HAND else Rings.HAND + finger
+			# The index finger is the one nearest the other hand.
+			var across := (finger - 1.5) * FINGER_PITCH * (1.0 if right else -1.0)
+			var knuckle := Node3D.new()
+			knuckle.position = Vector3(across, 0.0, -KNUCKLES)
+			arm.add_child(knuckle)
+			var length := ARM_LENGTH - KNUCKLES
+			_add_box(knuckle, Vector3(0.022, 0.024, length), Vector3(0.0, 0.0, -length / 2.0), skin)
+			_fingers[ring] = knuckle
+			# Its ring: a gem on the knuckle, the bigger the more it holds.
+			var stone := StandardMaterial3D.new()
+			stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			var cut := SphereMesh.new()
+			cut.radius = 0.011 * pow(Rings.SIZES[ring], 1.0 / 3.0)
+			cut.height = cut.radius * 2.0
+			cut.radial_segments = 4
+			cut.rings = 1
+			var gem := MeshInstance3D.new()
+			gem.mesh = cut
+			gem.material_override = stone
+			gem.position = Vector3(across, 0.018 + cut.radius, -(KNUCKLES - 0.012))
+			arm.add_child(gem)
+			_gems[ring] = stone
 		var line := BoxMesh.new()
 		line.size = Vector3(0.012, 0.012, 1.0)
 		var beam := MeshInstance3D.new()
@@ -437,8 +499,16 @@ func _add_hands() -> void:
 ## Swings each arm toward what its hand points at, so the hand follows that
 ## thing across your view as you look about. It swings no further than the
 ## edge of your view, so that the hand stays in sight. A fixed hand shows a
-## beam from its fingertips to the thing.
+## beam from its fingertips to the thing. Each finger is out or curled, and
+## the gem on its ring glows as full as it is: dark on a curled finger.
 func _draw_hands() -> void:
+	for ring in Rings.COUNT:
+		_fingers[ring].rotation.x = 0.0 if rings.out[ring] else CURL
+		var color := Reserve.GEM_COLOR
+		if Rings.flows(ring):
+			color = BOUND_COLOR if rings.busy(ring) else FLOW_COLOR
+		_gems[ring].albedo_color = color.darkened(
+				0.6 * (1.0 - rings.ring_fullness(ring)) if rings.out[ring] else 0.85)
 	var ahead := camera.global_position - camera.global_basis.z * SIGHT
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		var arm := _arms[hand]
@@ -479,6 +549,20 @@ func magic_flash() -> void:
 func magic_impulse(shove: Vector3) -> void:
 	knock += Vector3(shove.x, 0.0, shove.z)
 	velocity.y += shove.y
+
+
+func magic_weight() -> float:
+	return WEIGHT
+
+
+func _add_box(to: Node3D, size: Vector3, at: Vector3, material: Material) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = box
+	mesh.material_override = material
+	mesh.position = at
+	to.add_child(mesh)
 
 
 func _distance_to(thing: Node3D) -> float:

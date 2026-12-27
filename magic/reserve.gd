@@ -1,44 +1,49 @@
 extends Node3D
-## A store of mana on a thing. Add it as a child named "Reserve".
+## A store of mana on a thing: a gemstone. Add it as a child named "Reserve".
 ##
-## A spell draws on one reserve at a time, by default that of the thing it
-## is cast from. A reserve holds up to its limit and fills at a steady rate;
-## a spell that finds too little in it waits. The limit is how much can
-## happen in one go, the rate how fast anything that keeps going can go.
-## One that does not fill at all is a charge: what is in it is all there
-## will be, and a spell that uses it up ends there.
+## Mana pays for acts, and the only act that costs is a shove. A spell does
+## not ask for an amount: when it comes to shove, it takes all the gem has
+## and shares that over what it shoves. So the size of a gem is how hard the
+## thing it is on can shove, and nothing is left for whoever asks next
+## until it has filled again.
 ##
-## A reserve can feed several spells at once, up to a few. They take turns:
-## one spell takes what it can, then goes to the back of the line, and
-## nobody takes mana ahead of a spell already waiting. Snuffing a reserve empties it and ends
-## every spell it was feeding; it goes on filling afterwards.
+## A gem fills by itself, by default from empty in exactly a beat, so a
+## spell that goes round once a beat finds it full every time, and two such
+## spells on one gem get as much between them as one would alone. One that does not fill at all is
+## a charge: what is in it is all there will be.
 ##
-## The player carries one. A statue or a plate has none of its own: it needs
-## a gemstone, which is a reserve that can be seen. The gem's glow shows how
-## full it is.
+## A spell that lasts, a loop or a trigger, is kept going by a gem, and a
+## gem keeps only a few going at once. Snuffing a gem empties it and ends
+## every spell it was keeping going; it goes on filling afterwards.
+##
+## A statue or a plate has one, set where it can be seen: its size shows
+## how much it holds and its glow how full it is. The player has rings
+## instead, which answer to the same calls.
 
 const GEM_COLOR := Color(0.55, 0.85, 1.0)
-const FEEDS := 8  ## Spells it can feed at once.
+const FEEDS := 8        ## Lasting spells it can keep going at once.
+const FILL_TIME := 0.25  ## How long it takes to fill from empty (s): a beat.
+const PERSON := 8.0     ## A gem this size shoves a person as hard as a finger's worth shoves a door.
 
-var limit := 20.0   ## Most mana it holds.
-var refill := 16.0  ## Mana it gains each second.
-var level := -1.0   ## Mana in it now; full to begin with unless set.
-var gained := 0.0   ## All the mana it has ever filled up by: tells whether any came in.
-var gem := false    ## Whether it shows as a gemstone where this node is.
-var gem_size := 0.14
-var snuffed := 0    ## How many times it has been snuffed: a spell fed since before the last is over.
+var limit := PERSON  ## Its size: the most mana it holds, and so the most it gives at once.
+var refill := -1.0   ## Mana it gains each second. Unset, it fills within a beat; 0 makes it a charge.
+var level := -1.0    ## Mana in it now; full to begin with unless set.
+var gem := false     ## Whether it shows as a gemstone where this node is.
+var gem_size := -1.0  ## How big it is drawn (m). Unset, that goes by its size.
+var snuffed := 0     ## How many times it has been snuffed: a spell kept going since before the last is over.
 
-var _fed := {}               ## The casts it is feeding, by id.
-var _line: Array[int] = []   ## Those of them waiting for mana, first in line first.
-var _turn := -1              ## The cast that is taking mana just now,
-var _turn_frame := -1        ## and the physics frame it last took some in.
+var _fed := {}  ## The lasting spells it is keeping going, by id.
 
 var _stone: StandardMaterial3D
 
 
 func _ready() -> void:
+	if refill < 0.0:
+		refill = limit / FILL_TIME
 	if level < 0.0:
 		level = limit
+	if gem_size < 0.0:
+		gem_size = size_for(limit)
 	if not gem:
 		return
 	# A sphere with four sides and two rings is an octahedron: a cut stone.
@@ -57,15 +62,19 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var before := level
 	level = minf(limit, level + refill * delta)
-	gained += level - before
 	if _stone != null:
 		_stone.albedo_color = GEM_COLOR.darkened(0.75 * (1.0 - fullness()))
 
 
-## Starts feeding the cast [param id]. Returns false if it is feeding all it
-## can already.
+## How big a gem that holds [param mana] is drawn (m): eight times the mana
+## is twice the stone.
+static func size_for(mana: float) -> float:
+	return 0.07 * pow(maxf(mana, 0.1), 1.0 / 3.0)
+
+
+## Starts keeping the lasting spell [param id] going. Returns false if it is
+## keeping all it can already.
 func feed(id: int) -> bool:
 	if not _fed.has(id) and _fed.size() >= FEEDS:
 		return false
@@ -73,52 +82,35 @@ func feed(id: int) -> bool:
 	return true
 
 
-## Stops feeding a cast that has come to an end.
+## Lets go of a spell that has come to an end.
 func leave(id: int) -> void:
 	_fed.erase(id)
-	_line.erase(id)
 
 
-## How many casts it is feeding.
+## How many lasting spells it is keeping going.
 func feeding() -> int:
 	return _fed.size()
 
 
-## Takes [param cost] out for the cast [param id], if it is that cast's turn
-## and there is that much.
-##
-## A turn lasts for as long as a cast keeps taking without a pause. A cast
-## that runs short after taking goes to the back of the line. One that finds
-## nothing when its turn comes keeps its place, and nobody takes ahead of a
-## cast that is waiting.
-func take(id: int, cost: float) -> bool:
-	var now := Engine.get_physics_frames()
-	var mid_turn := _turn == id and _turn_frame == now
-	if not mid_turn and not _line.is_empty() and _line[0] != id:
-		if not id in _line:
-			_line.append(id)
-		return false
-	if level < cost:
-		if mid_turn:
-			_line.erase(id)
-			_line.append(id)  # it has had its turn
-			_turn = -1
-		elif _line.is_empty():
-			_line.append(id)  # first in line
-		return false
-	level -= cost
-	_line.erase(id)
-	_turn = id
-	_turn_frame = now
-	return true
+## Whether it can still keep the spell [param _id] going: not if it is a
+## charge that has been spent.
+func holds(_id: int) -> bool:
+	return refill > 0.0 or level > 0.0
 
 
-## Empties it and ends every spell it is feeding.
+## Takes all there is in it, for the spell [param _id], and returns how
+## much that was. [param _kin] is the trigger that spell was set off by, if
+## any; a gem makes nothing of either.
+func draw(_id: int, _kin := 0) -> float:
+	var had := level
+	level = 0.0
+	return had
+
+
+## Empties it and ends every spell it is keeping going.
 func snuff() -> void:
 	snuffed += 1
 	level = 0.0
-	_line.clear()
-	_turn = -1
 
 
 ## How full it is, 0 to 1.

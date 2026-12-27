@@ -25,6 +25,7 @@ var sockets := 3
 var spell: Array = []  ## Rune ids carved into it from the start.
 
 var gem := true  ## Whether it has a gemstone to draw mana from.
+var power := Reserve.PERSON  ## How much its gemstone holds: what its spell has to shove with.
 
 var _seen: Node3D  ## The nearest thing over the plate, or null.
 var _glow: MeshInstance3D
@@ -68,8 +69,9 @@ func _ready() -> void:
 		var reserve := Reserve.new()
 		reserve.name = "Reserve"
 		reserve.gem = true
-		reserve.gem_size = 0.09
-		reserve.position = Vector3(-SIZE.x / 2.0 + 0.14, SIZE.y + 0.12, -SIZE.z / 2.0 + 0.14)  # in a corner
+		reserve.limit = power
+		reserve.position = Vector3(-SIZE.x / 2.0 + 0.16, SIZE.y + Reserve.size_for(power) * 1.3,
+				-SIZE.z / 2.0 + 0.16)  # in a corner, standing on its point
 		add_child(reserve)
 
 	# Written flat on the top face, readable from the plate's +Z side.

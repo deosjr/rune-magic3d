@@ -12,7 +12,8 @@ extends StaticBody3D
 ## statue that comes with a spell has it carved in and cannot be rewritten.
 ##
 ## It has no mana of its own. Its spell draws on the gemstone set on its
-## head, if it has one.
+## head, if it has one, and the size of that gem is how hard it shoves.
+## Without one its shoves come to nothing and no trigger stays on it.
 ##
 ## A statue can be without an eye. Then it indicates nothing, ever: its
 ## `this` is the empty set, and no trigger on it ever fires. What is written
@@ -38,7 +39,8 @@ const GAZE_RANGE := 14.0
 
 var sockets := 3
 var gaze_pitch := deg_to_rad(-20.0)
-var gem := true  ## Whether it has a gemstone to draw mana from. Without one its spell cannot be cast from it.
+var gem := true  ## Whether it has a gemstone to draw mana from. Without one its shoves come to nothing.
+var power := Reserve.PERSON  ## How much its gemstone holds: what its spell has to shove with.
 var spell: Array = []  ## Rune ids it carries from the start.
 var written_on_back := false  ## Whether its inscriptions are on its back instead of its chest.
 var sighted := true  ## Whether it has an eye. Without one it indicates nothing.
@@ -111,7 +113,9 @@ func _ready() -> void:
 		var reserve := Reserve.new()
 		reserve.name = "Reserve"
 		reserve.gem = true
-		reserve.position = Vector3(0.0, HEIGHT + (0.5 if arm else 0.2), 0.0)  # set on its head
+		reserve.limit = power
+		reserve.position = Vector3(0.0, HEIGHT + (0.36 if arm else 0.06)
+				+ Reserve.size_for(power) * 1.3, 0.0)  # set on its head, standing on its point
 		add_child(reserve)
 
 	# Written on its chest, below the eye, or else on its back.
