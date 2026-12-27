@@ -2,8 +2,9 @@ extends Node3D
 ## Builds the whole game in code: a hub with wings leading off it, plus the
 ## player and the HUD. A wing is a row of rooms, each closed by a door that
 ## is the goal of that room. Lessons run north of the hub and puzzles east,
-## so a player who knows the runes can walk straight to the puzzles. West is
-## the workshop: a room for trying one thing out without the walk.
+## so a player who knows the runes can walk straight to the puzzles. West
+## and south are workshops: each a room for trying one thing out without
+## the walk.
 ##
 ## Every wing is built as if it ran north (-Z) and then turned as a whole, so
 ## room code can keep saying north, south, east and west.
@@ -48,9 +49,6 @@ const FLOOR_COLOR := Color(0.35, 0.35, 0.38)
 const WALL_COLOR := Color(0.75, 0.72, 0.65)
 const LEDGE_COLOR := Color(0.5, 0.48, 0.45)
 const SIGN_COLOR := Color(1.0, 0.62, 0.1)
-const BAR_COLOR := Color(0.14, 0.14, 0.17)
-const BAR_WIDTH := 0.06
-const BAR_GAP := 0.3  ## Between bars: wide enough to aim through, far too narrow to pass.
 
 var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
 var _room_count := 0  ## Rooms in that wing so far.
@@ -83,6 +81,10 @@ func _ready() -> void:
 	# A place to try one thing out, straight off the hub.
 	_start_wing("Workshop", HUB + Vector3(-ROOM_SIZE, 0.0, 0.0), PI / 2.0)
 	_puzzle_pen([], true)
+	_room_end()
+
+	_start_wing("Workshop II", HUB + Vector3(0.0, 0.0, ROOM_SIZE), PI)
+	_puzzle_arm()
 	_room_end()
 
 	_spawn_player(_add_hud())
@@ -219,9 +221,12 @@ func _puzzle_clear_the_view() -> void:
 ## to launch. Beside the pier a lower statue, the pen, looks up at it and is
 ## close enough to write on it.
 ##
-## The pen stands in a cage of bars. It can be pointed at, written on and
-## set off between the bars, but nobody can get near it: a statue that can
-## be written on is otherwise a way up for anyone standing beside it.
+## A statue that can be written on is a way up for anyone who knows the
+## caster rune: written with a shove that draws the caster in and set off
+## from beside it, the pen lifts you far enough to skip the writing at a
+## distance. The pen used to stand in a cage for that reason. It no longer
+## does: the caster rune is meant to be taught after these rooms, and rooms
+## from before it is known are not proof against it.
 ##
 ## With [param pen_spell] the pen is carved with it and only needs setting
 ## off. Without, it is blank: the spell that writes on the upper statue has
@@ -247,7 +252,7 @@ func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 	# The pen, on a low step so that it is within reach of the upper
 	# statue, looking almost straight up at that statue's near side. It
 	# faces the pier, so it is written on its back, where its inscription
-	# can be seen, and aimed at, through the west bars.
+	# can be seen and aimed at from the open side of the room.
 	var sockets := PEN_SPELL.size()
 	# Turned away, its eye is on its far side from the pier: a higher step
 	# keeps the upper statue within its reach.
@@ -257,15 +262,35 @@ func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 			Vector3(Statue.DEPTH, step, sockets * Statue.GLYPH_SIZE * 1.25 + 0.1),
 			pen + Vector3(0.0, -step / 2.0, 0.0), LEDGE_COLOR)
 	if pen_looks_away:
-		# Its chest, and what is written on it, face the west bars.
+		# Its chest, and what is written on it, face the open side of the room.
 		_add_statue(label + "Pen", pen, WEST, 60.0, pen_spell, sockets)
 	else:
 		_add_statue_looking_at(label + "Pen", pen, upper + Vector3(-0.725, 1.0, 0.0), pen_spell,
 				sockets, true)
 
-	# The cage: the ledge and the pier close two sides, bars the other two.
-	_add_bars(label + "BarsWest", room + Vector3(-2.2, 0.0, -2.0), room + Vector3(-2.2, 0.0, 1.6))
-	_add_bars(label + "BarsSouth", room + Vector3(-2.2, 0.0, 1.6), room + Vector3(0.4, 0.0, 1.6))
+
+## The arm. The plate launches and the statue on the ledge is carved to draw
+## in what it indicates, as in the first two puzzles; but this statue
+## indicates with an arm, and its arm points along the ledge at nothing.
+## The arm can be pointed at from the floor and shoved round: a pull swings
+## it toward whoever pulls. Pointing out over the plate, it catches a launch.
+func _puzzle_arm() -> void:
+	var room := _add_room(HIGH_LEDGE, AWAY)
+	_add_plate(_label() + "Plate", room + FAR_PLATE, [Runes.PUSH, Runes.THIS])
+	var at := room + HIGH_STATUE
+	var over := room + FAR_PLATE + OVER_PLATE
+	var pivot := at + Vector3.UP * (Statue.HEIGHT + 0.12)  # where the statue puts its arm
+	var statue := Statue.new()
+	statue.name = _label() + "Statue"
+	statue.position = at
+	statue.rotation.y = atan2(-(over.x - at.x), -(over.z - at.z))  # facing the plate
+	statue.arm = true
+	# Tipped so that, turned to face the plate, it points where a launch passes.
+	statue.gaze_pitch = atan2(over.y - pivot.y, Vector2(over.x - pivot.x, over.z - pivot.z).length())
+	statue.arm_yaw = PI / 2.0  # a quarter turn off, along the ledge
+	statue.spell = DRAW_IN
+	statue.sockets = DRAW_IN.size()
+	_wing.add_child(statue)
 
 
 ## What the things in the room built last are named after.
@@ -287,9 +312,8 @@ func _room_end() -> void:
 	_wing.add_child(gate)
 
 
-## The hub: a room with a solid wall to the south and an orrery in the
-## middle, turning by a spell far beyond the first lessons. Its other three
-## walls are the entrances of the wings.
+## The hub: a room with an orrery in the middle, turning by a spell far
+## beyond the first lessons. Its four walls are the entrances of the wings.
 func _add_hub() -> void:
 	var half := ROOM_SIZE / 2.0
 	_wing = Node3D.new()
@@ -300,8 +324,6 @@ func _add_hub() -> void:
 			Vector3(0.0, -WALL_THICKNESS / 2.0, 0.0), FLOOR_COLOR)
 	_add_static_box("Ceiling", Vector3(ROOM_SIZE, WALL_THICKNESS, ROOM_SIZE),
 			Vector3(0.0, WALL_HEIGHT + WALL_THICKNESS / 2.0, 0.0), Color.TRANSPARENT)
-	_add_static_box("WallSouth", Vector3(ROOM_SIZE, WALL_HEIGHT, WALL_THICKNESS),
-			Vector3(0.0, WALL_HEIGHT / 2.0, half), WALL_COLOR)
 
 	var orrery := Orrery.new()
 	orrery.name = "Orrery"
@@ -448,16 +470,6 @@ func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spel
 	statue.written_on_back = written_on_back
 	statue.armed = armed
 	_wing.add_child(statue)
-
-
-## Adds a row of upright bars from one point on the floor to another, as
-## high as the room. Sight and spells pass between them; bodies do not.
-func _add_bars(node_name: String, from: Vector3, to: Vector3) -> void:
-	var count := ceili(from.distance_to(to) / BAR_GAP)
-	for i in count + 1:
-		var at := from.lerp(to, i / float(count))
-		_add_static_box("%s%d" % [node_name, i], Vector3(BAR_WIDTH, WALL_HEIGHT, BAR_WIDTH),
-				at + Vector3(0.0, WALL_HEIGHT / 2.0, 0.0), BAR_COLOR)
 
 
 ## Adds a pressure plate, blank or carved with [param spell].

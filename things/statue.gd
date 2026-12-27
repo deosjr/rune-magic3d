@@ -13,12 +13,18 @@ extends StaticBody3D
 ##
 ## It has no mana of its own. Its spell draws on the gemstone set on its
 ## head, if it has one.
+##
+## A statue can have an arm in place of its eye. Then what it indicates is
+## the first thing along its arm, which turns on top of it and can be
+## shoved round, though not by the statue itself: the arm is never what
+## the arm points at.
 
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
 const Reserve := preload("res://magic/reserve.gd")
 const Spell := preload("res://magic/spell.gd")
 const Runes := preload("res://magic/runes.gd")
+const Arm := preload("res://things/arm.gd")
 
 const HEIGHT := 2.0
 const DEPTH := 0.7
@@ -31,11 +37,14 @@ var gaze_pitch := deg_to_rad(-20.0)
 var gem := true  ## Whether it has a gemstone to draw mana from. Without one its spell cannot be cast from it.
 var spell: Array = []  ## Rune ids it carries from the start.
 var written_on_back := false  ## Whether its inscriptions are on its back instead of its chest.
+var arm := false  ## Whether it indicates with an arm on top of it instead of an eye. The arm tips by gaze_pitch.
+var arm_yaw := 0.0  ## Which way the arm starts out, turned from straight ahead (rad).
 var armed := true  ## Whether it has its carved trigger line, and so casts its slot at what comes into its gaze.
 
 var _eye: Node3D
 var _beam: MeshInstance3D
 var _seen: Node3D
+var _arm: Arm
 var _inscription: Inscription
 
 
@@ -61,18 +70,29 @@ func _ready() -> void:
 	collider.position.y = HEIGHT / 2.0
 	add_child(collider)
 
-	_eye = Node3D.new()
-	_eye.position = Vector3(0.0, EYE_HEIGHT, -DEPTH / 2.0)
-	_eye.rotation.x = gaze_pitch
-	add_child(_eye)
+	if arm:
+		# The arm turns on top of it; "the eye" is where the arm pivots,
+		# looking along the arm.
+		_arm = Arm.new()
+		_arm.name = "Arm"
+		_arm.pitch = gaze_pitch
+		_arm.position = Vector3(0.0, HEIGHT + 0.12, 0.0)
+		_arm.rotation.y = arm_yaw
+		add_child(_arm)
+		_eye = _arm.tilt()
+	else:
+		_eye = Node3D.new()
+		_eye.position = Vector3(0.0, EYE_HEIGHT, -DEPTH / 2.0)
+		_eye.rotation.x = gaze_pitch
+		add_child(_eye)
 
-	var eye_ball := SphereMesh.new()
-	eye_ball.radius = 0.12
-	eye_ball.height = 0.24
-	var eye_mesh := MeshInstance3D.new()
-	eye_mesh.mesh = eye_ball
-	eye_mesh.material_override = _glow(Color(1.0, 0.8, 0.3))
-	_eye.add_child(eye_mesh)
+		var eye_ball := SphereMesh.new()
+		eye_ball.radius = 0.12
+		eye_ball.height = 0.24
+		var eye_mesh := MeshInstance3D.new()
+		eye_mesh.mesh = eye_ball
+		eye_mesh.material_override = _glow(Color(1.0, 0.8, 0.3))
+		_eye.add_child(eye_mesh)
 
 	var beam_box := BoxMesh.new()
 	beam_box.size = Vector3(0.015, 0.015, 1.0)
@@ -85,7 +105,7 @@ func _ready() -> void:
 		var reserve := Reserve.new()
 		reserve.name = "Reserve"
 		reserve.gem = true
-		reserve.position = Vector3(0.0, HEIGHT + 0.2, 0.0)  # set on its head
+		reserve.position = Vector3(0.0, HEIGHT + (0.5 if arm else 0.2), 0.0)  # set on its head
 		add_child(reserve)
 
 	# Written on its chest, below the eye, or else on its back.
@@ -128,7 +148,7 @@ func _physics_process(_delta: float) -> void:
 	var from := _eye.global_position
 	var to := from - _eye.global_basis.z * GAZE_RANGE
 	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [get_rid()]
+	query.exclude = [get_rid(), _arm.get_rid()] if _arm != null else [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 
 	var length := GAZE_RANGE

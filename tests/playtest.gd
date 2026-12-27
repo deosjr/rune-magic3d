@@ -1223,9 +1223,9 @@ func _run() -> void:
 			not on_ledge(low) and player.global_position.distance_to(room(6) + under) > 0.15)
 
 	print("The way back")
-	for wing_name in ["Lessons", "Puzzles", "Workshop"]:
+	for wing_name in ["Lessons", "Puzzles", "Workshop", "Workshop II"]:
 		var wing: Node3D = main.get_node(wing_name)
-		var last: int = {"Lessons": 10, "Puzzles": 5, "Workshop": 2}[wing_name]
+		var last: int = {"Lessons": 10, "Puzzles": 5, "Workshop": 2, "Workshop II": 2}[wing_name]
 		var gate = wing.get_node("Room%dGate" % last)
 		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
 		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
@@ -1348,7 +1348,7 @@ func _run() -> void:
 	print("Puzzle 3: a borrowed pen")
 	var pen_high := 3.9
 	var pen_plate := Vector3(1.0, 1.0, 4.4)
-	var by_cage := Vector3(-2.6, 1.0, -0.35)  # outside the bars, level with the pen
+	var by_pen := Vector3(-2.6, 1.0, -0.35)  # behind the pen, where its writing is in view
 	var p3_upper = main.get_node("Puzzles/Room3Upper")
 	var p3_pen = main.get_node("Puzzles/Room3Pen")
 	var p3_insc = p3_upper.get_node("Inscription")
@@ -1370,12 +1370,12 @@ func _run() -> void:
 		peak = maxf(peak, player.global_position.y)
 	print("    peak %.2f" % peak)
 	check("the plate launches you, but not as high as the pier", peak > 3.0 and not on_ledge(pen_high))
-	await teleport(puzzle(3, by_cage))
+	await teleport(puzzle(3, by_pen))
 	await look_at_point(writing(p3_pen))
-	check("the pen can be pointed at between the bars", player.indicated() == p3_pen.get_node("Inscription"))
+	check("the pen's writing can be pointed at from behind it", player.indicated() == p3_pen.get_node("Inscription"))
 	await set_off()
 	await frames(5)
-	check("set off through the bars, the pen writes negate push this on the upper statue",
+	check("set off from there, the pen writes negate push this on the upper statue",
 			Array(p3_insc.runes) == draw_this)
 	await teleport(puzzle(3, pen_plate))
 	await frames(200)
@@ -1397,14 +1397,18 @@ func _run() -> void:
 	var toward_ledge: float = main.get_node("Puzzles").rotation.y
 	check("the pen is blank with six sockets and looks at the upper statue",
 			p4_pen_insc.runes.is_empty() and p4_pen_insc.sockets == 6 and p4_pen.indicated() == p4_upper)
-	# The short way: draw yourself to the pen. The bars keep you too far off
-	# for that to lift you, with a jump or without, and out of the pen's gaze.
-	for spot in [by_cage, Vector3(-0.9, 1.0, 2.0)]:
+	# A known way round, measured and not checked: with the caster rune the
+	# pen is a way up. Drawn to it from close by, you rise far enough to
+	# write on the upper statue yourself. The pen used to be caged against
+	# this; now the caster rune is meant to be taught after these rooms.
+	check("nothing stands between you and the pen",
+			main.get_node("Puzzles").get_node_or_null("Room4BarsWest0") == null)
+	for spot in [by_pen, Vector3(-1.4, 1.0, -0.5)]:
 		for jump in [false, true]:
 			await teleport(puzzle(4, spot))
 			await look_at_point(writing(p4_pen))
 			if p4_pen_insc.runes.is_empty():
-				check("the pen can be written on between the bars", player.target == p4_pen)
+				check("the pen can be written on", player.target == p4_pen)
 				await inscribe("nu shu em")
 			slate.write(1, "zu beh")
 			slate.select(1)
@@ -1420,28 +1424,20 @@ func _run() -> void:
 				await physics_frame
 			slate.select(0)
 			peak = 0.0
-			hold_forward(true)
-			var seen := false
+			var nearest := INF  # to the upper statue, as inscribe measures it
 			for i in 150:
 				await physics_frame
 				peak = maxf(peak, player.global_position.y)
-				seen = seen or p4_pen.indicated() == player
-			hold_forward(false)
-			var at: Vector3 = (main.get_node("Puzzles").to_local(player.global_position)
-					+ Vector3(0.0, 0.0, ROOM * 3.0))
-			var outside: bool = not (at.x > -2.2 and at.x < 0.4 and at.z < 1.6)  # of the cage
-			print("    from %s%s: peak %.2f, ends at %s in the room"
-					% [spot, ", jumping first" if jump else "", peak, at])
-			check("drawing yourself to the pen from %s%s is no way up"
-					% [spot, ", jumping first" if jump else ""],
-					Array(p4_pen_insc.runes) == draw_caster and not on_ledge(pen_high)
-					and not seen and outside)
+				nearest = minf(nearest, player.global_position.distance_to(p4_upper.magic_center()))
+			print("    drawn to the pen from %s%s: feet reach %.2f m, upper statue %.2f m away at nearest (inscribe reaches %.1f)"
+					% [spot, ", jumping first" if jump else "", peak - 0.9, nearest, Spell.INSCRIBE_RANGE])
+	check("the pen carries the spell that draws its caster in", Array(p4_pen_insc.runes) == draw_caster)
 	await teleport(puzzle(4, Vector3(2.5, 1.0, 4.5)))
 	await look_at_point(p4_upper.magic_center())
 	r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
 	check("the upper statue is out of reach",
 			player.target == p4_upper and r.fizzled and p4_insc.runes.is_empty())
-	await teleport(puzzle(4, by_cage))
+	await teleport(puzzle(4, by_pen))
 	await look_at_point(writing(p4_pen))
 	spell("rit beh ku rit beh ku nu shu beh")
 	check("the spell that writes a spell is nine runes and fits a slot",
@@ -1508,16 +1504,16 @@ func _run() -> void:
 	var w_upper = shop.get_node("Room1Upper")
 	var w_pen_insc = w_pen.get_node("Inscription")
 	var w_upper_insc = w_upper.get_node("Inscription")
-	var w_cage: Vector3 = shop.to_global(by_cage)
+	var w_by_pen: Vector3 = shop.to_global(by_pen)
 	check("the workshop opens off the hub's west wall",
 			shop.global_position.distance_to(main.get_node("Hub").global_position + Vector3(-ROOM, 0.0, 0.0)) < 0.01
 			and main.get_node("Hub").get_node_or_null("WallWest") == null)
 	check("its pen is blank with six sockets, armed, and sees nothing",
 			w_pen_insc.runes.is_empty() and w_pen_insc.sockets == 6 and w_pen.indicated() == null
 			and w_pen.get_node_or_null("Trigger") != null and w_upper_insc.runes.is_empty())
-	await teleport(w_cage)
+	await teleport(w_by_pen)
 	await look_at_point(writing(w_pen))
-	check("the pen's writing faces the bars and can be aimed at through them",
+	check("the pen's writing faces the open side of the room and can be aimed at",
 			player.indicated() == w_pen_insc)
 	r = Spell.cast(runes("rit beh ku nu shu beh"), player, player)
 	await look_at_point(w_upper.magic_center())
@@ -1569,6 +1565,101 @@ func _run() -> void:
 	player.cast_now()
 	await frames(90)
 	check("the workshop door opens", shop.get_node("Room1Door").is_open())
+
+	print("Workshop II: a statue with an arm")
+	var shop2: Node3D = main.get_node("Workshop II")
+	var a_statue = shop2.get_node("Room1Statue")
+	var a_arm = a_statue.get_node("Arm")
+	var a_plate := Vector3(-3.0, 1.0, 4.9)  # on the launching plate
+	var a_stand: Vector3 = shop2.to_global(Vector3(-3.0, 1.0, 3.3))  # in line from the statue to the plate, just short of it
+	var a_beside: Vector3 = shop2.to_global(Vector3(-1.2, 1.0, 3.6))  # beside the plate, off that line
+	var pointing := func() -> Vector3:
+		return shop2.global_basis.inverse() * -a_arm.tilt().global_basis.z  # as the room is laid out
+	var settled := func() -> void:
+		await frames(2)
+		while a_arm.moving():
+			await physics_frame
+	check("the second workshop opens off the hub's south wall",
+			main.get_node("Hub").get_node_or_null("WallSouth") == null
+			and shop2.global_position.distance_to(main.get_node("Hub").global_position + Vector3(0.0, 0.0, ROOM)) < 0.01)
+	check("its statue is carved to draw in what it indicates, and its arm is a thing of its own",
+			Array(a_statue.get_node("Inscription").runes) == draw_this and a_arm.is_in_group(Things.GROUP)
+			and Things.resolve(a_arm) == a_arm)
+	check("the arm points along the ledge, a quarter turn from the plate, at nothing",
+			pointing.call().x > 0.85 and absf(pointing.call().z) < 0.05 and a_statue.indicated() == null)
+	await teleport(shop2.to_global(a_plate))
+	await frames(200)
+	check("as it stands the launch is not caught", not on_ledge(4.5))
+	await teleport(a_stand)
+	await look_at_point(a_arm.magic_center())
+	check("the arm can be pointed at from the floor, apart from the statue",
+			player.indicated() == a_arm and player.target == a_arm)
+	check("the statue's own this is never its arm", a_statue.indicated() != a_arm)
+	# From the east side of the room, where the arm stays in view as it turns.
+	var a_side: Vector3 = shop2.to_global(Vector3(4.5, 1.0, 2.0))
+	await teleport(a_side)
+	await look_at_point(a_arm.magic_center())
+	check("the arm can be pointed at from the side too", player.indicated() == a_arm)
+	var yaw_was: float = a_arm.yaw()
+	r = Spell.cast(runes("shu beh"), player, player)
+	await settled.call()
+	print("    a push from the east side: arm from %.0f to %.0f degrees off the plate"
+			% [rad_to_deg(yaw_was), rad_to_deg(a_arm.yaw())])
+	check("a push swings the arm away from you, and it settles on a stop",
+			r.ok() and a_arm.yaw() > yaw_was + 0.2
+			and absf(a_arm.yaw() - roundf(a_arm.yaw() / a_arm.STOP) * a_arm.STOP) < 0.0001)
+	await look_at_point(a_arm.magic_center())
+	check("turned, it is still in view from there", player.indicated() == a_arm)
+	r = Spell.cast(runes("nu shu beh"), player, player)
+	await settled.call()
+	print("    a pull from the same place: arm at %.0f degrees" % rad_to_deg(a_arm.yaw()))
+	check("a pull swings it back toward you", a_arm.yaw() < PI / 2.0 + 0.6)
+	# The way to solve it: stand in line with the plate and pull the arm round to you.
+	await teleport(a_stand)
+	await frames(60)
+	check("standing in line, short of the plate, is not standing on it", not on_ledge(0.5)
+			and player.global_position.distance_to(a_stand) < 0.3)
+	var pulls := 0
+	while pulls < 8 and absf(a_arm.yaw()) > 0.01:
+		await look_at_point(a_arm.magic_center())
+		if player.indicated() != a_arm:
+			print("    the arm is out of view from there")
+			break
+		r = Spell.cast(runes("nu shu beh"), player, player)
+		await settled.call()
+		pulls += 1
+		print("    pull %d from in line with the plate: arm %.0f degrees off the plate" % [pulls, rad_to_deg(a_arm.yaw())])
+	check("pulls from in line with the plate swing it round until it points out over the plate",
+			absf(a_arm.yaw()) < 0.01 and pointing.call().z > 0.85 and absf(pointing.call().x) < 0.01)
+	await look_at_point(a_arm.magic_center())
+	r = Spell.cast(runes("nu shu beh"), player, player)
+	await settled.call()
+	check("once it points your way, another pull leaves it there", absf(a_arm.yaw()) < 0.01)
+	# Measured, not checked: from off that line a pull drags it off the plate.
+	await teleport(a_beside)
+	await look_at_point(a_arm.magic_center())
+	r = Spell.cast(runes("nu shu beh"), player, player)
+	await settled.call()
+	print("    a pull from beside the plate, off the line: arm %.0f degrees off the plate" % rad_to_deg(a_arm.yaw()))
+	await teleport(a_stand)
+	for i in 4:
+		await look_at_point(a_arm.magic_center())
+		r = Spell.cast(runes("nu shu beh"), player, player)
+		await settled.call()
+	check("and pulls from in line bring it back", absf(a_arm.yaw()) < 0.01)
+	check("it still points at nothing: the launch has to come to it", a_statue.indicated() == null)
+	await teleport(shop2.to_global(a_plate))
+	await frames(200)
+	print("    ends at %s" % player.global_position)
+	check("now the launch is caught by the arm and you are brought up", on_ledge(4.5))
+	check("you come down on the ledge or the statue, not on its arm: the arm is not solid",
+			player.is_on_floor() and (absf(player.global_position.y - 5.4) < 0.1
+			or absf(player.global_position.y - 7.4) < 0.1))
+	await teleport(shop2.to_global(Vector3(0.0, 5.5, -4.0)))
+	await look_at_point(shop2.get_node("Room1Door").magic_center())
+	r = Spell.cast(runes("shu beh"), player, player)
+	await frames(90)
+	check("the second workshop's door opens", shop2.get_node("Room1Door").is_open())
 
 	print("FAILURES: %d" % failures)
 	quit(failures)
