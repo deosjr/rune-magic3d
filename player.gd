@@ -2,11 +2,23 @@ extends CharacterBody3D
 ## First-person controller: walk, look, point at things, carry them, and cast
 ## the ready spell. Everything else magic does, it does through that spell.
 ##
+## You have two hands, and each indicates one thing: `this` is what the
+## dominant hand points at, `that` what the other does. A hand follows your
+## look until it is fixed on something: Q fixes the left hand and E the
+## right on whatever the crosshair is on, and the hand stays on it while you
+## look elsewhere. The same key again, on that thing or on nothing, frees
+## it. A fixed hand lets go by itself when something comes between the hand
+## and what it points at, or when that is too far off. The other hand also
+## does the carrying, and while it carries it points at nothing else: what
+## it holds is its `that`.
+##
 ## A spell is cast by saying it, and saying it takes time: each rune takes
-## as long as the name you give it takes to say. What you point at is noted as each `this` is said, so one spell can
-## be about several things. Nothing happens until the last rune is said;
-## then the whole spell is carried out at once. Casting again, or readying
-## another spell, before the end breaks it off with nothing done.
+## as long as the name you give it takes to say. Nothing happens until the
+## last rune is said; then the whole spell is carried out at once, and what
+## each hand points at in that moment is its `this` and `that`. Where you
+## looked while saying it does not matter: two things at once take two
+## hands. Casting again, or readying another spell, before the end breaks
+## it off with nothing done.
 
 const Pickable := preload("res://pickable.gd")
 const Slate := preload("res://ui/slate.gd")
@@ -25,17 +37,32 @@ const HOLD_DISTANCE := 2.0  ## How far in front of the camera a held object floa
 const HOLD_STIFFNESS := 12.0
 const KNOCK_FRICTION := 30.0
 
+const THIS_HAND := 0  ## The dominant hand: what `this` goes by.
+const THAT_HAND := 1  ## The other hand: `that`, and the one that carries.
+const HAND_COLORS: Array[Color] = [Color(1.0, 0.8, 0.35), Color(0.5, 0.85, 1.0)]
+const HAND_AT := Vector3(0.34, -0.3, -0.35)  ## Where the right hand is, from the eye, for what it can see; the left is its mirror image.
+const SHOULDER := Vector3(0.38, -0.42, -0.05)  ## Where the right arm swings from, from the eye.
+const ARM_LENGTH := 0.85  ## From the shoulder to the fingertips (m).
+const ARM_SWING := deg_to_rad(38.0)  ## How far from straight ahead an arm swings: the hand stays in view.
+const HOLD_ASIDE := 0.55  ## How far to the carrying hand's side a held object floats (m).
+
 var slate: Slate
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var aim: Node3D       ## The inscription on it the crosshair is on, or null.
 var held: Pickable    ## What we are carrying, or null.
+var right_handed := true  ## Which hand is the dominant one.
+var locks: Array[Node3D] = [null, null]  ## What each hand is fixed on, or null while it follows your look.
 var knock := Vector3.ZERO  ## Sideways velocity from spells, on top of walking.
 var saying := -1           ## Which rune of the spell being spoken is being said; -1 when silent.
 var last_cast: Spell.Result  ## What came of the last spell spoken to its end.
 var said := PackedStringArray()  ## The names said so far in the spell being spoken, or the last one.
 
 var _speech := 0  ## Counts spells begun, so one broken off knows it was.
+var _look_point := Vector3.ZERO  ## Where the crosshair lands, if it lands on a thing.
+var _lock_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  ## Where on its thing each fixed hand points, in that thing's own space.
+var _arms: Array[Node3D] = []    ## The two hands as drawn, by hand.
+var _beams: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -60,6 +87,7 @@ func _ready() -> void:
 	camera.position.y = 0.7
 	add_child(camera)
 	camera.make_current()
+	_add_hands()
 
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -91,6 +119,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				select(event.physical_keycode - KEY_1)
+			KEY_Q:
+				point(THAT_HAND if right_handed else THIS_HAND)  # the left hand
+			KEY_E:
+				point(THIS_HAND if right_handed else THAT_HAND)  # the right hand
 
 
 func _physics_process(delta: float) -> void:
@@ -98,7 +130,9 @@ func _physics_process(delta: float) -> void:
 		break_off()  # the book is open: there is no pointing to note
 	_move(delta)
 	_update_target()
+	_keep_locks()
 	_carry()
+	_draw_hands()
 
 
 func _move(delta: float) -> void:
@@ -127,12 +161,13 @@ func _update_target() -> void:
 	var from := camera.global_position
 	var to := from - camera.global_basis.z * SIGHT
 	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [get_rid()]
+	query.exclude = _own_bodies()  # you look past what you carry
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 
 	var new_target: Node3D = null
 	var new_aim: Node3D = null
-	if held == null and not hit.is_empty():
+	if not hit.is_empty():
+		_look_point = hit.position
 		new_target = Things.resolve(hit.collider)
 		var landed := Things.landed_on(hit.collider, from, hit.position)
 		new_aim = landed if landed != new_target else null
@@ -152,17 +187,88 @@ func _update_target() -> void:
 		target = new_target
 
 
-## Pulls the held object toward a point in front of the camera. It stays a
-## normal rigid body, so it still collides with the room and other objects.
+## Fixes a hand on what the crosshair is on, or frees it if that is nothing
+## or what it is fixed on already. The carrying hand cannot point.
+func point(hand: int) -> void:
+	if hand == THAT_HAND and held != null:
+		return
+	var seen := looked_at()
+	if seen == null or seen == locks[hand]:
+		locks[hand] = null
+		return
+	locks[hand] = seen
+	_lock_points[hand] = Things.host_of(seen).to_local(_look_point)
+
+
+## What the crosshair is on: an inscription if it is on one, else the thing.
+func looked_at() -> Node3D:
+	return aim if is_instance_valid(aim) else target
+
+
+## Where a hand is, in the world.
+func hand_position(hand: int) -> Vector3:
+	var right: bool = (hand == THIS_HAND) == right_handed
+	return camera.global_transform * Vector3(HAND_AT.x if right else -HAND_AT.x, HAND_AT.y, HAND_AT.z)
+
+
+## The point in the world a fixed hand points at.
+func lock_point(hand: int) -> Vector3:
+	return Things.host_of(locks[hand]).to_global(_lock_points[hand])
+
+
+## Frees a fixed hand whose thing is gone or too far off, or that has
+## something between itself and what it points at. It is the hand that has
+## to see it, not you.
+func _keep_locks() -> void:
+	for hand: int in [THIS_HAND, THAT_HAND]:
+		var fixed := locks[hand]
+		if fixed == null:
+			continue
+		if not is_instance_valid(fixed) or not fixed.is_inside_tree():
+			locks[hand] = null
+			continue
+		var host := Things.host_of(fixed)
+		if not host.is_in_group(Things.GROUP):
+			locks[hand] = null  # it is no longer a thing to point at
+			continue
+		var from := hand_position(hand)
+		var to := lock_point(hand)
+		if from.distance_to(to) > SIGHT:
+			locks[hand] = null
+			continue
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		query.exclude = _own_bodies()
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty() or hit.position.distance_to(to) < 0.05:
+			continue
+		var struck := Things.resolve(hit.collider)
+		if struck == null or not (struck == host or host.is_ancestor_of(struck)):
+			locks[hand] = null  # something has come in between
+
+
+## Your own body and what you carry: what a look or a pointing hand passes.
+func _own_bodies() -> Array[RID]:
+	var own: Array[RID] = [get_rid()]
+	if held != null:
+		own.append(held.get_rid())
+	return own
+
+
+## Pulls the held object toward a point in front of the camera, on the side
+## of the hand that carries. It stays a normal rigid body, so it still
+## collides with the room and other objects.
 func _carry() -> void:
 	if held == null:
 		return
-	var hold_point := camera.global_position - camera.global_basis.z * HOLD_DISTANCE
+	var side := -1.0 if right_handed else 1.0
+	var hold_point := (camera.global_position - camera.global_basis.z * HOLD_DISTANCE
+			+ camera.global_basis.x * side * HOLD_ASIDE)
 	held.linear_velocity = (hold_point - held.global_position) * HOLD_STIFFNESS
 	held.angular_velocity *= 0.8
 
 
 func grab(object: Pickable) -> void:
+	locks[THAT_HAND] = null  # the hand that carries points at nothing else
 	held = object
 	held.holder = self
 	held.gravity_scale = 0.0
@@ -188,9 +294,9 @@ func arrive(pos: Vector3, yaw: float) -> void:
 	camera.rotation.x = 0.0
 
 
-## Says the ready spell aloud, a rune at a time, noting what you indicate as
-## each `this` is said, and casts it when the last rune has been said. While
-## a spell is being said this breaks it off instead.
+## Says the ready spell aloud, a rune at a time, and casts it when the last
+## rune has been said, with what each hand points at then. While a spell is
+## being said this breaks it off instead.
 func cast() -> void:
 	if saying >= 0:
 		break_off()
@@ -200,7 +306,6 @@ func cast() -> void:
 		return
 	var runes := slate.spell().duplicate()
 	var words := slate.chant_words()  # a name for each rune, as the player calls it
-	var noted := {}
 	_speech += 1
 	var ticket := _speech
 	said = PackedStringArray()
@@ -213,17 +318,9 @@ func cast() -> void:
 		await get_tree().create_timer(rune_time(i), false, true).timeout
 		if ticket != _speech:
 			return  # broken off
-		if runes[i] == Runes.THIS:
-			var thing := indicated()
-			noted[i] = thing
-			slate.show_noted(i, thing)
-			if Things.is_slot(thing):
-				thing.show_cast(true)
-			elif thing != null:
-				Things.flash(thing)
 	saying = -1
 	slate.show_saying(-1)
-	last_cast = Spell.cast(runes, self, self, null, noted)
+	last_cast = Spell.cast(runes, self, self)
 	slate.show_cast(last_cast.ok(), last_cast.acted or last_cast.running)
 
 
@@ -249,8 +346,8 @@ func select(slot: int) -> void:
 	slate.select(slot)
 
 
-## Casts the ready spell at once and unspoken, every `this` in it being what
-## you indicate right now. No key does this: it is for trying a spell out
+## Casts the ready spell at once and unspoken, with what your hands point at
+## right now. No key does this: it is for trying a spell out
 ## without the time it takes to say.
 func cast_now() -> void:
 	if slate.misspelled():
@@ -277,12 +374,102 @@ func read() -> void:
 		slate.read(lines)
 
 
-## What the player is indicating: what they hold, or else the inscription
-## they look at, or else the thing they look at.
+## Which way a shove sends what you are carrying: the way you look.
+func held_way() -> Vector3:
+	return -camera.global_basis.z
+
+
+## What the dominant hand indicates: what it is fixed on, or else what you
+## look at.
 func indicated() -> Node3D:
+	return locks[THIS_HAND] if is_instance_valid(locks[THIS_HAND]) else looked_at()
+
+
+## What the other hand indicates: what it carries, or else what it is fixed
+## on, or else what you look at.
+func indicated_other() -> Node3D:
 	if held != null:
 		return held
-	return aim if is_instance_valid(aim) else target
+	return locks[THAT_HAND] if is_instance_valid(locks[THAT_HAND]) else looked_at()
+
+
+## Builds the two hands: a forearm each, and a beam for when it is fixed.
+func _add_hands() -> void:
+	for hand: int in [THIS_HAND, THAT_HAND]:
+		var right: bool = (hand == THIS_HAND) == right_handed
+		# The arm swings from the shoulder, so the hand moves across your
+		# view toward what it points at.
+		var arm := Node3D.new()
+		arm.position = Vector3(SHOULDER.x if right else -SHOULDER.x, SHOULDER.y, SHOULDER.z)
+		camera.add_child(arm)
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = Color(0.78, 0.72, 0.64)
+		var forearm := BoxMesh.new()
+		forearm.size = Vector3(0.07, 0.07, 0.5)
+		var forearm_mesh := MeshInstance3D.new()
+		forearm_mesh.mesh = forearm
+		forearm_mesh.material_override = skin
+		forearm_mesh.position.z = -(ARM_LENGTH - 0.06 - 0.25)
+		arm.add_child(forearm_mesh)
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(HAND_COLORS[hand], 0.55)
+		var tip := BoxMesh.new()
+		tip.size = Vector3(0.075, 0.075, 0.06)
+		var tip_mesh := MeshInstance3D.new()
+		tip_mesh.mesh = tip
+		tip_mesh.material_override = glow
+		tip_mesh.position.z = -(ARM_LENGTH - 0.03)  # a band at the fingertips, in the hand's colour
+		arm.add_child(tip_mesh)
+		var line := BoxMesh.new()
+		line.size = Vector3(0.012, 0.012, 1.0)
+		var beam := MeshInstance3D.new()
+		beam.mesh = line
+		beam.material_override = glow
+		beam.visible = false
+		beam.top_level = true  # it runs from the fingertips to the thing, whichever way the arm is turned
+		camera.add_child(beam)
+		_arms.append(arm)
+		_beams.append(beam)
+
+
+## Swings each arm toward what its hand points at, so the hand follows that
+## thing across your view as you look about. It swings no further than the
+## edge of your view, so that the hand stays in sight. A fixed hand shows a
+## beam from its fingertips to the thing.
+func _draw_hands() -> void:
+	var ahead := camera.global_position - camera.global_basis.z * SIGHT
+	for hand: int in [THIS_HAND, THAT_HAND]:
+		var arm := _arms[hand]
+		var fixed := is_instance_valid(locks[hand])
+		var at := ahead
+		if hand == THAT_HAND and held != null:
+			at = held.global_position
+		elif fixed:
+			at = lock_point(hand)
+		elif looked_at() != null:
+			at = _look_point
+		var away := at - arm.global_position
+		if away.length() > 0.2:
+			# In your own view: -Z is straight ahead.
+			var toward := (camera.global_basis.inverse() * away).normalized()
+			var off := toward.angle_to(Vector3.FORWARD)
+			if off > ARM_SWING:
+				var axis := Vector3.FORWARD.cross(toward)
+				axis = axis.normalized() if axis.length() > 0.001 else Vector3.UP
+				toward = Vector3.FORWARD.rotated(axis, ARM_SWING)
+			arm.basis = Basis.looking_at(toward, Vector3.UP)
+		var beam := _beams[hand]
+		beam.visible = fixed and not (hand == THAT_HAND and held != null)
+		if beam.visible:
+			var tip := arm.global_position - arm.global_basis.z * ARM_LENGTH
+			var reach := at - tip
+			if reach.length() < 0.05 or absf(reach.normalized().dot(Vector3.UP)) > 0.999:
+				beam.visible = false
+			else:
+				beam.global_transform = Transform3D(Basis.looking_at(reach, Vector3.UP), tip + reach / 2.0)
+				beam.scale = Vector3(1.0, 1.0, reach.length())
 
 
 func magic_flash() -> void:

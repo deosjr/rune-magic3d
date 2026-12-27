@@ -77,6 +77,8 @@ func _ready() -> void:
 	_inscription.name = "Inscription"
 	_inscription.sockets = sockets if spell.is_empty() else spell.size()
 	_inscription.glyph_size = 0.4
+	if _inscription.sockets > 3:
+		_inscription.columns = 3  # a longer spell goes in rows, to stay on the plate
 	for rune: StringName in spell:
 		_inscription.runes.append(rune)
 	_inscription.sealed = not spell.is_empty()

@@ -14,6 +14,10 @@ extends StaticBody3D
 ## It has no mana of its own. Its spell draws on the gemstone set on its
 ## head, if it has one.
 ##
+## A statue can be without an eye. Then it indicates nothing, ever: its
+## `this` is the empty set, and no trigger on it ever fires. What is written
+## on it can still be cast, and it is still the origin of what that does.
+##
 ## A statue can have an arm in place of its eye. Then what it indicates is
 ## the first thing along its arm, which turns on top of it and can be
 ## shoved round, though not by the statue itself: the arm is never what
@@ -37,6 +41,7 @@ var gaze_pitch := deg_to_rad(-20.0)
 var gem := true  ## Whether it has a gemstone to draw mana from. Without one its spell cannot be cast from it.
 var spell: Array = []  ## Rune ids it carries from the start.
 var written_on_back := false  ## Whether its inscriptions are on its back instead of its chest.
+var sighted := true  ## Whether it has an eye. Without one it indicates nothing.
 var arm := false  ## Whether it indicates with an arm on top of it instead of an eye. The arm tips by gaze_pitch.
 var arm_yaw := 0.0  ## Which way the arm starts out, turned from straight ahead (rad).
 var armed := true  ## Whether it has its carved trigger line, and so casts its slot at what comes into its gaze.
@@ -84,15 +89,16 @@ func _ready() -> void:
 		_eye = Node3D.new()
 		_eye.position = Vector3(0.0, EYE_HEIGHT, -DEPTH / 2.0)
 		_eye.rotation.x = gaze_pitch
-		add_child(_eye)
+		add_child(_eye)  # kept without an eye too: it is where the statue's spells come out of
 
-		var eye_ball := SphereMesh.new()
-		eye_ball.radius = 0.12
-		eye_ball.height = 0.24
-		var eye_mesh := MeshInstance3D.new()
-		eye_mesh.mesh = eye_ball
-		eye_mesh.material_override = _glow(Color(1.0, 0.8, 0.3))
-		_eye.add_child(eye_mesh)
+		if sighted:
+			var eye_ball := SphereMesh.new()
+			eye_ball.radius = 0.12
+			eye_ball.height = 0.24
+			var eye_mesh := MeshInstance3D.new()
+			eye_mesh.mesh = eye_ball
+			eye_mesh.material_override = _glow(Color(1.0, 0.8, 0.3))
+			_eye.add_child(eye_mesh)
 
 	var beam_box := BoxMesh.new()
 	beam_box.size = Vector3(0.015, 0.015, 1.0)
@@ -146,6 +152,10 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if not sighted:
+		_beam.visible = false
+		_seen = null
+		return
 	var from := _eye.global_position
 	var to := from - _eye.global_basis.z * GAZE_RANGE
 	var query := PhysicsRayQueryParameters3D.create(from, to)

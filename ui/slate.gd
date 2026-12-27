@@ -91,7 +91,6 @@ var _fresh := &""          ## The rune that was just named, shown lit for a mome
 var _edge := 0.0           ## Strength of the screen-edge glow, 0 to 1.
 var _cast_color := IDLE_COLOR  ## Colour of the ready spell; changes briefly after a cast.
 var _saying := -1          ## Which rune of the ready spell is being said; -1 when none is.
-var _noted := {}           ## Colours of the runes that noted something as they were said: place -> Color.
 var _mana := 1.0           ## How full the reserve was when last drawn, 0 to 1.
 var _casts := 0
 
@@ -222,16 +221,7 @@ func rename(rune: StringName, word: String) -> bool:
 ## Shows how far the ready spell has been said: the runes said are lit, the
 ## one being said is white, the rest are dim. -1 when it is over.
 func show_saying(index: int) -> void:
-	if index <= 0:
-		_noted.clear()
 	_saying = index
-	queue_redraw()
-
-
-## Shows that the rune at [param index] noted [param thing] as it was said,
-## in that thing's colour; or noted nothing.
-func show_noted(index: int, thing: Node3D) -> void:
-	_noted[index] = Things.color_of(thing) if thing != null else FAIL_COLOR
 	queue_redraw()
 
 
@@ -501,9 +491,7 @@ func _draw() -> void:
 	for i in shown:
 		var color := _cast_color
 		if _saying >= 0:
-			if _noted.has(i):
-				color = _noted[i]
-			elif i == _saying:
+			if i == _saying:
 				color = Color.WHITE
 			else:
 				color = LIT_COLOR if i < _saying else DIM_COLOR

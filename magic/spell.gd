@@ -67,6 +67,11 @@ extends RefCounted
 ## other rune a slot is the thing it is on: inscribe writes on a thing, in
 ## whichever of its slots is free, and not in a slot it is pointed at.
 ##
+## Inscribe takes the same for what it writes: a spell, or one inscription,
+## which stands for what is written in it. That copies it, marks and all;
+## from a blank one there is nothing to write, and nothing happens. A thing
+## that is no inscription is not a spell here either.
+##
 ## Any number of spells can be going at once, from one thing or many. What
 ## they share is mana: a reserve feeds a few spells at a time, in turn, so
 ## two loops on one reserve each go half as fast. A spell is stopped through
@@ -79,7 +84,9 @@ extends RefCounted
 ## does not fit or beyond the reach of inscribe, is a fizzle too.
 ##
 ## The world supplies the context: who caused the cast (caster) and what it
-## comes out of (origin). `this` is whatever the origin is indicating.
+## comes out of (origin). `this` is whatever the origin is indicating. `that`
+## is the same for an origin with a second indicator: the player's other
+## hand. An origin with one indicator has no `that`: it is the empty set.
 ##
 ## What a noun gives is a set of things. Mostly it is a set of one. It can be
 ## empty: `this` when nothing is indicated, a mark whose thing is gone. And
@@ -96,12 +103,6 @@ extends RefCounted
 ## inscription, a shove on a spell), a spell with a piece missing, an effect
 ## that cannot be carried out on a member, and having nothing to pay with.
 ## A fizzle partway through a set leaves the nearer members done.
-##
-## A cast can be handed what some of its `this` runes stand for, by their
-## place in the row: whoever spoke the spell noted what they pointed at as
-## each was said. That holds for the row as it was spoken, an unquoted
-## `this` included. A `this` that is only quoted is not noted: it is found
-## out when the quote is cast, by whatever casts it.
 ##
 ## The cost model lives here, not in the world, so another magic system can
 ## count work differently.
@@ -184,7 +185,6 @@ static var _last_id := 0
 var _proc: Process
 var _runes: Array[StringName]
 var _caster: Node3D
-var _noted: Dictionary = {}  ## What `this` stands for at some places of the row: place -> thing or null.
 var _origin: Node3D
 var _pos := 0
 var _quiet := false  ## While a noun is evaluated that should not flash.
@@ -195,7 +195,7 @@ var _quiet := false  ## While a noun is evaluated that should not flash.
 ## happened when this returns; the result goes on changing for as long as
 ## it says it is running.
 static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
-		reserve: Node3D = null, noted: Dictionary = {}) -> Result:
+		reserve: Node3D = null) -> Result:
 	_last_id += 1
 	var proc := Process.new()
 	proc.id = _last_id
@@ -204,13 +204,13 @@ static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
 	proc.result = Result.new()
 	proc.result.stage = origin.get_parent()
 	proc.result.running = true
-	_main(proc, runes, caster, origin, noted)
+	_main(proc, runes, caster, origin)
 	return proc.result
 
 
 static func _main(proc: Process, runes: Array[StringName], caster: Node3D,
-		origin: Node3D, noted: Dictionary) -> void:
-	await _run(proc, runes, caster, origin, noted)
+		origin: Node3D) -> void:
+	await _run(proc, runes, caster, origin)
 	proc.result.running = false
 	for reserve: Variant in proc.fed_by:
 		if is_instance_valid(reserve):
@@ -226,10 +226,9 @@ static func _alive(proc: Process) -> bool:
 ## Runs a spell as part of a cast. Returns what its last expression came to,
 ## if that was not an effect.
 static func _run(proc: Process, runes: Array[StringName], caster: Node3D,
-		origin: Node3D, noted: Dictionary = {}) -> Variant:
+		origin: Node3D) -> Variant:
 	var frame := new()
 	frame._proc = proc
-	frame._noted = noted
 	frame._runes = runes
 	frame._caster = caster
 	frame._origin = origin
@@ -290,7 +289,6 @@ func _statements() -> Variant:
 				_proc.reserve.leave(_proc.id)
 				_proc.fed_by.erase(_proc.reserve)
 			_proc.reserve = reserve
-			_noted = {}  # what was noted belonged to the row this one replaces
 			_pos = 0
 			end = _runes.size()
 			value = null
@@ -308,7 +306,6 @@ func _eval() -> Variant:
 	if _pos >= _runes.size():
 		return _fizzle()
 	var rune := _runes[_pos]
-	var place := _pos
 	_pos += 1
 
 	if Runes.is_mark(rune):
@@ -398,10 +395,9 @@ func _eval() -> Variant:
 
 	match rune:
 		Runes.THIS:
-			if _noted.has(place):
-				var kept: Variant = _noted[place]  # null: nothing was pointed at
-				return _noun(kept if is_instance_valid(kept) else null)
 			return _noun(Things.indicated_by(_origin))
+		Runes.THAT:
+			return _noun(Things.indicated_other_by(_origin))
 		Runes.CASTER:
 			return _noun(_caster if is_instance_valid(_caster) else null)
 		Runes.ORIGIN:
@@ -439,13 +435,22 @@ func _eval() -> Variant:
 			way.speed = velocity.length() / PUSH_SPEED
 			return way
 		Runes.INSCRIBE:
-			if _set_of(args[0]) == null or not args[1] is Quoted:
+			var written: Variant = args[1]
+			if written is Node3D and Things.is_slot(written):
+				# An inscription stands for what is written in it, as it does
+				# for cast: this copies it, marks and all.
+				if written.runes.is_empty():
+					return null if _set_of(args[0]) != null else _fizzle()  # nothing there to write
+				var copied := Quoted.new()
+				copied.runes = written.runes.duplicate()
+				written = copied
+			if _set_of(args[0]) == null or not written is Quoted:
 				return _fizzle()  # it writes a spell on a thing
 			var effect := Effect.new()
 			effect.verb = rune
 			effect.things = _hosts(_set_of(args[0]))  # the thing, wherever on it was meant
 			effect.origin = _origin
-			effect.spell = args[1].runes
+			effect.spell = written.runes
 			return effect
 		Runes.STOP:
 			if _set_of(args[0]) == null:
@@ -480,7 +485,7 @@ func _starts(pos: int, kind: int) -> bool:
 	if Runes.is_name(item):
 		return true
 	if kind == A_THING:
-		return item in [Runes.THIS, Runes.CASTER, Runes.ORIGIN] or Runes.is_mark(item)
+		return item in [Runes.THIS, Runes.THAT, Runes.CASTER, Runes.ORIGIN] or Runes.is_mark(item)
 	return item == Runes.WAY or Runes.is_way(item)
 
 
@@ -832,6 +837,9 @@ func _record(what: Dictionary) -> void:
 		_proc.result.shown.append(what)
 
 
+## A thing the origin itself is carrying goes the way the origin is looking,
+## out of its hand: that is what "straight away" is for something held.
+##
 ## Shoves one thing: straight away from the origin, or the way it was told to
 ## go, and the reverse of that if the shove is negated. Returns the path of
 ## the shove, the way it pushes.
@@ -839,7 +847,10 @@ static func _push(effect: Effect, thing: Node3D) -> Array[Vector3]:
 	var to := Things.center(thing)
 	var from := Things.point_toward(effect.origin, to)
 	if from.distance_to(to) >= TOUCHING:
-		var velocity := (to - from).normalized() * PUSH_SPEED
+		var away := (to - from).normalized()
+		if thing.get("holder") == effect.origin and effect.origin.has_method("held_way"):
+			away = effect.origin.held_way()  # out of its hand, the way it is looking
+		var velocity := away * PUSH_SPEED
 		if effect.way != null:
 			velocity = effect.way.spin * velocity * effect.way.speed
 		if effect.negated:

@@ -26,6 +26,7 @@ extends RefCounted
 ## across, longer for faster.
 
 const THIS := &"this"
+const THAT := &"that"
 const CASTER := &"caster"
 const ORIGIN := &"origin"
 const PUSH := &"push"
@@ -43,7 +44,7 @@ const WHEN := &"when"
 const EVERY := &"every"  ## The rune the player calls ALL; ALL below is the list of runes.
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT]
 
 const MARK_PREFIX := "@"
 const NAME_PREFIX := "$"
@@ -58,6 +59,20 @@ const DEFS := {
 			[Vector2(0.5, 0.12), Vector2(0.88, 0.5), Vector2(0.5, 0.88),
 					Vector2(0.12, 0.5), Vector2(0.5, 0.12)],
 			[Vector2(0.5, 0.4), Vector2(0.5, 0.6)],
+		],
+	},
+	# That is this for the other hand: whatever the origin indicates with
+	# its second indicator, if it has one. A statue has one, so on a statue
+	# that is nothing. Its name is a placeholder until the user invents a
+	# word.
+	THAT: {
+		"name": "THAT",
+		"arity": 0,
+		"cost": 1,
+		"strokes": [
+			[Vector2(0.5, 0.12), Vector2(0.88, 0.5), Vector2(0.5, 0.88),
+					Vector2(0.12, 0.5), Vector2(0.5, 0.12)],
+			[Vector2(0.4, 0.5), Vector2(0.6, 0.5)],
 		],
 	},
 	# Caster and origin are mirror images: they behave the same until a spell
@@ -121,7 +136,8 @@ const DEFS := {
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
-	# Inscribe writes a spell on a thing: first the thing, then the spell.
+	# Inscribe writes a spell on a thing: first the thing, then the spell,
+	# or an inscription to copy what is written in it.
 	INSCRIBE: {
 		"name": "RIT",
 		"arity": 2,

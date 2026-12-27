@@ -7,6 +7,7 @@ extends RefCounted
 ##   magic_point_toward(pos) -> Vector3   where it is as seen from pos (big flat things)
 ##   magic_impulse(velocity: Vector3)     be shoved by a spell
 ##   indicated() -> Node3D                the thing it is indicating, or null
+##   indicated_other() -> Node3D          what it indicates with a second indicator, if it has one
 ##   magic_flash()                        show that a rune just stood for it
 ##   magic_color() -> Color               the colour a mark for it is drawn in
 ##   magic_velocity() -> Vector3          how it is moving, if a body would not say
@@ -79,6 +80,15 @@ static func indicated_by(thing: Node3D) -> Node3D:
 	if not thing.has_method("indicated"):
 		return null
 	var found: Node3D = thing.indicated()
+	return found if is_instance_valid(found) else null
+
+
+## What a thing indicates with its second indicator: the player's other
+## hand. Null for a thing that has only one, or none.
+static func indicated_other_by(thing: Node3D) -> Node3D:
+	if not thing.has_method("indicated_other"):
+		return null
+	var found: Node3D = thing.indicated_other()
 	return found if is_instance_valid(found) else null
 
 

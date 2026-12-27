@@ -4,6 +4,10 @@ extends AnimatableBody3D
 ##
 ## The node sits at the hinge, at floor level; the panel extends along local +X.
 ## Nothing but magic moves it.
+##
+## A door can have a bar across it. Then a shove only opens it if the bar is
+## shoved out of its brackets in the same moment; otherwise the door rattles
+## and stays shut.
 
 const Things := preload("res://magic/things.gd")
 
@@ -14,12 +18,19 @@ const MAX_ANGLE := deg_to_rad(100.0)
 const RESPONSE := 0.25  ## How much of a spell's shove turns into swing.
 const DAMPING := 2.5
 
+const RATTLE_TIME := 0.3   ## How long a barred door shakes when shoved (s).
+const RATTLE := deg_to_rad(4.0)
+
 ## +1 opens toward local -Z, -1 toward local +Z.
 var opens := 1
+var bar: Node3D  ## What bars it, if anything: a thing with shoved_in(frame), release() and released.
 
 var _angle := 0.0     ## 0 is closed, MAX_ANGLE fully open.
 var _speed := 0.0     ## rad/s, positive is opening.
 var _closed_yaw := 0.0
+var _held := 0.0        ## A shove waiting to see whether the bar came up with it.
+var _held_frame := -10
+var _rattle := 0.0      ## Time left of a shake (s).
 
 
 func _ready() -> void:
@@ -49,6 +60,17 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _held != 0.0 and Engine.get_physics_frames() > _held_frame:
+		# The shove landed last frame: by now the bar has been shoved too, or not.
+		if is_instance_valid(bar) and bar.shoved_in(_held_frame):
+			bar.release()
+			_speed += _held
+		else:
+			_rattle = RATTLE_TIME
+		_held = 0.0
+	if _rattle > 0.0:
+		_rattle = maxf(_rattle - delta, 0.0)
+		rotation.y = _closed_yaw + opens * (_angle + RATTLE * sin(TAU * 3.0 * _rattle / RATTLE_TIME))
 	if _speed == 0.0:
 		return
 	_angle += _speed * delta
@@ -68,6 +90,10 @@ func magic_impulse(velocity: Vector3) -> void:
 	var arm := magic_center() - global_position
 	arm.y = 0.0
 	var spin := (arm.z * velocity.x - arm.x * velocity.z) / arm.length_squared()
+	if is_instance_valid(bar) and not bar.released:
+		_held += opens * spin * RESPONSE
+		_held_frame = Engine.get_physics_frames()
+		return
 	_speed += opens * spin * RESPONSE
 
 
