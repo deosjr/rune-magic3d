@@ -12,7 +12,7 @@ const Spell := preload("res://magic/spell.gd")
 const Glyph := preload("res://magic/glyph.gd")
 const Things := preload("res://magic/things.gd")
 
-const COOLDOWN := 0.4
+const COOLDOWN := 24  ## Physics frames before it can be fired again: game time, not the clock on the wall.
 const FLASH_TIME := 0.4  ## How long it stays lit after being written or cast (s).
 
 const SOCKET_COLOR := Color(0.08, 0.08, 0.1)
@@ -35,7 +35,7 @@ var _sockets: Array[MeshInstance3D] = []
 var _half := Vector2.ZERO  ## Half its width and height (m).
 var _aimed := false
 var _glyphs: Array[MeshInstance3D] = []
-var _ready_at := 0.0
+var _ready_at := 0
 var _playing := 0
 
 
@@ -75,7 +75,7 @@ func inscribe(spell: Array[StringName]) -> bool:
 
 ## Runs the spell with the host as origin and [param caster] as its cause.
 func fire(caster: Node3D) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Engine.get_physics_frames()
 	if runes.is_empty() or now < _ready_at:
 		return
 	var result := Spell.cast(runes, caster, get_parent() as Node3D)

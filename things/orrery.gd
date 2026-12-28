@@ -5,8 +5,9 @@ extends StaticBody3D
 ##
 ## The spell gives a name to one round of the orrery, which shoves each
 ## planet on its way and then casts itself by that name, and so goes on for
-## ever, a round to a beat. The planets are named in it by marks, fixed when
-## it was written, since the orrery has no way of pointing at four things;
+## ever, as many runes to a beat as any spell may evaluate. The planets are
+## named in it by marks, fixed when it was written, since the orrery has no
+## way of pointing at four things;
 ## and each has its own way after it, captured as that planet went round
 ## its ring: across, about that ring's axis, at that planet's speed.
 ## One planet is cast as well as shoved: it carries a spell of its own that
@@ -14,7 +15,9 @@ extends StaticBody3D
 ## on the orrery's. Spells are measured from the sun.
 ##
 ## The mana comes from a gemstone on the pedestal. A round is five shoves,
-## and the gem holds five: one for each, every beat.
+## and the gem holds five. A round and a beat do not keep step, so what the
+## gem gives each beat is shared over the shoves that fall in it; over time
+## every ball gets its fifth.
 ##
 ## The tablet has no sockets and cannot be rewritten, but it can be read,
 ## and set off again like any other written spell.
@@ -151,7 +154,7 @@ func _ready() -> void:
 	var reserve := Reserve.new()
 	reserve.name = "Reserve"
 	reserve.gem = true
-	reserve.limit = 5.0  # four planets and a moon, one mana each, every beat
+	reserve.limit = 5.0  # four planets and a moon: on average one mana each, every beat
 	reserve.gem_size = 0.14
 	reserve.position = Vector3(0.32, PEDESTAL.y + 0.16, -0.3)
 	add_child(reserve)

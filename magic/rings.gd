@@ -10,13 +10,14 @@ extends Node3D
 ## to the little one: held out in turn they count in binary, up to 15. They
 ## give once to each spell. A spell that lasts gets nothing more from them.
 ##
-## The rings of the other hand hold 1 each and are for what lasts. A loop
-## or a trigger takes the free ones that are held out as it begins, and
-## from then on they are its own: they fill for it again every beat, and no
-## other spell gets anything from them. It goes on for as long as one of
-## them stays out. Curl the finger and the ring is free again; curl the
-## last and the spell ends. A lasting spell cast with none of them free ends
-## after its first round, and a trigger is not left at all.
+## The rings of the other hand hold 1 each and are for what lasts. A spell
+## that goes on past its first beat, or a trigger, takes the free ones that
+## are held out as it begins to last, and from then on they are its own:
+## they fill for it again every beat, and no other spell gets anything from
+## them. It goes on for as long as one of them stays out. Curl the finger
+## and the ring is free again; curl the last and the spell ends. A spell
+## with none of them free ends with its first beat, and a trigger is not
+## left at all.
 ##
 ## Every ring fills from empty in a beat.
 

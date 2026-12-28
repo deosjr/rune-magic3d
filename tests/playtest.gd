@@ -1,8 +1,13 @@
 extends SceneTree
 ## Scripted playthrough: checks that every room teaches and can be solved the
 ## intended way. Run with:
-##   godot --headless --path . -s res://tests/playtest.gd
+##   godot --headless --fixed-fps 60 --path . -s res://tests/playtest.gd
 ## Exits with the number of failed checks.
+##
+## With --fixed-fps the game does not wait for the clock, and the run takes
+## well under a minute. Without it everything happens in real time and it
+## takes about a quarter of an hour; the results are the same. Nothing in
+## the game may go by the clock on the wall, or the two would differ.
 
 const Runes := preload("res://magic/runes.gd")
 const Voice := preload("res://magic/voice.gd")
@@ -390,7 +395,7 @@ func _run() -> void:
 			player.indicated() == tablet and player.target == orrery and tablet._aimed)
 	r = Spell.cast(runes("zu beh em"), player, player)
 	await frames(30)
-	check("a copy told to draw on you goes one round and ends: no ring of yours keeps it going",
+	check("a copy told to draw on you goes on for a beat's worth of runes and ends: no ring of yours keeps it going",
 			not r.running and r.ran_dry and r.ok())
 	for finger in 4:
 		flow(finger, true)
@@ -680,16 +685,19 @@ func _run() -> void:
 	r = Spell.cast(runes("zu mu"), player, player)
 	check("and the origin", r.fizzled)
 	spell("let again ku begin em zu again end zu again")
+	check("a spell may evaluate thirty-two runes in a beat", Spell.BUDGET == 32)
 	r = Spell.cast(slate.spell(), player, player)
-	check("a spell that casts itself comes round once and ends there: no ring of yours keeps it going",
-			not r.running and r.ok() and r.ran_dry and r.shown.size() == 1)
+	# Four runes to set up, then four a round: seven rounds fit in the first beat.
+	check("a spell that casts itself runs a beat's worth of runes at once and ends there: no ring of yours keeps it going",
+			not r.running and r.ok() and r.ran_dry and r.shown.size() == 7)
 	flow(0, true)
 	r = Spell.cast(slate.spell(), player, player)
-	check("with a finger of the other hand out, its ring keeps the spell going",
-			r.running and rings.busy(4) and rings.feeding() == 1)
+	check("with a finger of the other hand out, the spell is suspended, and that ring keeps it going",
+			r.running and r.shown.size() == 7 and rings.busy(4) and rings.feeding() == 1)
 	await frames(40)
 	print("    rounds in forty frames: %d" % r.shown.size())
-	check("it goes one round to a beat", r.running and r.ok() and r.shown.size() >= 3 and r.shown.size() <= 4)
+	check("a beat later it goes on where it stopped, eight rounds of four runes to a beat",
+			r.running and r.ok() and r.shown.size() == 23)
 	var newer = Spell.cast(runes("em"), player, player)
 	await frames(40)
 	check("another cast does not end it", r.running and newer.ok() and not newer.running)
@@ -815,17 +823,22 @@ func _run() -> void:
 	r = Spell.cast(runes("begin let target em shu target end shu target"), player, player)
 	check("the name is gone once the body is done", r.fizzled and pulses(r) == 1)
 
-	# A loop of your own, and the rings that keep it going.
+	# A loop of your own, and the rings that keep it going. Four runes set it
+	# up and a round is five, so about six rounds fit in a beat.
 	strength(3)
 	flow(0, true)
 	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
-	check("a quoted spell can cast itself by its name: the first round happens at once, with all your fingers have",
-			r.running and shares(r) == [4.0])
-	await frames(40)
-	print("    a loop's shoves had: %s" % str(shares(r)))
-	check("it comes round once a beat, and from then on only the other hand's ring gives: one a round",
-			r.running and r.ok() and shares(r).size() >= 3 and shares(r).size() <= 4
-			and about(shares(r).slice(1), [1.0, 1.0, 1.0].slice(0, shares(r).size() - 1)))
+	print("    a loop's shoves in its first beat had: %s" % str(shares(r)))
+	check("a quoted spell can cast itself by its name: a beat's worth of rounds happen at once, sharing all your fingers have",
+			r.running and shares(r).size() == 6 and absf(r.spent - 4.0) < 0.001
+			and about(shares(r), [4.0 / 6, 4.0 / 6, 4.0 / 6, 4.0 / 6, 4.0 / 6, 4.0 / 6]))
+	var loop_spent: float = r.spent
+	var loop_shoves: int = shares(r).size()
+	await frames(20)
+	print("    and in its second: %s" % str(shares(r).slice(loop_shoves)))
+	check("a beat later it goes on, and from then on only the other hand's ring gives: one a beat, shared over that beat's shoves",
+			r.running and r.ok() and absf(r.spent - loop_spent - 1.0) < 0.05
+			and shares(r).size() - loop_shoves >= 6 and shares(r).size() - loop_shoves <= 7)
 	check("that ring is the loop's own, and the counting hand is free for other spells",
 			rings.busy(4) and not rings.busy(0) and rings.levels[1] == 2.0)
 	strength(3)
@@ -834,12 +847,15 @@ func _run() -> void:
 			aside.ok() and aside.spent == 3.0)
 	flow(1, true)
 	var nested = Spell.cast(runes("let round ku begin zu round shu em end zu round"), player, player)
-	check("a spell that casts itself before it is done nests until it fizzles",
-			nested.fizzled and not nested.running and pulses(nested) == 0)
+	check("a spell that casts itself before it is done nests, a beat's worth at a time, kept by the free ring",
+			nested.running and not nested.fizzled and rings.busy(5))
+	await frames(120)
+	check("until it is nested too deep and fizzles, with nothing shoved",
+			nested.fizzled and not nested.running and pulses(nested) == 0 and not rings.busy(5))
 	check("and the loop went on beside it", r.running and r.ok())
 	var other_loop = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
 	await frames(20)
-	check("a other_loop loop takes the free ring that is out, not the first one's",
+	check("a second loop takes the free ring that is out, not the first one's",
 			other_loop.running and rings.bound[4] != rings.bound[5] and rings.busy(5) and rings.feeding() == 2)
 	flow(1, false)
 	await frames(20)
@@ -856,16 +872,32 @@ func _run() -> void:
 	flow(3, true)
 	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
 	await frames(40)
+	loop_spent = r.spent
+	await frames(16)
+	check("a loop begun with two fingers out has two a beat", r.running and absf(r.spent - loop_spent - 2.0) < 0.1)
 	flow(0, false)
 	await frames(40)
-	check("a loop begun with two fingers out goes on while either stays out", r.running and rings.busy(7))
-	var rounds_before := shares(r).size()
-	await frames(20)
-	check("on the one ring left it shoves half as hard", shares(r).size() > rounds_before
-			and about([shares(r)[-1], shares(r)[2]], [1.0, 2.0]))
+	check("it goes on while either stays out", r.running and rings.busy(7) and not rings.busy(4))
+	loop_spent = r.spent
+	await frames(16)
+	check("on the one ring left it has one a beat", r.running and absf(r.spent - loop_spent - 1.0) < 0.1)
 	flow(3, false)
 	await frames(20)
 	check("and ends when the last is curled", not r.running and r.ran_dry and r.ok())
+	rest()
+	# A spell that does not loop but is longer than a beat's worth lasts too.
+	var long_spell: Array[StringName] = []
+	for i in 40:
+		long_spell.append(Runes.CASTER)
+	r = Spell.cast(long_spell, player, player)
+	check("a spell of forty runes is cut off after thirty-two if no ring keeps it",
+			not r.running and r.ran_dry and r.shown.size() == 32)
+	flow(0, true)
+	r = Spell.cast(long_spell, player, player)
+	check("with a ring to keep it, it is suspended there", r.running and r.shown.size() == 32)
+	await frames(20)
+	check("and finishes a beat later, letting go of the ring",
+			not r.running and r.ok() and not r.ran_dry and r.shown.size() == 40 and not rings.busy(4))
 	rest()
 
 	# Many lasting spells on one gem: a statue's, here.
@@ -895,7 +927,7 @@ func _run() -> void:
 	check("a thing with no reserve can cast, but its shoves come to nothing",
 			r.ok() and pulses(r) == 0 and r.ran_dry and r.spent == 0.0)
 	r = Spell.cast(runes("let again ku zu again zu again"), player, door2)
-	check("and nothing keeps a loop from it going", not r.running and r.ran_dry and r.ok())
+	check("and nothing keeps a loop from it going past its first beat", not r.running and r.ran_dry and r.ok())
 	strength(1)
 	r = Spell.cast(runes("zu ku shu em em"), player, player)
 	check("cast can be told what to draw on", r.ok() and pulses(r) == 1)
@@ -1079,13 +1111,13 @@ func _run() -> void:
 	# The other way about: looking away while it is said, and at the door at the end.
 	spell("nu shu beh em")
 	await look_at_point(wall3)
-	var began := Time.get_ticks_msec()
+	var began := Engine.get_physics_frames()  # game time: the run may go faster than the clock
 	player.cast()
 	await until_saying(3)
 	check("the door has not moved yet", door3.rotation.y == 0.0)
 	await look_at_point(door3.magic_center())
 	await until_said()
-	print("    four runes took %.2f s to say" % ((Time.get_ticks_msec() - began) / 1000.0))
+	print("    four runes took %.2f s to say" % ((Engine.get_physics_frames() - began) / 60.0))
 	await frames(90)
 	check("what you point at when the last rune has been said is what the spell acts on, wherever you looked before",
 			player.last_cast.ok() and door3.is_open())

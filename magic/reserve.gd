@@ -8,11 +8,12 @@ extends Node3D
 ## until it has filled again.
 ##
 ## A gem fills by itself, by default from empty in exactly a beat, so a
-## spell that goes round once a beat finds it full every time, and two such
+## spell that goes on beat after beat finds it full every time, and two such
 ## spells on one gem get as much between them as one would alone. One that does not fill at all is
 ## a charge: what is in it is all there will be.
 ##
-## A spell that lasts, a loop or a trigger, is kept going by a gem, and a
+## A spell that lasts, one that goes on past its first beat or a trigger, is
+## kept going by a gem, and a
 ## gem keeps only a few going at once. Snuffing a gem empties it and ends
 ## every spell it was keeping going; it goes on filling afterwards.
 ##

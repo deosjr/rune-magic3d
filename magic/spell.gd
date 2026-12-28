@@ -33,17 +33,23 @@ extends RefCounted
 ## draw on a shove does nothing at all. That is no fizzle, and the rest of
 ## the spell goes on: evaluating, casting, writing and stopping are free.
 ##
-## To share it out, a spell holds its shoves back until it knows them all:
-## until it ends, or until it comes round. A cast in the last place of a
-## spell replaces that spell instead of nesting in it, and a spell comes
-## round when by that it becomes a spell it has been before: that is a
-## loop, and it can go on for ever. A spell that casts itself anywhere else
-## nests, and nesting that never ends fizzles. Coming round takes a beat, so a
-## loop goes one round to a beat, each round with what its reserve has by
-## then. A spell that takes a beat is a lasting one, and has to be kept
-## going by its reserve: a thing with none cannot loop, a charge that is
-## spent ends it, and rings keep it going only while its finger is held
-## out. Quoted runes are nothing until they are cast.
+## Time comes from a budget. A spell may evaluate so many runes in a beat,
+## quoted ones not counted until they are cast. When it has used them up it
+## is suspended right where it is, and goes on a beat later with as many
+## again. Nothing else paces a spell, so a loop needs no rule of its own: a
+## spell that casts itself for ever simply never comes to an end, a beat's
+## worth of runes at a time, and a shorter round goes round more often. A
+## cast in the last place of a spell replaces that spell instead of nesting
+## in it, so such a loop does not pile up; a spell that casts itself
+## anywhere else nests, and nesting too deep fizzles.
+##
+## To share its mana out, a spell holds its shoves back until it knows them
+## all: until it ends or is suspended. So all a spell shoves within one beat
+## shares one draw on its reserve, and going round more often in a beat
+## shoves no harder. A spell that has been suspended is a lasting one, and
+## has to be kept going by its reserve: a thing with none cannot go on past
+## its first beat, a charge that is spent ends it, and rings keep it going
+## only while its finger is held out.
 ##
 ## Two runes can take one more argument or leave it out. Cast can be told
 ## what to draw on: if what comes right after its spell names a thing (this,
@@ -122,7 +128,8 @@ const Runes := preload("res://magic/runes.gd")
 const Things := preload("res://magic/things.gd")
 const Effects := preload("res://magic/effects.gd")
 
-const BEAT := 0.25             ## How long a spell takes to come round (s).
+const BEAT := 0.25             ## How long a suspended spell waits before it goes on (s).
+const BUDGET := 32             ## Runes a spell may evaluate in one beat.
 const MAX_DEPTH := 32          ## Casts nested inside one another before it fizzles.
 const INSCRIBE_RANGE := 4.0    ## How far from its origin a spell can be written (m).
 const PUSH_SPEED := 8.0        ## m/s a shove gives a thing for each mana it gets, over the thing's weight.
@@ -168,7 +175,7 @@ class Result:
 	var shown: Array[Dictionary] = []
 	var stage: Node  ## Where effects are drawn.
 	var fizzled := false
-	var running := false  ## Still going: a loop between two rounds.
+	var running := false  ## Still going: suspended until its next beat.
 	var ran_dry := false  ## A shove of it found nothing to draw on, or it ended because nothing kept it going.
 	var stopped := false  ## Ended because its reserve was snuffed.
 	var acted := false    ## Whether anything came of it: an effect on something, a trigger left, a thing named.
@@ -190,8 +197,9 @@ class Process:
 	var pending: Array[Array] = []  ## Shoves held back to be shared out: the effect, the thing and the reserve of each.
 	var names := {}    ## What let has bound, for as long as its body runs.
 	var depth := 0
+	var steps := BUDGET  ## Runes it may still evaluate in this beat.
 	var halted := false  ## Fizzled, or come to an end.
-	var waited := false  ## Whether it ever took a beat.
+	var waited := false  ## Whether it was ever suspended.
 	var result: Result
 
 
@@ -203,7 +211,6 @@ var _caster: Node3D
 var _origin: Node3D
 var _pos := 0
 var _quiet := false  ## While a noun is evaluated that should not flash.
-var _chain := {}     ## The spells this one has been, by replacing itself, since it last took a beat.
 
 
 ## Casts [param runes] with the given context, on the origin's reserve or
@@ -250,7 +257,6 @@ static func _run(proc: Process, runes: Array[StringName], caster: Node3D,
 	frame._runes = runes
 	frame._caster = caster
 	frame._origin = origin
-	frame._chain[_key(runes, origin)] = true
 	return await frame._statements()
 
 
@@ -263,6 +269,9 @@ func _statements() -> Variant:
 	while _pos < end and not _proc.halted:
 		var rune := _runes[_pos]
 		var last := _end_of(_pos) == end
+
+		if last and rune in [Runes.BEGIN, Runes.LET, Runes.CAST] and not await _step():
+			break
 
 		if last and rune == Runes.BEGIN:
 			_pos += 1
@@ -307,12 +316,6 @@ func _statements() -> Variant:
 				_proc.fed_by.erase(_proc.reserve)
 				_proc.lasting.erase(_proc.reserve)
 			_proc.reserve = reserve
-			var key := _key(next_runes, next_origin)
-			if _chain.has(key):  # it has been this spell before: it comes round
-				if not await _beat():
-					break
-				_chain.clear()
-			_chain[key] = true
 			if spell is Node3D:
 				Things.show_cast(spell, true)
 				if next_origin != _origin:
@@ -335,6 +338,8 @@ func _statements() -> Variant:
 func _eval() -> Variant:
 	if _pos >= _runes.size():
 		return _fizzle()
+	if not await _step():
+		return null
 	var rune := _runes[_pos]
 	_pos += 1
 
@@ -625,18 +630,26 @@ func _quote_into(out: Array[StringName]) -> bool:
 	return true
 
 
-## What a spell is told apart by, to know when it comes round: what it
-## says and the thing it runs from.
-static func _key(runes: Array[StringName], origin: Node3D) -> String:
-	return "%d:%d" % [runes.hash(), origin.get_instance_id() if is_instance_valid(origin) else 0]
+## Counts one rune against what the cast may evaluate this beat. When
+## that is used up the cast is suspended first, and goes on a beat later
+## with a full budget. Returns false if the cast came to an end instead.
+func _step() -> bool:
+	if _proc.halted:
+		return false
+	if _proc.steps <= 0:
+		if not await _beat():
+			return false
+		_proc.steps = BUDGET
+	_proc.steps -= 1
+	return true
 
 
-## Lets a beat go by, as coming round takes: what was to be shoved is
-## shoved first, and from here on the cast is a lasting one, kept going by
-## the reserve in use. Returns false if the cast came to an end instead:
-## there is no reserve to keep it going, or that one is keeping all it can,
-## or it has nothing more to keep it going with, or a reserve the cast drew
-## on was snuffed.
+## Suspends the cast for a beat: what was to be shoved is shoved first, and
+## from here on the cast is a lasting one, kept going by the reserve in
+## use. Returns false if the cast came to an end instead: there is no
+## reserve to keep it going, or that one is keeping all it can, or it has
+## nothing more to keep it going with, or a reserve the cast drew on was
+## snuffed.
 func _beat() -> bool:
 	_settle(_proc)
 	if _proc.halted:
