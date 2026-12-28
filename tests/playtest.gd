@@ -274,13 +274,16 @@ func _run() -> void:
 	slate = player.slate
 	var rings = player.rings
 	check("you have a ring on each finger of one hand, shown on screen, and start with its index finger held out",
-			rings == player.get_node("Reserve") and slate.reserve == rings and rings.COUNT == 4
-			and rings.out == [true, false, false, false] and rings.strength() == 1.0)
+			rings == player.get_node("Reserve") and slate.reserve == rings
+			and rings.owned == [true, true, true, true, false, false, false, false]
+			and rings.out.slice(0, 4) == [true, false, false, false] and rings.strength() == 1.0)
 	check("the rings hold 1, 2, 4 and 8, and are told apart by four colours, not by size",
-			rings.SIZES == [1.0, 2.0, 4.0, 8.0] and rings.COLORS.size() == 4
+			rings.SIZES.slice(0, 4) == [1.0, 2.0, 4.0, 8.0] and slate._shown_rings() == [0, 1, 2, 3]
 			and rings.COLORS[0].r > 0.8 and rings.COLORS[1].b > 0.8 and rings.COLORS[3].g > 0.8
 			and rings.COLORS[2].r > 0.8 and rings.COLORS[2].g > 0.8)
-	check("the other hand has four fingers and no rings", player.bare == [true, true, true, true])
+	check("the other hand has four fingers and no rings yet: there is a place on each for a ring twice the last",
+			rings.out.slice(4) == [true, true, true, true] and rings.SIZES.slice(4) == [16.0, 32.0, 64.0, 128.0]
+			and rings.counted() == 1)
 	rest()
 
 	print("Hub")
@@ -302,7 +305,7 @@ func _run() -> void:
 			marks += 1
 	check("its spell names the four planets by marks, one of them twice",
 			marks == 5 and Runes.marked(tablet.runes[5]) == inner
-			and Runes.marked(tablet.runes[19]) == third_slot)
+			and Runes.marked(tablet.runes[17]) == third_slot)
 	check("it gives one round a name and ends by casting it",
 			tablet.runes[0] == &"let" and Runes.is_name(tablet.runes[1])
 			and tablet.runes[-2] == &"cast" and tablet.runes[-1] == tablet.runes[1])
@@ -351,12 +354,12 @@ func _run() -> void:
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	check("you start facing the orrery", player.indicated() == orrery)
 	var r = Spell.cast(runes("rit beh ku shu beh"), player, player)
-	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 25)
-	check("it has a gemstone, and its own gem is tapped for casting its moon's planet",
-			orrery.get_node("Reserve").gem and Array(tablet.runes.slice(16, 20))
-			== [&"tap", &"origin", &"cast", Runes.mark(third_slot)])
+	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 23)
+	check("it has a gemstone, and its moon's planet is cast by the orrery itself, so on that gem",
+			orrery.get_node("Reserve").gem and Array(tablet.runes.slice(16, 18))
+			== [&"cast", Runes.mark(third_slot)])
 	player.read()
-	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 25)
+	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 23)
 	for pressed in [true, false]:
 		var any_key := InputEventKey.new()
 		any_key.physical_keycode = KEY_Q
@@ -398,12 +401,12 @@ func _run() -> void:
 	check("aimed at its tablet, what you indicate is the inscription, and it brightens",
 			player.indicated() == tablet and player.target == orrery and tablet._aimed)
 	strength(0)
-	r = Spell.cast(runes("tap em zu beh"), player, player)
+	r = Spell.cast(runes("zu beh"), player, player)
 	await frames(30)
-	check("a copy cast with your rings tapped for it is your spell, not the orrery's: with your hand a fist nothing keeps it, and it ends with its first beat",
+	check("a copy cast by you is your spell, not the orrery's: with your hand a fist nothing keeps it or pays for it, and it ends with its first beat",
 			not r.running and r.ran_dry and r.ok() and gem.feeding() == 2)
 	strength(15)
-	r = Spell.cast(runes("tap em zu beh"), player, player)
+	r = Spell.cast(runes("zu beh"), player, player)
 	was = [third.angle()]
 	await frames(120)
 	var driven: float = third.angle() - was[0]
@@ -413,11 +416,11 @@ func _run() -> void:
 	await snuff()
 	was = [third.angle()]
 	await frames(120)
-	print("    with a copy that taps your rings: %.2f rad; after your rings are snuffed: %.2f rad"
+	print("    with a copy cast on your rings: %.2f rad; after your rings are snuffed: %.2f rad"
 			% [driven, third.angle() - was[0]])
 	check("it makes the orrery turn faster, until your rings are snuffed",
 			driven > slow * 1.2 and not mine.running and mine.stopped and mine.ok()
-			and third.angle() - was[0] < slow * 1.3 and rings.feeding() == 0)
+			and third.angle() - was[0] < slow * 1.5 and rings.feeding() == 0)
 	rest()
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	r = Spell.cast(runes("stop beh"), player, player)
@@ -429,14 +432,23 @@ func _run() -> void:
 			r.ok() and gem.feeding() == 0 and third.angle() - was[0] < 0.02)
 	check("away from the tablet it is no longer lit", not tablet._aimed)
 	await look_at_point(tablet.global_position)
+	strength(5)
 	r = Spell.cast(runes("zu beh"), player, player)
 	await frames(240)
 	was = [third.angle()]
 	await frames(120)
-	print("    cast again: %.2f rad in two seconds" % (third.angle() - was[0]))
-	check("cast again, it turns as before",
-			gem.feeding() == 1 and third.angle() - was[0] > slow * 0.7
+	print("    cast again by you, on five fingers: %.2f rad in two seconds" % (third.angle() - was[0]))
+	check("cast again by you, it is your spell: your rings keep it going and pay for it, and it turns as fast as they give",
+			r.running and gem.feeding() == 0 and rings.feeding() == 1 and third.angle() - was[0] > slow * 0.7
 			and third.angle() - was[0] < slow * 1.3)
+	await snuff()
+	rest()
+	tablet.fire(orrery)
+	await frames(240)
+	was = [third.angle()]
+	await frames(120)
+	check("set going by the orrery itself, it turns on its own gem as before",
+			gem.feeding() == 1 and third.angle() - was[0] > slow * 0.7 and third.angle() - was[0] < slow * 1.3)
 
 	await teleport(hub + Vector3(1.5, 0.0, 0.0))
 	player.rotation.y = -PI / 2.0  # east
@@ -654,6 +666,8 @@ func _run() -> void:
 	player.cast_now()
 	await frames(90)
 	check("cast this at its inscription has the statue shove the door open", door1.is_open())
+	check("it has no gem: the shove was paid for by the one finger you hold out",
+			statue1.get_node_or_null("Reserve") == null and rings.strength() == 1.0)
 	spell("shu beh")
 
 	print("Room 2: a statue shoves you, then push the door")
@@ -915,27 +929,32 @@ func _run() -> void:
 			not r.running and r.ok() and not r.ran_dry and r.shown.size() == 40 and rings.feeding() == 0)
 	rest()
 
-	# Many lasting spells on one gem: a statue's, here.
-	var gem1 = statue1.get_node("Reserve")
+	# Many lasting spells on one gem: that of the second room's statue,
+	# which keeps the statue's own trigger going already.
+	var gem_many = statue2.get_node("Reserve")
 	var loops := []
-	for i in 8:
-		loops.append(Spell.cast(runes("let again ku zu again zu again"), player, statue1))
-	var ninth = Spell.cast(runes("let again ku zu again zu again"), player, statue1)
-	check("a gem keeps eight lasting spells going at once and no more",
-			ninth.fizzled and gem1.feeding() == 8)
-	var passing = Spell.cast(runes("mu"), player, statue1)
+	for i in 7:
+		loops.append(Spell.cast(runes("let again ku zu again zu again"), player, statue2))
+	var ninth = Spell.cast(runes("let again ku zu again zu again"), player, statue2)
+	check("a gem keeps eight lasting spells going at once and no more: here its trigger and seven loops",
+			ninth.fizzled and gem_many.feeding() == 8)
+	var passing = Spell.cast(runes("mu"), player, statue2)
 	check("a spell that does not last needs no keeping: it still goes through", passing.ok() and not passing.running)
 	await frames(60)
 	var all_fed := true
 	for loop in loops:
 		all_fed = all_fed and loop.running
-	check("all eight go on", all_fed)
-	gem1.snuff()
+	check("all seven go on", all_fed)
+	gem_many.snuff()
 	await frames(30)
 	all_fed = false
 	for loop in loops:
 		all_fed = all_fed or loop.running
-	check("snuffed, all of them end", not all_fed and gem1.feeding() == 0)
+	check("snuffed, all of them end, the trigger too", not all_fed and gem_many.feeding() == 0
+			and statue2.get_meta(Spell.WATCHING, 0) == 0)
+	Spell.cast(statue2.get_node("Trigger").runes, statue2, statue2)
+	await frames(5)
+	check("the statue's carved line, cast by the statue, arms it again", statue2.get_meta(Spell.WATCHING, 0) == 1)
 
 	print("  Reserves")
 	r = Spell.cast(runes("shu em"), player, door2)
@@ -1057,7 +1076,7 @@ func _run() -> void:
 	r = Spell.cast(runes("tap beh"), player, player)
 	check("tap with nothing to do fizzles", r.fizzled)
 	await frames(20)
-	var two_statues: Array[Node3D] = [statue1, statue2]
+	var two_statues: Array[Node3D] = [statue2, main.get_node("Lessons/Room3Statue")]
 	var tap_both: Array[StringName] = [Runes.TAP, Runes.mark_all(two_statues), Runes.PUSH, Runes.CASTER]
 	strength(1)
 	r = Spell.cast(tap_both, player, player)
@@ -1464,36 +1483,47 @@ func _run() -> void:
 	await frames(90)
 	check("door on the ledge opens", door6.is_open())
 
-	print("Room 7: cast")
-	var statue7 = main.get_node("Lessons/Room7Statue")
-	var insc7 = statue7.get_node("Inscription")
-	check("statue carries negate push caster", Array(insc7.runes) == draw_caster)
-	await teleport(room(7) + across)
-	await look_at_point(chest(statue7))
-	check("player indicates the statue", player.indicated() == statue7.get_node("Inscription"))
-	check("it stares at the sky and sees nothing", statue7.indicated() == null)
+	print("Room 8: cast")
+	var statue8 = main.get_node("Lessons/Room8Statue")
+	var insc8 = statue8.get_node("Inscription")
+	check("statue carries negate push caster", Array(insc8.runes) == draw_caster)
+	await teleport(room(8) + across)
+	await look_at_point(chest(statue8))
+	check("player indicates the statue", player.indicated() == statue8.get_node("Inscription"))
+	check("it stares at the sky and sees nothing", statue8.indicated() == null)
 	r = Spell.cast(runes("rit beh ku shu beh"), player, player)
-	check("it is carved in: writing on it fizzles", r.fizzled and Array(insc7.runes) == draw_caster)
-	await look_at_point(main.get_node("Lessons/Room7Door").magic_center())
+	check("it is carved in: writing on it fizzles", r.fizzled and Array(insc8.runes) == draw_caster)
+	await look_at_point(main.get_node("Lessons/Room8Door").magic_center())
 	await set_off()
 	await frames(60)
-	check("cast this at the door only fizzles", player.global_position.distance_to(room(7) + across) < 0.5)
-	await look_at_point(statue7.magic_center())
+	check("cast this at the door only fizzles", player.global_position.distance_to(room(8) + across) < 0.5)
+	await look_at_point(statue8.magic_center())
 	r = Spell.cast(runes("zu beh"), player, player)
 	await frames(60)
 	check("cast this at the statue's head fizzles too: only its inscription can be cast",
-			player.indicated() == statue7 and r.fizzled
-			and player.global_position.distance_to(room(7) + across) < 0.5)
-	await look_at_point(chest(statue7))
-	var far: float = player.global_position.distance_to(statue7.global_position)
+			player.indicated() == statue8 and r.fizzled
+			and player.global_position.distance_to(room(8) + across) < 0.5)
+	await look_at_point(chest(statue8))
+	var far: float = player.global_position.distance_to(statue8.global_position)
+	rest()
 	await set_off()
 	await frames(90)
-	print("    dragged from %.2f m to %.2f m" % [far, player.global_position.distance_to(statue7.global_position)])
-	check("cast this at the statue from across the room only drags you toward it",
-			not on_ledge(low) and player.global_position.distance_to(statue7.global_position) < far - 1.0)
+	print("    with one finger, tugged from %.2f m to %.2f m" % [far, player.global_position.distance_to(statue8.global_position)])
+	check("cast this at its inscription with one finger out only tugs at you: whoever casts a spell pays for it",
+			not on_ledge(low) and player.global_position.distance_to(statue8.global_position) > far - 1.0
+			and player.global_position.distance_to(statue8.global_position) < far - 0.02)
+	await teleport(room(8) + across)
+	await look_at_point(chest(statue8))
+	strength(8)
+	await set_off()
+	await frames(90)
+	print("    with eight, dragged from %.2f m to %.2f m" % [far, player.global_position.distance_to(statue8.global_position)])
+	check("with eight held out, from across the room it drags you toward it",
+			not on_ledge(low) and player.global_position.distance_to(statue8.global_position) < far - 2.5)
 	for start in [under, beside]:
-		await teleport(room(7) + start)
-		await look_at_point(chest(statue7))
+		await teleport(room(8) + start)
+		await look_at_point(chest(statue8))
+		strength(8)
 		await set_off()
 		await frames(150)
 		check("from underneath at %s it brings you up" % start, on_ledge(low))
@@ -1501,14 +1531,14 @@ func _run() -> void:
 	# checked: it is what the pace of speaking has to be judged by.
 	print("  Piling one cast on another")
 	# Without its trigger, so that nothing but the casts counted here moves you.
-	statue7.get_node("Reserve").snuff()
+	statue8.get_node("Reserve").snuff()
 	await frames(5)
-	check("snuffed, the statue is disarmed for the measurement", statue7.get_meta(Spell.WATCHING, 0) == 0)
+	check("snuffed, the statue is disarmed for the measurement", statue8.get_meta(Spell.WATCHING, 0) == 0)
 	for way in ["once, spoken", "twice, at once and a second later (the rule before)",
 			"twice, spoken one after the other"]:
-		statue7.get_node("Reserve").level = statue7.get_node("Reserve").limit
-		await teleport(room(7) + under)
-		await look_at_point(chest(statue7))
+		strength(8)
+		await teleport(room(8) + under)
+		await look_at_point(chest(statue8))
 		slate.write(1, "zu beh")
 		slate.select(1)
 		peak = 0.0
@@ -1517,13 +1547,13 @@ func _run() -> void:
 			if way.contains("rule before"):
 				player.cast_now()
 				for i in (60 if n == 0 else 0):
-					face(chest(statue7))
+					face(chest(statue8))
 					await physics_frame
 					peak = maxf(peak, player.global_position.y)
 			else:
 				player.cast()
 				while player.saying >= 0:
-					face(chest(statue7))
+					face(chest(statue8))
 					await physics_frame
 					peak = maxf(peak, player.global_position.y)
 		for i in 150:
@@ -1531,122 +1561,122 @@ func _run() -> void:
 			peak = maxf(peak, player.global_position.y)
 		slate.select(0)
 		print("    %s: feet reach %.2f m%s" % [way, peak - 0.9, capped(peak)])
-	Spell.cast(statue7.get_node("Trigger").runes, statue7, statue7)
+	Spell.cast(statue8.get_node("Trigger").runes, statue8, statue8)
 	await frames(5)
-	check("and armed again after it", statue7.get_meta(Spell.WATCHING, 0) == 1)
-	var gem7 = statue7.get_node("Reserve")
-	check("the statue has a gemstone to draw on", gem7 != null and gem7.gem)
+	check("and armed again after it", statue8.get_meta(Spell.WATCHING, 0) == 1)
+	var gem8 = statue8.get_node("Reserve")
+	check("the statue has a gemstone to draw on", gem8 != null and gem8.gem)
 	check("it holds eight, a person's weight, and is drawn the size that goes with that",
-			gem7.limit == 8.0 and absf(gem7.gem_size - 0.14) < 0.001 and player.magic_weight() == 8.0)
-	gem7.level = 0.0
-	gem7.refill = 0.0
-	await teleport(room(7) + under)
-	await look_at_point(chest(statue7))
-	r = Spell.cast(runes("zu beh"), player, player)
-	await frames(60)
-	check("with its gem empty, its spell goes through and its shove comes to nothing, without a fizzle",
-			not r.running and r.ok() and r.ran_dry and not on_ledge(low))
-	rest()
-	r = Spell.cast(runes("tap em zu beh"), player, player)
-	await frames(150)
-	check("with your rings tapped for it, one finger's worth does not lift you",
-			r.ok() and not r.running and r.spent == 1.0 and not on_ledge(low))
-	await teleport(room(7) + under)
-	await look_at_point(chest(statue7))
+			gem8.limit == 8.0 and absf(gem8.gem_size - 0.14) < 0.001 and player.magic_weight() == 8.0)
+	gem8.level = 0.0
+	gem8.refill = 0.0
+	await teleport(room(8) + under)
+	await look_at_point(chest(statue8))
 	strength(8)
-	r = Spell.cast(runes("tap em zu beh"), player, player)
+	r = Spell.cast(runes("zu beh"), player, player)
 	await frames(150)
-	check("with the little finger out, eight, it brings you up as its own gem would",
+	check("its own gem has no part in a cast of yours: with that gem empty, your eight bring you up all the same",
 			r.ok() and not r.running and r.spent == 8.0 and on_ledge(low))
-	# A known way to more than any gem here gives, measured and not checked:
-	# a statue's pull paid for with every finger of the counting hand.
-	await teleport(room(7) + under)
-	await look_at_point(chest(statue7))
+	# Measured, not checked: the statue's pull on every ring you start with.
+	await teleport(room(8) + under)
+	await look_at_point(chest(statue8))
 	strength(15)
-	r = Spell.cast(runes("tap em zu beh"), player, player)
+	r = Spell.cast(runes("zu beh"), player, player)
 	peak = 0.0
 	for i in 150:
 		await physics_frame
 		peak = maxf(peak, player.global_position.y)
-	print("    the statue's pull, its own gem empty, on all four counting fingers, fifteen: feet reach %.2f m%s"
-			% [peak - 0.9, capped(peak)])
-	rest()
-	gem7.refill = gem7.limit / gem7.FILL_TIME
-	var door7 = main.get_node("Lessons/Room7Door")
-	await teleport(room(7) + Vector3(0.0, low + 1.0, -4.0))
-	await look_at_point(door7.magic_center())
-	spell("shu beh")
-	player.cast_now()
-	await frames(90)
-	check("door on the ledge opens", door7.is_open())
-
-	print("Room 8: caster and origin")
-	var statue8 = main.get_node("Lessons/Room8Statue")
-	var insc8 = statue8.get_node("Inscription")
-	await teleport(room(8) + beside)
+	print("    the statue's pull on all four of your rings, fifteen: feet reach %.2f m%s" % [peak - 0.9, capped(peak)])
+	gem8.refill = gem8.limit / gem8.FILL_TIME
+	gem8.level = gem8.limit
+	await teleport(room(8) + under)
 	await look_at_point(chest(statue8))
-	check("player indicates the statue", player.indicated() == statue8.get_node("Inscription"))
-	check("the statue has no eye: it points at nothing, and there is nothing in the room for it to point at",
-			not statue8.sighted and statue8.indicated() == null
-			and main.get_node("Lessons").get_node_or_null("Room8Shelf") == null)
-	await inscribe("nu shu mu")
-	r = Spell.cast(insc8.runes, player, statue8)
-	check("origin on the statue flashes the statue", r.shown[0].get("flash") == statue8)
-	await frames(30)
-	await set_off()
-	await frames(90)
-	check("drawing the origin in leaves you on the floor", not on_ledge(low))
-	await inscribe("nu shu beh")
-	r = Spell.cast(insc8.runes, player, statue8)
-	check("this on a statue with no eye is nothing: the spell goes through and does nothing",
-			r.ok() and not r.acted)
-	await set_off()
+	strength(1)
+	r = Spell.cast(runes("tap beh zu beh"), player, player)
 	await frames(150)
-	check("so drawing this in leaves you on the floor too", not on_ledge(low))
-	await look_at_point(chest(statue8))
-	await inscribe("nu shu em")
-	check("negate push caster is written on it", Array(insc8.runes) == draw_caster)
-	r = Spell.cast(runes("em"), player, statue8)
-	check("caster on the statue flashes you", r.shown[0].get("flash") == player)
-	await teleport(room(8) + across)
-	await look_at_point(chest(statue8))
-	await set_off()
-	await frames(90)
-	check("from across the room drawing the caster in only drags you", not on_ledge(low))
-	for start in [under, beside]:
-		await teleport(room(8) + start)
-		await look_at_point(chest(statue8))
-		await set_off()
-		var top8 := 0.0
-		for i in 150:
-			await physics_frame
-			top8 = maxf(top8, player.global_position.y - 0.9)
-		print("    from %s: feet reach %.1f m" % [start, top8])
-		check("from underneath at %s it brings you up, with one pull: nothing sets it off a second time" % start,
-				on_ledge(low) and top8 < 4.0)
+	check("its gem is there to be tapped: tap this, cast this has the statue's eight on top of your one, and brings you up",
+			r.ok() and r.spent == 9.0 and on_ledge(low))
+	rest()
 	var door8 = main.get_node("Lessons/Room8Door")
 	await teleport(room(8) + Vector3(0.0, low + 1.0, -4.0))
 	await look_at_point(door8.magic_center())
 	spell("shu beh")
 	player.cast_now()
 	await frames(90)
-	check("the door opens", door8.is_open())
+	check("door on the ledge opens", door8.is_open())
+
+	print("Room 9: caster and origin")
+	var statue9 = main.get_node("Lessons/Room9Statue")
+	var insc9 = statue9.get_node("Inscription")
+	await teleport(room(9) + beside)
+	await look_at_point(chest(statue9))
+	check("player indicates the statue", player.indicated() == statue9.get_node("Inscription"))
+	check("the statue has no eye: it points at nothing, and there is nothing in the room for it to point at",
+			not statue9.sighted and statue9.indicated() == null
+			and main.get_node("Lessons").get_node_or_null("Room9Shelf") == null)
+	await inscribe("nu shu mu")
+	r = Spell.cast(insc9.runes, player, statue9)
+	check("origin on the statue flashes the statue", r.shown[0].get("flash") == statue9)
+	await frames(30)
+	strength(8)
+	await set_off()
+	await frames(90)
+	check("drawing the origin in leaves you on the floor", not on_ledge(low))
+	await inscribe("nu shu beh")
+	r = Spell.cast(insc9.runes, player, statue9)
+	check("this on a statue with no eye is nothing: the spell goes through and does nothing",
+			r.ok() and not r.acted)
+	strength(8)
+	await set_off()
+	await frames(150)
+	check("so drawing this in leaves you on the floor too", not on_ledge(low))
+	await look_at_point(chest(statue9))
+	await inscribe("nu shu em")
+	check("negate push caster is written on it", Array(insc9.runes) == draw_caster)
+	r = Spell.cast(runes("em"), player, statue9)
+	check("caster on the statue flashes you", r.shown[0].get("flash") == player)
+	await teleport(room(9) + across)
+	await look_at_point(chest(statue9))
+	strength(8)
+	await set_off()
+	await frames(90)
+	check("from across the room drawing the caster in only drags you", not on_ledge(low))
+	for start in [under, beside]:
+		await teleport(room(9) + start)
+		await look_at_point(chest(statue9))
+		strength(8)
+		await set_off()
+		var top9 := 0.0
+		for i in 150:
+			await physics_frame
+			top9 = maxf(top9, player.global_position.y - 0.9)
+		print("    from %s: feet reach %.1f m" % [start, top9])
+		check("from underneath at %s it brings you up, with one pull: nothing sets it off a second time" % start,
+				on_ledge(low) and top9 < 4.0)
+	var door9 = main.get_node("Lessons/Room9Door")
+	await teleport(room(9) + Vector3(0.0, low + 1.0, -4.0))
+	await look_at_point(door9.magic_center())
+	spell("shu beh")
+	player.cast_now()
+	await frames(90)
+	rest()
+	check("the door opens", door9.is_open())
 
 	print("  Casting a slot")
 	var plate5 = main.get_node("Lessons/Room5Plate")
-	insc8.inscribe(runes("em"))
-	r = Spell.cast(runes("zu em"), statue8, plate5)
+	insc9.inscribe(runes("em"))
+	r = Spell.cast(runes("zu em"), statue9, plate5)
 	check("a thing with a spell written on it still cannot be cast", r.fizzled)
-	var by_mark: Array[StringName] = [Runes.CAST, Runes.mark(insc8)]
-	r = Spell.cast(by_mark, statue8, plate5)
+	var by_mark: Array[StringName] = [Runes.CAST, Runes.mark(insc9)]
+	r = Spell.cast(by_mark, statue9, plate5)
 	check("a cast slot runs from the thing it is on, caused by what cast it",
 			r.ok() and r.shown.back().get("flash") == plate5)
 
-	print("Room 9: a longer spell")
-	var statue9 = main.get_node("Lessons/Room9Statue")
+	print("Room 10: a longer spell")
+	var statue10 = main.get_node("Lessons/Room10Statue")
 	check("statue carries cast quote push this",
-			Array(statue9.get_node("Inscription").runes) == [&"cast", &"quote", &"push", &"this"])
-	await teleport(room(9) + Vector3(0.0, 1.0, 5.0))
+			Array(statue10.get_node("Inscription").runes) == [&"cast", &"quote", &"push", &"this"])
+	await teleport(room(10) + Vector3(0.0, 1.0, 5.0))
 	east = 0.0
 	player.rotation.y = 0.0
 	hold_forward(true)
@@ -1656,17 +1686,17 @@ func _run() -> void:
 	hold_forward(false)
 	print("    shoved to x = %.2f" % east)
 	check("crossing its gaze shoves you, as in room 2", east > 0.4)
-	var door9 = main.get_node("Lessons/Room9Door")
-	await teleport(room(9) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(door9.magic_center())
+	var door10 = main.get_node("Lessons/Room10Door")
+	await teleport(room(10) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(door10.magic_center())
 	spell("ku shu beh")
 	player.cast_now()
 	await frames(60)
-	check("the copy with cast left off does nothing", not door9.is_open())
+	check("the copy with cast left off does nothing", not door10.is_open())
 	spell("zu ku shu beh")
 	player.cast_now()
 	await frames(90)
-	check("the copied spell opens the door", door9.is_open())
+	check("the copied spell opens the door", door10.is_open())
 	await teleport(room(6) + beside)
 	await look_at_point(chest(statue6))
 	var before: Array = Array(insc6.runes)
@@ -1675,7 +1705,7 @@ func _run() -> void:
 	await inscribe("nu shu unk em")
 	check("an unquoted caster is written as a mark that stands for you",
 			insc6.runes.size() == 3 and Runes.marked(insc6.runes[2]) == player)
-	r = Spell.cast(insc6.runes, statue8, statue6)
+	r = Spell.cast(insc6.runes, statue9, statue6)
 	await frames(150)
 	check("so that statue draws you up, whatever sets it off", r.ok() and on_ledge(low))
 
@@ -1734,15 +1764,25 @@ func _run() -> void:
 	await inscribe("when shu beh")
 	check("a spell with when in it fits its three sockets",
 			Array(insc6.runes) == [&"when", &"push", &"this"])
+	rest()
 	await set_off()
 	await frames(5)
-	check("set off once, it leaves the statue a trigger again",
-			statue6.get_meta(Spell.WATCHING, 0) == 1 and gem6.feeding() == 1)
+	check("set off by you, it leaves a trigger on the statue that your rings keep, not its gem",
+			statue6.get_meta(Spell.WATCHING, 0) == 1 and gem6.feeding() == 0 and rings.feeding() == 1)
+	strength(8)
 	await teleport(room(6) + under)
 	await frames(60)
 	print("    shoved to %s" % (player.global_position - room(6)))
-	check("which shoves away whatever steps into its gaze",
+	check("it shoves away whatever steps into the statue's gaze, with what your fingers hold out",
 			not on_ledge(low) and player.global_position.distance_to(room(6) + under) > 0.15)
+	rings.count(0)
+	await frames(5)
+	check("and is gone when your hand is a fist", statue6.get_meta(Spell.WATCHING, 0) == 0 and rings.feeding() == 0)
+	rest()
+	Spell.cast(trigger6.runes, statue6, statue6)
+	await frames(5)
+	check("the statue's own carved line, cast by the statue, arms it on its own gem again",
+			statue6.get_meta(Spell.WATCHING, 0) == 1 and gem6.feeding() == 1)
 
 	print("The way back")
 	for wing_name in ["Lessons", "Puzzles", "Workshop", "Workshop II"]:
@@ -1751,6 +1791,9 @@ func _run() -> void:
 		var gate = wing.get_node("Room%dGate" % last)
 		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
 		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
+		if wing_name == "Workshop":
+			# Its last room is the lift, and its gate is up on the gallery.
+			end_room = wing.to_global(Vector3(0.0, 8.5, -(last - 1) * ROOM - 3.4))
 		await teleport(end_room)
 		# Carrying something through, once: a cube borrowed from a lesson
 		# that is finished with it. The puzzles' cubes are left where they are.
@@ -1987,6 +2030,7 @@ func _run() -> void:
 				await inscribe("nu shu em")
 			slate.write(1, "zu beh")
 			slate.select(1)
+			strength(8)
 			await frames(5)
 			player.cast()
 			if jump:
@@ -2007,12 +2051,12 @@ func _run() -> void:
 			print("    drawn to the pen from %s%s: feet reach %.2f m, upper statue %.2f m away at nearest (inscribe reaches %.1f)"
 					% [spot, ", jumping first" if jump else "", peak - 0.9, nearest, Spell.INSCRIBE_RANGE])
 	check("the pen carries the spell that draws its caster in", Array(p4_pen_insc.runes) == draw_caster)
-	# The same way round with your own rings tapped for the pen's pull on top
-	# of its gem, all four counting fingers out. Measured, not checked.
+	# The same way round with the pen's own gem tapped for the pull on top
+	# of every ring you start with. Measured, not checked.
 	await teleport(puzzle(4, Vector3(-1.4, 1.0, -0.5)))
 	await look_at_point(writing(p4_pen))
 	strength(15)
-	r = Spell.cast(runes("tap em zu beh"), player, player)
+	r = Spell.cast(runes("tap beh zu beh"), player, player)
 	peak = 0.0
 	for i in 200:
 		await physics_frame
@@ -2381,7 +2425,7 @@ func _run() -> void:
 	var hub_gate_out := Vector3.INF
 	for i in 120:
 		await physics_frame
-		if player.global_position.z < room(9).z:
+		if player.global_position.z < room(10).z:
 			hub_gate_out = player.global_position
 			break
 	hold_forward(false)
@@ -2391,91 +2435,84 @@ func _run() -> void:
 			hub_gate.title == "More lessons"
 			and hub_gate_out.distance_to(room(11) + Vector3(0.0, 1.0, 4.5)) < 0.3)
 
-	print("Room 10: strength")
+	print("Room 7: strength")
 	var lessons: Node3D = main.get_node("Lessons")
-	var l10_big = lessons.get_node("Room10Big")
-	var l10_small = lessons.get_node("Room10Small")
-	var l10_door = lessons.get_node("Room10Door")
-	var l10_cubes: Array = lessons.find_children("*", "RigidBody3D", true, false).filter(
-			func(c): return c.global_position.distance_to(room(10)) < 8.5)
-	check("two statues carry push this and have no trigger line",
-			Array(l10_big.get_node("Inscription").runes) == [&"push", &"this"]
-			and Array(l10_small.get_node("Inscription").runes) == [&"push", &"this"]
-			and l10_big.get_node_or_null("Trigger") == null and l10_small.get_node_or_null("Trigger") == null)
+	var l7_big = lessons.get_node("Room7Big")
+	var l7_small = lessons.get_node("Room7Small")
+	var l7_door = lessons.get_node("Room7Door")
+	check("two statues carry push this, each with its trigger line",
+			Array(l7_big.get_node("Inscription").runes) == [&"push", &"this"]
+			and Array(l7_small.get_node("Inscription").runes) == [&"push", &"this"]
+			and l7_big.get_node_or_null("Trigger") != null and l7_small.get_node_or_null("Trigger") != null)
 	check("they differ in their gems: one holds eight like every statue before, the other one, and it shows",
-			l10_big.get_node("Reserve").limit == 8.0 and l10_small.get_node("Reserve").limit == 1.0
-			and l10_big.get_node("Reserve").gem_size > l10_small.get_node("Reserve").gem_size * 1.9)
-	check("each looks at a block of stone on a stand in front of it, four times the weight of a cube that size", l10_cubes.size() == 2
-			and l10_big.indicated() in l10_cubes and l10_small.indicated() in l10_cubes
-			and l10_big.indicated() != l10_small.indicated() and Things.weight_of(l10_cubes[0]) == 20.0)
-	var l10_big_cube: Node3D = l10_big.indicated()
-	var l10_small_cube: Node3D = l10_small.indicated()
-	var l10_small_was: Vector3 = l10_small_cube.global_position
-	var l10_big_was: Vector3 = l10_big_cube.global_position
-	await teleport(room(10) + Vector3(0.0, 1.0, -0.5))  # between the two lanes the cubes go along
-	await look_at_point(writing(l10_small))
-	check("the small-gemmed statue's inscription can be pointed at from the room",
-			player.indicated() == l10_small.get_node("Inscription"))
-	spell("zu beh")
-	await say_at(writing(l10_small))
-	await frames(120)
-	print("    the statue with the small gem moved its cube %.2f m" % l10_small_cube.global_position.distance_to(l10_small_was))
-	check("cast, it shoves its block with one mana: the block barely moves and stays on its stand",
-			player.last_cast.ok() and about(shares(player.last_cast), [1.0])
-			and l10_small_cube.global_position.distance_to(l10_small_was) < 0.3
-			and l10_small_cube.global_position.y > 1.5)
-	await look_at_point(writing(l10_big))
-	check("so can the other's", player.indicated() == l10_big.get_node("Inscription"))
-	await say_at(writing(l10_big))
-	await frames(120)
-	print("    the statue with the big gem moved its cube %.2f m" % l10_big_cube.global_position.distance_to(l10_big_was))
-	check("cast, the statue with the big gem shoves the same spell with eight: its block is knocked off its stand and well out into the room",
-			player.last_cast.ok() and about(shares(player.last_cast), [8.0])
-			and l10_big_cube.global_position.distance_to(l10_big_was) > 2.0
-			and l10_big_cube.global_position.y < 1.0
-			and player.global_position.distance_to(room(10) + Vector3(0.0, 1.0, -0.5)) < 0.3)
-	check("the door is stone, and weighs three", l10_door.weight == 3.0)
+			l7_big.get_node("Reserve").limit == 8.0 and l7_small.get_node("Reserve").limit == 1.0
+			and l7_big.get_node("Reserve").gem_size > l7_small.get_node("Reserve").gem_size * 1.9)
+	# Walks north from the entrance through one statue's gaze and no further.
+	# Returns how far east it sent you.
+	var l7_cross := func(from_z: float, to_z: float) -> float:
+		await teleport(room(7) + Vector3(0.0, 1.0, from_z))
+		await frames(30)
+		player.rotation.y = 0.0
+		player.camera.rotation.x = 0.0
+		var sent := 0.0
+		hold_forward(true)
+		for i in 120:
+			await physics_frame
+			sent = maxf(sent, player.global_position.x - room(7).x)
+			if player.global_position.z < room(7).z + to_z:
+				break
+		hold_forward(false)
+		for i in 40:
+			await physics_frame
+			sent = maxf(sent, player.global_position.x - room(7).x)
+		return sent
+	var l7_nudge: float = await l7_cross.call(4.4, 1.0)
+	var l7_shove: float = await l7_cross.call(0.6, -2.2)
+	print("    the small gem sent you %.2f m east, the big one %.2f m" % [l7_nudge, l7_shove])
+	check("crossing the gaze of the statue with the small gem only nudges you", l7_nudge > 0.03 and l7_nudge < 0.4)
+	check("crossing the other's sends you across the room, as the statue in the second room did", l7_shove > 0.8)
+	check("the door is stone, and weighs three", l7_door.weight == 3.0)
 	rest()
-	await teleport(room(10) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(l10_door.magic_center())
+	await teleport(room(7) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(l7_door.magic_center())
 	spell("shu beh")
-	await say_at(l10_door.magic_center())
-	check("one finger's shove only rattles it", player.last_cast.ok() and l10_door._rattle > 0.0)
+	await say_at(l7_door.magic_center())
+	check("one finger's shove only rattles it", player.last_cast.ok() and l7_door._rattle > 0.0)
 	await frames(90)
-	check("and it is shut again", not l10_door.is_open() and l10_door.rotation.y == 0.0)
-	await say_at(l10_door.magic_center())
+	check("and it is shut again", not l7_door.is_open() and l7_door.rotation.y == 0.0)
+	await say_at(l7_door.magic_center())
 	await frames(90)
-	check("shoving again does not add up", not l10_door.is_open() and l10_door.rotation.y == 0.0)
+	check("shoving again does not add up", not l7_door.is_open() and l7_door.rotation.y == 0.0)
 	await press(KEY_Z)
 	await press(KEY_X)
 	check("with the middle finger out instead, there is two to shove with", rings.strength() == 2.0)
-	await say_at(l10_door.magic_center())
+	await say_at(l7_door.magic_center())
 	await frames(90)
-	check("two is not enough either", not l10_door.is_open() and l10_door.rotation.y == 0.0)
+	check("two is not enough either", not l7_door.is_open() and l7_door.rotation.y == 0.0)
 	await press(KEY_Z)
 	check("with both out, three", rings.strength() == 3.0)
-	await say_at(l10_door.magic_center())
+	await say_at(l7_door.magic_center())
 	await frames(90)
-	check("a shove with as much as the door weighs swings it open", player.last_cast.ok() and l10_door.is_open())
+	check("a shove with as much as the door weighs swings it open", player.last_cast.ok() and l7_door.is_open())
 	rest()
 	# Measured, not checked: how far off to the side three still opens it.
-	for l10_aside: float in [1.0, 2.0, 3.0]:
-		l10_door._angle = 0.0
-		l10_door.rotation.y = 0.0
-		await teleport(room(10) + Vector3(l10_aside, 1.0, -2.0))
-		await look_at_point(l10_door.magic_center())
+	for l7_aside: float in [1.0, 2.0, 3.0]:
+		l7_door._angle = 0.0
+		l7_door.rotation.y = 0.0
+		await teleport(room(7) + Vector3(l7_aside, 1.0, -2.0))
+		await look_at_point(l7_door.magic_center())
 		strength(3)
 		r = Spell.cast(runes("shu beh"), player, player)
 		await frames(90)
-		print("    with three, from %.0f m to the side: %s" % [l10_aside, "opens" if l10_door.is_open() else "rattles"])
-	l10_door._angle = 0.0
-	l10_door.rotation.y = 0.0
-	await teleport(room(10) + Vector3(0.0, 1.0, -2.0))
-	await look_at_point(l10_door.magic_center())
+		print("    with three, from %.0f m to the side: %s" % [l7_aside, "opens" if l7_door.is_open() else "rattles"])
+	l7_door._angle = 0.0
+	l7_door.rotation.y = 0.0
+	await teleport(room(7) + Vector3(0.0, 1.0, -2.0))
+	await look_at_point(l7_door.magic_center())
 	strength(4)
 	r = Spell.cast(runes("shu beh"), player, player)
 	await frames(90)
-	check("the fourth finger alone, four, opens it too", l10_door.is_open())
+	check("the fourth finger alone, four, opens it too", l7_door.is_open())
 	rest()
 
 	print("Room 11: all")
@@ -2498,9 +2535,12 @@ func _run() -> void:
 	await teleport(room(11) + Vector3(-1.0, 1.0, 2.6))
 	await look_at_point(writing(l11_shover))
 	check("its inscription can be pointed at from the room", player.indicated() == l11_shover.get_node("Inscription"))
+	check("it has no gem: what it shoves with is yours", l11_shover.get_node_or_null("Reserve") == null)
 	spell("zu beh")
+	strength(8)
 	await say_at(writing(l11_shover))
 	await frames(150)
+	rest()
 	var l11_moved := 0
 	for i in l11_cubes.size():
 		print("    cube at %s moved %.2f m" % [l11_were[i] - room(11), l11_cubes[i].global_position.distance_to(l11_were[i])])
@@ -2710,7 +2750,9 @@ func _run() -> void:
 		await frames(40)
 		var were: Array = l14_cubes.map(func(c): return c.global_position)
 		spell("zu beh")
+		strength(6)
 		await say_at(writing(statue))
+		rest()
 		await frames(120)
 		var which: Array = []
 		for i in l14_cubes.size():
@@ -2818,14 +2860,14 @@ func _run() -> void:
 	await press(KEY_V)
 	await hold(KEY_Q, false)
 	check("held while a finger key is pressed, Q makes that key the left hand's: its index finger curls, and no hand is fixed",
-			player.bare == [false, true, true, true] and rings.counted() == 1 and player.locks[h_that] == null
+			rings.out.slice(4) == [false, true, true, true] and rings.counted() == 1 and player.locks[h_that] == null
 			and player._fingers[h_that][0].rotation.x == player.CURL)
 	await hold(KEY_Q, true)
 	await press(KEY_F)
 	await press(KEY_F)
 	await hold(KEY_Q, false)
 	check("F with Q held opens that hand and then clenches it, and the rings are not touched",
-			player.bare == [false, false, false, false] and rings.counted() == 1 and player.locks[h_that] == null)
+			rings.out.slice(4) == [false, false, false, false] and rings.counted() == 1 and player.locks[h_that] == null)
 	await hold(KEY_Q, true)
 	await press(KEY_F)
 	await hold(KEY_Q, false)
@@ -2833,7 +2875,7 @@ func _run() -> void:
 	await press(KEY_X)
 	await hold(KEY_E, false)
 	check("E held makes the keys the right hand's, as they are with neither held",
-			player.bare == [true, true, true, true] and rings.counted() == 3 and player.locks[h_this] == null)
+			rings.out.slice(4) == [true, true, true, true] and rings.counted() == 3 and player.locks[h_this] == null)
 	rest()
 	await press(KEY_Q)
 	check("Q fixes the left hand, the other hand, on what you look at", player.locks[h_that] == h_left
@@ -3343,6 +3385,248 @@ func _run() -> void:
 	await frames(1200)
 	check("in time the lights are back", br_lit.call() > 0.9)
 	free_hands()
+
+	print("Workshop, sixth room: the lift")
+	var lift_at := func(local: Vector3) -> Vector3:
+		return shop.to_global(Vector3(0.0, 0.0, -5.0 * ROOM) + local)
+	var lift_chamber = shop.get_node("Room6Chamber")
+	var lift_plate = shop.get_node("Room6Plate")
+	var lift_slot = lift_plate.get_node("Inscription")
+	var lift_braziers: Array = [1, 2, 3, 4].map(func(n): return shop.get_node("Room6Brazier%d" % n))
+	var lift_on_plate: Vector3 = lift_at.call(Vector3(0.0, 1.0, 0.6))
+	var lift_up: float = lift_chamber.GALLERY
+	# Says the ready spell looking straight down at the plate's inscription,
+	# then lets the launch play out, steering for the gallery once above it.
+	# Returns how high your feet got.
+	var lift_cast := func() -> float:
+		player.cast()
+		while player.saying >= 0:
+			face(writing(lift_plate))
+			await physics_frame
+		var reached := 0.0
+		var steering := false
+		for i in 260:
+			await physics_frame
+			var feet: float = player.global_position.y - 0.9
+			reached = maxf(reached, feet)
+			if feet > lift_up + 0.4 and not steering:
+				steering = true
+				player.rotation.y = shop.rotation.y  # toward the gallery
+				player.camera.rotation.x = 0.0
+				hold_forward(true)
+			if steering and shop.to_local(player.global_position).z + 5.0 * ROOM < -3.2:
+				hold_forward(false)
+		hold_forward(false)
+		await frames(5)
+		return reached
+	var lift_cells: int = (lift_chamber.get_node("Floors").get_used_cells().size()
+			+ lift_chamber.get_node("Walls").get_used_cells().size()
+			+ lift_chamber.get_node("Fittings").get_used_cells().size())
+	print("    the chamber is %d cells of %d kinds of piece" % [lift_cells,
+			lift_chamber.get_node("Walls").mesh_library.get_item_list().size()])
+	check("the chamber is built on three grid maps from one library of pieces",
+			lift_chamber.get_node("Walls") is GridMap and lift_cells > 250
+			and lift_chamber.get_node("Walls").mesh_library == lift_chamber.get_node("Fittings").mesh_library
+			and lift_chamber.get_node("Walls").mesh_library.find_item_by_name("arcade_0") >= 0)
+	check("the plate is carved to shove what is on it and has no trigger line",
+			Array(lift_slot.runes) == [&"push", &"this"] and lift_plate.get_node_or_null("Trigger") == null
+			and lift_plate.get_meta(Spell.WATCHING, 0) == 0)
+	check("the plate has no gem, and four braziers burn round it, each with a gem of five",
+			lift_braziers.all(func(b): return b.brightness > 0.9 and b.get_node("Reserve").limit == 5.0)
+			and lift_plate.get_node_or_null("Reserve") == null)
+	free_hands()
+	rest()
+	await teleport(lift_on_plate)
+	await frames(60)
+	check("standing on the plate does nothing by itself", absf(player.global_position.y - 1.0) < 0.1)
+	await look_at_point(writing(lift_plate))
+	check("looking down, the plate's inscription is at your feet to be pointed at", player.indicated() == lift_slot)
+	spell("zu beh")
+	var lift_top: float = await lift_cast.call()
+	print("    the plate cast with one finger out: feet reach %.2f m (the gallery is at %.1f)" % [lift_top, lift_up])
+	check("cast with one finger out, the plate lifts you a hand's breadth", lift_top > 0.3 and lift_top < 1.0)
+	await teleport(lift_on_plate)
+	await look_at_point(writing(lift_plate))
+	strength(15)
+	lift_top = await lift_cast.call()
+	print("    with every ring you start with: feet reach %.2f m" % lift_top)
+	check("with every ring you start with it lifts you six metres: not as far as the gallery",
+			lift_top > 5.6 and lift_top < lift_up - 0.6 and player.global_position.y < 2.0)
+	rest()
+	await teleport(lift_on_plate)
+	await look_at_point(lift_braziers[0].magic_center())
+	check("a brazier can be pointed at from the plate", Things.host_of(player.indicated()) == lift_braziers[0])
+	await press(KEY_E)
+	check("the ringed hand is fixed on it", Things.host_of(player.locks[player.THIS_HAND]) == lift_braziers[0])
+	await look_at_point(writing(lift_plate))
+	check("and the other hand follows your look to the plate's inscription",
+			player.indicated_other() == lift_slot and Things.host_of(player.indicated()) == lift_braziers[0])
+	check("all four braziers are in view from the plate", Things.all_like([lift_braziers[0]] as Array[Node3D], player).size() == 4)
+	spell("tap beh zu that")
+	lift_top = await lift_cast.call()
+	print("    with one brazier tapped for it: feet reach %.2f m" % lift_top)
+	check("the plate's spell cast with one brazier's gem tapped for it has six, and lifts you a third of the way",
+			player.last_cast.ok() and lift_top > 2.0 and lift_top < lift_up - 0.5)
+	await teleport(lift_on_plate)
+	await frames(900)  # until that brazier burns again
+	await look_at_point(writing(lift_plate))
+	check("the hand is still on the brazier", Things.host_of(player.locks[player.THIS_HAND]) == lift_braziers[0])
+	spell("tap all beh zu that")
+	check("tap all this, cast that: five runes", not slate.misspelled() and slate.spell().size() == 5)
+	lift_top = await lift_cast.call()
+	var lift_taps: Array = player.last_cast.shown.filter(func(what): return what.has("tap"))
+	print("    with all four tapped: the shove had %.1f, feet reach %.2f m; you end at %s" % [player.last_cast.spent,
+			lift_top, shop.to_local(player.global_position) + Vector3(0.0, 0.0, 5.0 * ROOM)])
+	check("with all four tapped the plate has their twenty on top of your one", player.last_cast.ok()
+			and lift_taps.size() == 4 and player.last_cast.spent > 19.5)
+	check("it lifts you past the gallery, and you come down on it",
+			lift_top > lift_up + 0.5 and on_ledge(lift_up)
+			and shop.to_local(player.global_position).z + 5.0 * ROOM < -2.2)
+	check("the braziers went out as you rose, and are still coming back as you land",
+			lift_braziers.all(func(b): return b.brightness < 0.9 and b.get_node("Reserve").level < 4.5))
+	free_hands()
+	player.rotation.y = shop.rotation.y
+	player.camera.rotation.x = 0.0
+	hold_forward(true)
+	for i in 200:
+		await physics_frame
+		if player.global_position.distance_to(main.get_node("Hub").global_position) < 6.0:
+			break
+	hold_forward(false)
+	await frames(5)
+	check("the gate on the gallery lets you out in the hub",
+			player.global_position.distance_to(main.get_node("Hub").global_position) < 6.0)
+	# Measured, not checked: one brazier and every ring you start with.
+	await teleport(lift_on_plate)
+	await frames(900)
+	await look_at_point(lift_braziers[0].magic_center())
+	await press(KEY_E)
+	await look_at_point(writing(lift_plate))
+	strength(15)
+	spell("tap beh zu that")
+	lift_top = await lift_cast.call()
+	print("    another way, one brazier and every finger out: feet reach %.2f m, ending %s the gallery"
+			% [lift_top, "on" if on_ledge(lift_up) else "below"])
+	free_hands()
+	rest()
+
+	print("The small tower")
+	var tower: Node3D = main.get_node("Tower")
+	var pad = tower.get_node("Pad")
+	var on_pad: Vector3 = tower.to_global(Vector3(0.0, 1.0, 0.0))
+	# Stands on the pad with the fingers that count [param amount] held out,
+	# says cast this looking down at it, and holds toward
+	# [param yaw] while the lift plays out. Returns where you end, in the tower.
+	var ride := func(amount: int, yaw: float) -> Vector3:
+		free_hands()
+		await teleport(on_pad)
+		strength(amount)
+		spell("zu beh")
+		await look_at_point(writing(pad))
+		player.cast()
+		while player.saying >= 0:
+			face(writing(pad))
+			await physics_frame
+		player.rotation.y = yaw
+		player.camera.rotation.x = 0.0
+		hold_forward(true)
+		await frames(200)
+		hold_forward(false)
+		await frames(20)
+		return tower.to_local(player.global_position)
+	await teleport(main.get_node("Hub").global_position + Vector3(-3.9, 1.0, -3.5))
+	player.rotation.y = 0.0
+	player.camera.rotation.x = 0.0
+	hold_forward(true)
+	for i in 120:
+		await physics_frame
+		if player.global_position.distance_to(tower.global_position) < 8.0:
+			break
+	hold_forward(false)
+	await frames(10)
+	check("a gate in the hub leads to the ground floor of the small tower, facing the shaft",
+			main.get_node("Hub/TowerGate").title == "Tower"
+			and tower.to_local(player.global_position).distance_to(Vector3(0.0, 1.0, 3.2)) < 1.0)
+	check("the pad in the shaft is carved to shove what is on it, and has no trigger line and no gem",
+			Array(pad.get_node("Inscription").runes) == [&"push", &"this"] and pad.get_node_or_null("Trigger") == null
+			and pad.get_node_or_null("Reserve") == null)
+	check("the tower is built of the same pieces, and four doorways open out of the shaft, each on a side of its own",
+			tower.get_node("Dressing/Fittings") is GridMap and tower.get_node("Dressing").DOORS.size() == 5
+			and tower.get_node("Dressing/Fittings").get_used_cells().size() == 40)
+	rest()
+	await teleport(on_pad)
+	await look_at_point(writing(pad))
+	check("standing on the pad, its inscription is at your feet", player.indicated() == pad.get_node("Inscription"))
+	strength(0)
+	r = Spell.cast(runes("zu beh"), player, player)
+	await frames(60)
+	check("cast with your hand a fist, its shove comes to nothing: it has nothing of its own to shove with",
+			r.ok() and r.ran_dry and absf(player.global_position.y - on_pad.y) < 0.1)
+	rest()
+	var ended: Vector3 = await ride.call(6, 0.0)
+	print("    six fingers, holding north: ends at %s" % ended)
+	check("with six held out, cast this lifts you, short of the first doorway", ended.y < 2.0 and ended.z > -1.0)
+	ended = await ride.call(7, 0.0)
+	print("    seven, a hand's breadth short by the reckoning: ends at %s" % ended)
+	ended = await ride.call(8, 0.0)
+	print("    eight, holding north: ends at %s" % ended)
+	check("with eight, the green ring alone, you come out of the north doorway onto the first floor up",
+			absf(ended.y - 3.9) < 0.1 and ended.z < -1.2)
+	ended = await ride.call(13, -PI / 2.0)
+	print("    thirteen, holding east: ends at %s" % ended)
+	check("thirteen does not reach the second floor up", ended.y < 5.0)
+	ended = await ride.call(15, -PI / 2.0)
+	print("    fifteen, every ring you start with, holding east: ends at %s" % ended)
+	check("all four rings, fifteen, do: out of the east doorway",
+			absf(ended.y - 6.9) < 0.1 and ended.x > 1.2)
+	check("a ring turns in the air on that floor, round the far side of the shaft", tower.get_node_or_null("Ring16") != null
+			and not rings.owned[4] and rings.out[4])
+	await k_walk.call([tower.to_global(Vector3(3.0, 6.9, -3.0)), tower.to_global(Vector3(-3.0, 6.9, -3.0)),
+			tower.to_global(Vector3(-3.3, 6.9, -0.3))])
+	check("walking into the ring puts it on: a fifth ring, of sixteen, on the other hand's index finger",
+			rings.owned[4] and rings.SIZES[4] == 16.0 and tower.get_node_or_null("Ring16") == null)
+	check("it shows on screen beside the others, and on the hand", slate._shown_rings() == [4, 0, 1, 2, 3]
+			and player._gem_meshes.filter(func(g): return g.visible).size() == 5)
+	check("that finger was out, so the ring gives at once: fifteen and sixteen", rings.gives(4) and rings.strength() == 31.0)
+	ended = await ride.call(20, PI / 2.0)
+	print("    twenty, holding west: ends at %s" % ended)
+	check("twenty does not reach above the second", ended.y < 8.0)
+	ended = await ride.call(24, PI)
+	print("    twenty-four, holding south: ends at %s" % ended)
+	check("the new ring and the green one, twenty-four, onto the third by the south doorway",
+			absf(ended.y - 9.9) < 0.1 and ended.z > 1.2)
+	ended = await ride.call(28, PI / 2.0)
+	print("    twenty-eight, holding west: ends at %s" % ended)
+	check("twenty-eight does not reach the fourth", ended.y < 11.0)
+	ended = await ride.call(31, PI / 2.0)
+	print("    thirty-one, holding west: ends at %s" % ended)
+	check("all five rings, thirty-one, onto the fourth and highest, by the west doorway",
+			absf(ended.y - 12.9) < 0.1 and ended.x < -1.2)
+	ended = await ride.call(31, 0.0)
+	print("    thirty-one, holding north: ends at %s" % ended)
+	check("with more than a floor needs, holding toward its doorway still takes you out there", absf(ended.y - 3.9) < 0.1
+			and ended.z < -1.2)
+	# Down again: step into the shaft from the top.
+	await teleport(tower.to_global(Vector3(-3.0, 13.0, 0.0)))
+	player.rotation.y = -PI / 2.0
+	hold_forward(true)
+	await frames(38)  # as far as the middle of the shaft, and no further: holding on would take you out a doorway below
+	hold_forward(false)
+	await frames(150)
+	check("stepping into the shaft from the top floor brings you down onto the pad",
+			tower.to_local(player.global_position).distance_to(Vector3(0.0, 1.0, 0.0)) < 1.0)
+	await teleport(tower.to_global(Vector3(0.0, 13.0, -3.0)))
+	player.rotation.y = 0.0
+	hold_forward(true)
+	for i in 120:
+		await physics_frame
+		if player.global_position.distance_to(main.get_node("Hub").global_position) < 6.0:
+			break
+	hold_forward(false)
+	await frames(5)
+	check("and a gate on the top floor lets you out in the hub",
+			player.global_position.distance_to(main.get_node("Hub").global_position) < 6.0)
+	rest()
 
 	print("FAILURES: %d" % failures)
 	quit(failures)

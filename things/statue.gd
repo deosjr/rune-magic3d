@@ -11,9 +11,11 @@ extends StaticBody3D
 ## shows where it is looking. It is as wide as the spell it has room for. A
 ## statue that comes with a spell has it carved in and cannot be rewritten.
 ##
-## It has no mana of its own. Its spell draws on the gemstone set on its
-## head, if it has one, and the size of that gem is how hard it shoves.
-## Without one its shoves come to nothing and no trigger stays on it.
+## It has no mana of its own. What it casts by itself, as its trigger
+## does, draws on the gemstone set on its head, and the size of that gem is
+## how hard it shoves. Without one no trigger stays on it. Cast by someone
+## else, its spell is paid for by them, and the gem is not touched unless
+## they tap it.
 ##
 ## A statue can be without an eye. Then it indicates nothing, ever: its
 ## `this` is the empty set, and no trigger on it ever fires. What is written

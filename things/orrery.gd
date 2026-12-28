@@ -11,8 +11,8 @@ extends StaticBody3D
 ## and each has its own way after it, captured as that planet went round
 ## its ring: across, about that ring's axis, at that planet's speed.
 ## One planet is cast as well as shoved: it carries a spell of its own that
-## turns its moon, and since a planet has no mana the orrery's own gem is
-## tapped for that cast. Spells are measured from the sun.
+## turns its moon, paid for like the rest by the orrery's gem, since it is
+## the orrery that casts it. Spells are measured from the sun.
 ##
 ## The mana comes from a gemstone on the pedestal. A round is five shoves,
 ## and the gem holds five. A round and a beat do not keep step, so what the
@@ -112,14 +112,14 @@ func _ready() -> void:
 		rings[i].add_child(planets[i])
 	third.ball().add_child(moon)
 
-	# (let round (quote (begin <shove each planet its way> (tap origin (cast third)) (cast round)))
+	# (let round (quote (begin <shove each planet its way> (cast third) (cast round)))
 	#   (cast round))
 	var round := Runes.name_item("round")
 	var spell: Array[StringName] = [Runes.LET, round, Runes.QUOTE, Runes.BEGIN]
 	for i in planets.size():
 		spell.append_array([Runes.PUSH, Runes.mark(planets[i]), ways[i]])
-	spell.append_array([Runes.TAP, Runes.ORIGIN, Runes.CAST, Runes.mark(Things.inscription_of(third)),
-			Runes.CAST, round, Runes.END, Runes.CAST, round])
+	spell.append_array([Runes.CAST, Runes.mark(Things.inscription_of(third)), Runes.CAST, round,
+			Runes.END, Runes.CAST, round])
 
 	# The tablet leans back on top of the pedestal, facing local +Z.
 	var lean := Transform3D(Basis(Vector3.RIGHT, TABLET_TILT),

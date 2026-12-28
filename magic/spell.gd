@@ -93,9 +93,13 @@ extends RefCounted
 ## What cast takes is a spell, or a slot a spell is written in: the
 ## inscription the origin is indicating, or one named by a mark. A thing is
 ## not a spell, so casting one fizzles, the caster and the origin included.
-## A slot's spell runs from the thing the slot is on. A thing whose own slot
-## is cast from one of its own spells passes its caster on unchanged, so in
-## a spell set off by a trigger the caster is still whatever came. To every
+## A slot's spell runs from the thing the slot is on, and is paid for by
+## whoever casts it: a cast keeps the reserve it is drawing on, whatever it
+## casts. A thing's own gem pays for what the thing casts by itself, which
+## is what its trigger does; cast by another, its gem is not touched unless
+## it is tapped for the cast. A thing whose own slot is cast from one of its
+## own spells passes its caster on unchanged, so in a spell set off by a
+## trigger the caster is still whatever came. To every
 ## other rune a slot is the thing it is on: inscribe writes on a thing, in
 ## whichever of its slots is free, and not in a slot it is pointed at.
 ##
@@ -206,7 +210,6 @@ class Process:
 	var id := 0
 	var owner: Node3D  ## The thing it was cast from.
 	var reserve: Node3D  ## What it is drawing mana from at the moment.
-	var keeper: Node3D   ## What keeps it going if it lasts: the reserve of the thing whose spell it is, whatever it is in the middle of casting.
 	var kin := 0         ## The trigger it was set off by, if any: what that one's reserve keeps for it is this one's too.
 	var fed_by := {}     ## Every reserve it has drawn on or been kept going by -> how often that had been snuffed then.
 	var lasting := {}    ## The reserves that are keeping it going.
@@ -242,7 +245,6 @@ static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
 	proc.kin = kin
 	proc.owner = origin
 	proc.reserve = reserve if reserve != null else Things.reserve_of(origin)
-	proc.keeper = proc.reserve
 	proc.result = Result.new()
 	proc.result.stage = origin.get_parent()
 	proc.result.running = true
@@ -324,17 +326,6 @@ func _statements() -> Variant:
 			else:
 				_fizzle()  # not a spell
 				break
-			var reserve := _reserve_for(spell)
-			if _proc.depth == 0 and reserve != _proc.reserve and is_instance_valid(_proc.reserve):
-				# Nothing is left that will draw on the old reserve again, once
-				# what was to be shoved on it has been.
-				_settle(_proc)
-				_proc.reserve.leave(_proc.id)
-				_proc.fed_by.erase(_proc.reserve)
-				_proc.lasting.erase(_proc.reserve)
-			_proc.reserve = reserve
-			if _proc.depth == 0:
-				_proc.keeper = reserve  # it has become that thing's spell
 			if spell is Node3D:
 				Things.show_cast(spell, true)
 				if next_origin != _origin:
@@ -553,15 +544,6 @@ func _starts_way(pos: int) -> bool:
 	return Runes.is_name(item) or item == Runes.WAY or Runes.is_way(item)
 
 
-## The reserve [param spell] draws on when it is cast: a thing's own for the
-## spell in one of its slots, or else the one already in use. Null if there
-## is none: its shoves will then have only what is tapped for them.
-func _reserve_for(spell: Variant) -> Node3D:
-	if spell is Node3D:
-		return Things.reserve_of(spell)
-	return _proc.reserve
-
-
 ## The reserves that pay for an act made now: the one in use, and on top of
 ## it those that are tapped, each once.
 func _paying() -> Array:
@@ -682,18 +664,16 @@ func _step() -> bool:
 
 
 ## Suspends the cast for a beat: what was to be shoved is shoved first, and
-## from here on the cast is a lasting one, kept going by the reserve of the
-## thing whose spell it is: the one it was cast from, or the one whose slot
-## it went on as by casting it in its last place. A slot cast from the
-## middle of a spell does not change that. Returns false if the cast came to an end instead: there is no
-## reserve to keep it going, or that one is keeping all it can, or it has
-## nothing more to keep it going with, or a reserve the cast drew on was
-## snuffed.
+## from here on the cast is a lasting one, kept going by its reserve: that
+## of whoever cast it. Returns false if the cast came to an end instead:
+## there is no reserve to keep it going, or that one is keeping all it can,
+## or it has nothing more to keep it going with, or a reserve the cast drew
+## on was snuffed.
 func _beat() -> bool:
 	_settle(_proc)
 	if _proc.halted:
 		return false
-	var reserve := _proc.keeper
+	var reserve := _proc.reserve
 	if not is_instance_valid(reserve) or not _alive(_proc):
 		_run_dry()  # nothing to keep it going
 		return false
@@ -941,16 +921,12 @@ func _cast(spell: Variant) -> Variant:
 		origin = Things.host_of(spell)
 	else:
 		return _fizzle()  # a thing, an effect or nothing at all is not a spell
-	var value: Variant = null
-	var before := _proc.reserve
-	_proc.reserve = _reserve_for(spell)
 	_proc.depth += 1
 	# A thing casting its own slot passes its caster on.
-	value = await _run(_proc, runes, _caster if origin == _origin else _origin, origin)
+	var value: Variant = await _run(_proc, runes, _caster if origin == _origin else _origin, origin)
 	if spell is Node3D:
 		Things.show_cast(spell, _proc.result.ok())
 	_proc.depth -= 1
-	_proc.reserve = before
 	return value
 
 

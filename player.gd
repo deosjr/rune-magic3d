@@ -26,9 +26,10 @@ extends CharacterBody3D
 ## or curling it, and F opens the whole hand, or clenches it to a fist if it
 ## is open already. A spell shoves with all that the fingers held out have,
 ## so they are how hard it shoves: the rings hold 1, 2, 4 and 8. The other
-## hand has fingers and no rings; holding Q or E while pressing those keys
-## moves the fingers of the left or the right hand. A tap of Q or E alone
-## fixes that hand, as above.
+## hand's fingers are bare until rings are found for them, each holding
+## twice the one before; holding Q or E while pressing those keys moves the
+## fingers of the left or the right hand. A tap of Q or E alone fixes that
+## hand, as above.
 ##
 ## Keys 1 to 8 ready one of eight spells. Each spell has its own setting of
 ## the ringed fingers, kept in the book: readying a spell sets the fingers
@@ -69,8 +70,7 @@ const FINGERS := 4  ## On a hand.
 const FINGER_KEYS: Array[Key] = [KEY_Z, KEY_X, KEY_C, KEY_V]  ## One for each finger, as they lie in view from left to right.
 
 var slate: Slate
-var rings: Rings      ## Your mana: a ring on each finger of the dominant hand.
-var bare: Array[bool] = [true, true, true, true]  ## Which fingers of the other hand are held out. They have no rings.
+var rings: Rings      ## Your mana: a ring on each finger of the dominant hand, and places for four more on the other.
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var aim: Node3D       ## The inscription on it the crosshair is on, or null.
@@ -90,6 +90,7 @@ var _arms: Array[Node3D] = []    ## The two hands as drawn, by hand.
 var _beams: Array[MeshInstance3D] = []
 var _fingers: Array[Array] = [[], []]  ## Each finger where it bends, by hand and finger.
 var _gems: Array[StandardMaterial3D] = []  ## The gem on each ring, by ring.
+var _gem_meshes: Array[MeshInstance3D] = []  ## And what shows it.
 var _hand_keys := {}  ## Q or E while it is down -> whether a finger key was pressed meanwhile.
 
 
@@ -189,6 +190,8 @@ func _move(delta: float) -> void:
 	velocity.z = direction.z * SPEED + knock.z
 	_knock_moved = knock
 	move_and_slide()
+	if is_on_ceiling() and velocity.y > 0.0:
+		velocity.y = 0.0  # a head against the ceiling: you stop rising and fall
 
 	if is_on_floor():
 		knock = knock.move_toward(Vector3.ZERO, KNOCK_FRICTION * delta)
@@ -446,17 +449,19 @@ func finger_on_key(hand: int, key: int) -> int:
 	return key if right else FINGERS - 1 - key
 
 
-## Whether a finger is held out: 0 is the index finger.
+## The place for a ring on a finger: 0 is the index finger.
+func ring_on(hand: int, finger: int) -> int:
+	return finger if hand == THIS_HAND else Rings.HAND + finger
+
+
+## Whether a finger is held out.
 func finger_out(hand: int, finger: int) -> bool:
-	return rings.out[finger] if hand == THIS_HAND else bare[finger]
+	return rings.out[ring_on(hand, finger)]
 
 
 ## Holds a finger out if it is curled, or curls it.
 func toggle_finger(hand: int, finger: int) -> void:
-	if hand == THIS_HAND:
-		rings.toggle(finger)
-	else:
-		bare[finger] = not bare[finger]
+	rings.toggle(ring_on(hand, finger))
 
 
 ## Stretches out every finger of a hand, or clenches it into a fist if they
@@ -466,10 +471,7 @@ func open_or_clench(hand: int) -> void:
 	for finger in FINGERS:
 		open = open and finger_out(hand, finger)
 	for finger in FINGERS:
-		if hand == THIS_HAND:
-			rings.hold_out(finger, not open)
-		else:
-			bare[finger] = not open
+		rings.hold_out(ring_on(hand, finger), not open)
 
 
 ## Which way a shove sends what you are carrying: the way you look.
@@ -523,9 +525,8 @@ func _add_hands() -> void:
 			var length := ARM_LENGTH - KNUCKLES
 			_add_box(knuckle, Vector3(0.022, 0.024, length), Vector3(0.0, 0.0, -length / 2.0), skin)
 			_fingers[hand].append(knuckle)
-			if hand != THIS_HAND:
-				continue  # the other hand wears no rings
-			# Its ring: a gem on the knuckle, told from the others by its colour.
+			# Its ring: a gem on the knuckle, told from the others by its
+			# colour. It shows once you have the ring.
 			var stone := StandardMaterial3D.new()
 			stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			var cut := SphereMesh.new()
@@ -538,7 +539,9 @@ func _add_hands() -> void:
 			gem.material_override = stone
 			gem.position = Vector3(across, 0.018 + cut.radius, -(KNUCKLES - 0.012))
 			arm.add_child(gem)
-			_gems[finger] = stone
+			gem.name = "Gem%d" % ring_on(hand, finger)
+			_gems[ring_on(hand, finger)] = stone
+			_gem_meshes.append(gem)
 		var line := BoxMesh.new()
 		line.size = Vector3(0.012, 0.012, 1.0)
 		var beam := MeshInstance3D.new()
@@ -560,7 +563,9 @@ func _draw_hands() -> void:
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		for finger in FINGERS:
 			_fingers[hand][finger].rotation.x = 0.0 if finger_out(hand, finger) else CURL
-	for ring in Rings.COUNT:
+	for gem in _gem_meshes:
+		var ring := int(str(gem.name).trim_prefix("Gem"))
+		gem.visible = rings.owned[ring]
 		_gems[ring].albedo_color = Rings.COLORS[ring].darkened(
 				0.6 * (1.0 - rings.ring_fullness(ring)) if rings.out[ring] else 0.8)
 	var ahead := camera.global_position - camera.global_basis.z * SIGHT

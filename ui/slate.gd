@@ -252,7 +252,7 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(reserve):
 		var look := ""
 		for ring: int in reserve.COUNT:
-			look += "%d%d" % [int(reserve.out[ring]), roundi(reserve.ring_fullness(ring) * 8.0)]
+			look += "%d%d%d" % [int(reserve.owned[ring]), int(reserve.out[ring]), roundi(reserve.ring_fullness(ring) * 8.0)]
 		if look != _rings:
 			_rings = look
 			queue_redraw()
@@ -314,7 +314,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _page == Page.SPELLS and is_instance_valid(reserve):
 			for slot in SLOTS:
-				for ring: int in reserve.COUNT:
+				for ring: int in _shown_rings():
 					if _preset_rect(slot, ring).has_point(event.position):
 						set_preset(slot, presets[slot] ^ (1 << ring))
 		for page in [Page.SPELLS, Page.RUNES]:
@@ -532,15 +532,17 @@ func _draw() -> void:
 				SLOT_KEYS[slot], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
 
 
-## The rings, as a row of gems centred on [param middle], index finger
-## first. On purpose without numbers, and all one size: a ring is told by
+## The rings you have, as a row of gems centred on [param middle], as the
+## fingers lie in view. On purpose without numbers, and all one size: a ring is told by
 ## its colour. One on a finger held out is filled, and as full as it glows;
 ## one on a curled finger is an outline.
 func _draw_rings(middle: Vector2) -> void:
 	if not is_instance_valid(reserve):
 		return
-	for ring: int in reserve.COUNT:
-		var at := middle + Vector2((ring - (reserve.COUNT - 1) / 2.0) * RING_PITCH, 0.0)
+	var shown := _shown_rings()
+	for i in shown.size():
+		var ring := shown[i]
+		var at := middle + Vector2((i - (shown.size() - 1) / 2.0) * RING_PITCH, 0.0)
 		var color: Color = reserve.COLORS[ring]
 		_draw_gem(at, RING_SIZE, color.darkened(0.7 * (1.0 - reserve.ring_fullness(ring))), reserve.out[ring])
 
@@ -569,7 +571,7 @@ func _draw_spells(font: Font) -> void:
 	for slot in SLOTS:
 		var origin := _row_origin(slot)
 		if is_instance_valid(reserve):
-			for ring: int in reserve.COUNT:
+			for ring: int in _shown_rings():
 				_draw_gem(_preset_rect(slot, ring).get_center(), 6.0, reserve.COLORS[ring],
 						presets[slot] & (1 << ring) != 0)
 		draw_string(font, origin + Vector2(0.0, 25.0), SLOT_KEYS[slot],
@@ -642,12 +644,35 @@ func _heading_rect(page: Page) -> Rect2:
 	return Rect2(Vector2(x, HEADING_TOP), HEADING_SIZE)
 
 
+## The rings you have, in the order they lie in view from left to right:
+## the left hand's from its little finger in, then the right hand's from
+## its index finger out.
+func _shown_rings() -> Array[int]:
+	var shown: Array[int] = []
+	if not is_instance_valid(reserve):
+		return shown
+	var right_handed: bool = reserve.get_parent().right_handed
+	var left: Array[int] = []
+	var right: Array[int] = []
+	for finger: int in reserve.HAND:
+		var on_right: int = finger if right_handed else reserve.HAND + finger
+		var on_left: int = reserve.HAND + finger if right_handed else finger
+		if reserve.owned[on_right]:
+			right.append(on_right)
+		if reserve.owned[on_left]:
+			left.push_front(on_left)
+	shown.append_array(left)
+	shown.append_array(right)
+	return shown
+
+
 ## Where, before a line of the book, the ring for one finger is drawn and
 ## can be clicked.
 func _preset_rect(slot: int, ring: int) -> Rect2:
 	var origin := _row_origin(slot)
-	var count: int = reserve.COUNT if is_instance_valid(reserve) else 4
-	return Rect2(origin.x - 14.0 - (count - ring) * PRESET_PITCH, origin.y + 6.0, PRESET_PITCH, 24.0)
+	var shown := _shown_rings()
+	return Rect2(origin.x - 14.0 - (shown.size() - shown.find(ring)) * PRESET_PITCH, origin.y + 6.0,
+			PRESET_PITCH, 24.0)
 
 
 func _row_origin(slot: int) -> Vector2:

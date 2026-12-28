@@ -25,7 +25,7 @@ const Runes := preload("res://magic/runes.gd")
 const STAND := Vector3(0.5, 0.9, 0.5)
 const BOWL := Vector3(0.8, 0.12, 0.8)
 const FLAME_HEIGHT := 1.2  ## Where the flame is, above the floor: what a spell takes for where the brazier is.
-const FULL := 8.0     ## Mana offered in a beat that makes the flame as bright as it gets.
+const FULL := 8.0     ## What its gemstone holds unless told otherwise.
 const KEEPS := 0.05   ## The part of what it is offered that the flame uses up.
 const LASTS := 24     ## Physics frames a flame goes on after it was last offered anything.
 const QUICKNESS := 2.5  ## How fast the flame follows what it is offered (per second).
@@ -33,7 +33,8 @@ const GLOW_COLOR := Color(1.0, 0.72, 0.38)
 const STONE := Color(0.22, 0.22, 0.25)
 const IRON := Color(0.14, 0.14, 0.16)
 
-var power := FULL  ## How much its gemstone holds.
+var power := FULL  ## How much its gemstone holds: offered that much in a beat, the flame is as bright as it gets.
+var shadows := false  ## Whether its light throws shadows.
 
 var brightness := 0.0  ## How bright the flame is now, 0 to 1.
 
@@ -71,6 +72,7 @@ func _ready() -> void:
 	_lamp.light_color = GLOW_COLOR
 	_lamp.omni_range = 9.0
 	_lamp.position.y = FLAME_HEIGHT + 0.25
+	_lamp.shadow_enabled = shadows
 	add_child(_lamp)
 
 	var reserve := Reserve.new()
@@ -104,7 +106,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var lit := Engine.get_physics_frames() - _offered_in <= LASTS
-	var wanted := clampf(_offered / FULL, 0.0, 1.0) if lit else 0.0
+	var wanted := clampf(_offered / power, 0.0, 1.0) if lit else 0.0
 	brightness = move_toward(brightness, wanted, QUICKNESS * delta)
 	_show()
 

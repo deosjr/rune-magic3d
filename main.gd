@@ -21,6 +21,9 @@ const Orrery := preload("res://things/orrery.gd")
 const Gate := preload("res://things/gate.gd")
 const Bar := preload("res://things/bar.gd")
 const Brazier := preload("res://things/brazier.gd")
+const Chamber := preload("res://tower/chamber.gd")
+const Shaft := preload("res://tower/shaft.gd")
+const Ring := preload("res://things/ring.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 
@@ -29,6 +32,7 @@ const WALL_HEIGHT := 8.0
 const WALL_THICKNESS := 0.5
 const DOORWAY_WIDTH := 1.3
 const HUB := Vector3(0.0, 0.0, ROOM_SIZE)  ## Centre of the hub's floor.
+const TOWER := Vector3(60.0, 0.0, 84.0)    ## Where the small tower stands, clear of every wing.
 
 const AWAY := 1     ## Door swings out of the room: push it from inside.
 const TOWARD := -1  ## Door swings into the room: shove it toward you from inside.
@@ -52,8 +56,8 @@ const FLOOR_COLOR := Color(0.35, 0.35, 0.38)
 const WALL_COLOR := Color(0.75, 0.72, 0.65)
 const LEDGE_COLOR := Color(0.5, 0.48, 0.45)
 const SIGN_COLOR := Color(1.0, 0.62, 0.1)
-const SUNLIT := 1  ## The render layer the sun lights. What is on another is lit only by what is near it.
-const SHADED := 2  ## The render layer of a room the sun does not reach.
+const DAYLIT := 4  ## The render layer the sun lights: every mesh not in a shaded room is put on it as well as its own.
+const SHADED := 2  ## The render layer of a room the sun does not reach: what is in it is lit only by what is near it.
 
 var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
 var _room_count := 0  ## Rooms in that wing so far.
@@ -70,10 +74,10 @@ func _ready() -> void:
 	_room_inscribe()
 	_room_plate()
 	_room_gaze()
+	_room_strength()
 	_room_cast()
 	_room_caster()
 	_room_incantation()
-	_room_strength()
 	_add_hub_gate("More lessons")  # straight to the lessons that follow, for who knows the first ten
 	_room_all()
 	_room_hands()
@@ -102,22 +106,25 @@ func _ready() -> void:
 	_add_skip()
 	_puzzle_braziers()
 	_add_skip()
-	_room_end()
+	_puzzle_lift()  # the wing ends here: the way back to the hub is on its gallery
 
 	_start_wing("Workshop II", HUB + Vector3(0.0, 0.0, ROOM_SIZE), PI)
 	_puzzle_arm()
 	_add_skip()
 	_room_end()
 
+	_add_tower()
 	_spawn_player(_add_hud())
+	_let_daylight_in()
 
 
 ## Room 1: cast. A statue looks at the door and carries a two-rune spell,
-## but it has no trigger line, so it does nothing by itself. The tablet by
-## the door names cast and this, and one of those is on the statue too.
-## `cast this` at the door fizzles; at the statue's inscription it sets the
-## spell off, and the statue shoves the door open. Its chest faces the door,
-## so its inscription is seen from where the tablet is read.
+## but it has no trigger line and no gem, so it does nothing by itself. The
+## tablet by the door names cast and this, and one of those is on the
+## statue too. `cast this` at the door fizzles; at the statue's inscription
+## it sets the spell off, and the statue shoves the door open, with what
+## your one finger gives: whoever casts a spell pays for it. Its chest faces
+## the door, so its inscription is seen from where the tablet is read.
 func _room_first_cast() -> void:
 	var room := _add_room(0.0, AWAY)
 	_add_statue_looking_at(_label() + "Statue", room + Vector3(-2.5, 0.0, -1.5),
@@ -180,18 +187,39 @@ func _room_gaze() -> void:
 	_add_statue(_label() + "Statue", room + LEDGE_STATUE, SOUTH, -66.0, [])
 
 
-## Room 7: cast again. The statue on the ledge stares at the sky, so
+## Room 7: strength. Two statues by the entrance carry the same two runes
+## as the one in the second room and shove you as you cross their gaze, one
+## after the other. They differ only in the gem on their heads: the first is
+## tiny and only nudges you, the second is as big as every gem so far and
+## sends you across the room. The door is stone, and one finger's worth only
+## rattles it: the gem on that finger's ring is as small as the tiny one.
+## With more fingers held out, it opens. Nothing explains the fingers but
+## the line of keys on screen and the rings on your own hand.
+##
+## It comes before the rooms where a statue's spell is cast by hand: from
+## there on, what such a spell does goes by the fingers of whoever casts it.
+func _room_strength() -> void:
+	var room := _add_room(0.0, AWAY, 3.0)
+	_add_statue(_label() + "Small", room + Vector3(-5.4, 0.0, 2.2), EAST, -8.0, [Runes.PUSH, Runes.THIS],
+			3, false, true, 1.0)
+	_add_statue(_label() + "Big", room + Vector3(-5.4, 0.0, -0.8), EAST, -8.0, [Runes.PUSH, Runes.THIS])
+
+
+## Room 8: cast again. The statue on the ledge stares at the sky, so
 ## nothing can step into its gaze, and its spell is carved in: the reversed
 ## shove and a rune not met yet. No tablet: `cast this` at its inscription,
-## as in the first room, sets its spell off. From across the room that only
-## drags you toward it, from underneath it brings you up.
+## as in the first room, sets its spell off, and it draws you in as hard as
+## the fingers you hold out. One finger's worth only tugs at you. With a
+## person's weight of mana, eight, it drags you across the room, and from
+## underneath it brings you up. Its own gem has no part in that: it is for
+## what the statue casts by itself.
 func _room_cast() -> void:
 	var room := _add_room(LOW_LEDGE, AWAY)
 	_add_statue(_label() + "Statue", room + LEDGE_STATUE, SOUTH, 20.0,
 			[Runes.NEGATE, Runes.PUSH, Runes.CASTER])
 
 
-## Room 8: caster and origin. The same ledge, but the statue is blank and has
+## Room 9: caster and origin. The same ledge, but the statue is blank and has
 ## no eye: it points at nothing. The tablet names the rune from the room
 ## before and its mirror image. Drawing the caster in brings you up; the
 ## origin does nothing, and neither does `this`, which on this statue is
@@ -211,42 +239,13 @@ func _room_caster() -> void:
 	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.CASTER, Runes.ORIGIN])  # on the ledge face
 
 
-## Room 9: a longer spell. The statue by the entrance shoves you just as the
+## Room 10: a longer spell. The statue by the entrance shoves you just as the
 ## one in the second room did, but with two more runes in front. Nothing explains them;
 ## the spell can be copied and works as written.
 func _room_incantation() -> void:
 	var room := _add_room(0.0, AWAY)
 	_add_statue(_label() + "Statue", room + Vector3(-5.4, 0.0, 0.5), EAST, -8.0,
 			[Runes.CAST, Runes.QUOTE, Runes.PUSH, Runes.THIS])
-
-
-## Room 10: strength. Two statues stand along the west wall, carved with
-## the same two runes and without a trigger line, each staring at a big cube
-## of stone on a stand in front of it, four times as heavy as a cube that
-## size. They differ only in the gem on their heads: one is as big as every
-## gem so far, the other tiny. Cast, the first knocks its block off the
-## stand and across the room, and the second barely moves its own. The door
-## is stone, and one finger's worth only rattles it: the gem on that
-## finger's ring is as small as the tiny one. With more fingers held out, it
-## opens. Nothing explains the fingers but the line of keys on screen and
-## the rings on your own hands.
-##
-## The cubes sit level with the statues' eyes, so that a shove sends them
-## sideways and is not spent against the floor. They go east, across the
-## room. The statues stand far enough apart to be cast from between their
-## two lanes, where each one's inscription shows past its cube.
-func _room_strength() -> void:
-	var room := _add_room(0.0, AWAY, 3.0)
-	var powers := [8.0, 1.0]
-	var names := ["Big", "Small"]
-	for i in 2:
-		var z: float = [-3.2, 1.6][i]  # far enough apart for both statues to show from the entrance
-		var top := Statue.EYE_HEIGHT - 0.4
-		_add_static_box("%sStand%s" % [_label(), names[i]], Vector3(0.6, top, 0.6),
-				room + Vector3(-2.4, top / 2.0, z), LEDGE_COLOR)
-		_add_cube(room + Vector3(-2.4, top + 0.4, z), 0.8, Color(0.42, 0.4, 0.44), 20.0)  # a block of stone
-		_add_statue_looking_at(_label() + names[i], room + Vector3(-4.8, 0.0, z),
-				room + Vector3(-2.4, top + 0.4, z), [Runes.PUSH, Runes.THIS], 3, false, false, powers[i])
 
 
 ## Puzzle 1: two movers. A carved statue by the door draws in whatever it
@@ -335,8 +334,7 @@ func _puzzle_pen(pen_spell: Array, pen_looks_away := false) -> void:
 ## met yet, and has no trigger line. Cast, it shoves every cube it can see:
 ## the two on the pillars and two more on low stands. The tablet names the
 ## rune. Each cube could be shoved one by one; the statue shows it done at
-## once. Its gem is twice the usual size: what it has is shared over all it
-## shoves.
+## once, with what your fingers give shared over all it shoves.
 func _room_all() -> void:
 	var room := _add_room(HIGH_LEDGE, AWAY)
 	_add_plate(_label() + "Plate", room + FAR_PLATE, [Runes.PUSH, Runes.THIS])
@@ -363,7 +361,7 @@ func _room_all() -> void:
 				room + stands[i] + Vector3(0.0, 0.7, 0.0), LEDGE_COLOR)
 		_add_cube(room + stands[i] + Vector3(0.0, 1.4 + edges[i] / 2.0, 0.0), edges[i], stand_colors[i])
 	_add_statue_looking_at(_label() + "Shover", room + Vector3(1.0, 0.0, 0.0), room + blockers[1],
-			[Runes.PUSH, Runes.EVERY, Runes.THIS], 3, false, false, 16.0)
+			[Runes.PUSH, Runes.EVERY, Runes.THIS], 3, false, false)
 	_add_tablet(room + Vector3(2.5, 1.15, -1.97), [Runes.EVERY])  # on the ledge face
 
 
@@ -429,7 +427,11 @@ func _room_unquote() -> void:
 ## looked for when it casts. With the other order the spell would hold what
 ## the writer saw, the blank statue's own inscription among it.
 func _room_two_orders() -> void:
-	var room := _room_two_statues(true)
+	# Cast all, on the blank statue, casts every inscription it sees: here
+	# the two statues' with their five cubes as well as the plate's and the
+	# ledge statue's. Its gem is big enough to give each of seven shoves a
+	# person's weight.
+	var room := _room_two_statues(true, 3, 56.0)
 	var first := _add_cube(room + Vector3(1.9, 0.35, 2.4), 0.7, Color(0.25, 0.6, 0.85))
 	var second := _add_cube(room + Vector3(3.2, 0.35, 2.9), 0.7, Color(0.85, 0.45, 0.2))
 	# The cube that is not there yet, as far as the statues can tell: by the
@@ -551,10 +553,205 @@ func _puzzle_braziers() -> void:
 			mesh.layers = SHADED
 
 
+## The lift: a chamber of the tower, and the end of the workshop wing. It is
+## twelve metres high, with a gallery across its far side seven and a half
+## metres up, and the way back to the hub is on that gallery. A plate in the
+## middle of the floor is carved to shove what is on it and has no trigger
+## line and no gem: cast while you stand on it, it lifts you by what your
+## fingers hold out, and every ring you start with is not enough to reach
+## the gallery. Four braziers stand round it. The plate's spell cast with
+## the braziers' gems tapped for it has their mana too, and the lights go
+## out as you rise: tap all like this one, cast that, with one hand on a
+## brazier and the other on the plate's inscription at your feet. Two
+## banners over the columns carry the two runes.
+##
+## The room is dressed by the chamber, from the tower's pieces on a grid.
+## Here are only what makes it solid, and the things a spell has to do with.
+func _puzzle_lift() -> void:
+	var first := _wing.get_child_count()
+	var index := _room_count
+	_room_count += 1
+	var room := Vector3(0.0, 0.0, -index * ROOM_SIZE)
+	var half := ROOM_SIZE / 2.0
+	var high: float = Chamber.HEIGHT
+	var up: float = Chamber.GALLERY
+	_add_static_box(_label() + "Floor", Vector3(ROOM_SIZE, WALL_THICKNESS, ROOM_SIZE),
+			room + Vector3(0.0, -WALL_THICKNESS / 2.0, 0.0), Color.TRANSPARENT)
+	_add_static_box(_label() + "Ceiling", Vector3(ROOM_SIZE, WALL_THICKNESS, ROOM_SIZE),
+			room + Vector3(0.0, high + WALL_THICKNESS / 2.0, 0.0), Color.TRANSPARENT)
+	for side: float in [-1.0, 1.0]:
+		_add_static_box(_label() + ("WallWest" if side < 0.0 else "WallEast"), Vector3(WALL_THICKNESS, high, ROOM_SIZE),
+				room + Vector3(side * half, high / 2.0, 0.0), Color.TRANSPARENT)
+		# What carries the arcade over each column.
+		_add_static_box(_label() + ("PierWest" if side < 0.0 else "PierEast"), Vector3(0.84, 3.0, 0.5),
+				room + Vector3(side * Chamber.Pieces.PIER, up - 1.5, -2.0), Color.TRANSPARENT)
+	_add_static_box(_label() + "WallNorth", Vector3(ROOM_SIZE, high, WALL_THICKNESS),
+			room + Vector3(0.0, high / 2.0, -half), Color.TRANSPARENT)
+	# The room before has the wall between them, as high as its own walls go.
+	_add_static_box(_label() + "WallSouth", Vector3(ROOM_SIZE, high - WALL_HEIGHT, WALL_THICKNESS),
+			room + Vector3(0.0, (high + WALL_HEIGHT) / 2.0, half), Color.TRANSPARENT)
+	_add_static_box(_label() + "Gallery", Vector3(ROOM_SIZE, 0.5, 4.25),
+			room + Vector3(0.0, up - 0.25, -half + 4.25 / 2.0), Color.TRANSPARENT)
+
+	var plate_at := Vector3(0.0, 0.0, 0.6)
+	var chamber := Chamber.new()
+	chamber.name = _label() + "Chamber"
+	chamber.position = room
+	chamber.plate_at = plate_at
+	_wing.add_child(chamber)
+
+	var plate := Plate.new()
+	plate.name = _label() + "Plate"
+	plate.position = room + plate_at
+	plate.spell = [Runes.PUSH, Runes.THIS]
+	plate.armed = false
+	plate.gem = false
+	_wing.add_child(plate)
+	var number := 0
+	for at: Vector3 in [Vector3(-4.0, 0.0, -0.6), Vector3(4.0, 0.0, -0.6), Vector3(-4.0, 0.0, 2.4), Vector3(4.0, 0.0, 2.4)]:
+		number += 1
+		var brazier := Brazier.new()
+		brazier.name = "%sBrazier%d" % [_label(), number]
+		brazier.position = room + at
+		brazier.rotation.y = atan2(plate_at.x - at.x, plate_at.z - at.z)  # its front to the plate
+		brazier.power = 5.0
+		brazier.shadows = true
+		_wing.add_child(brazier)
+
+	var gate := Gate.new()
+	gate.name = _label() + "Gate"
+	gate.title = "Hub"
+	gate.position = room + Vector3(0.0, up, -half + WALL_THICKNESS / 2.0 + Gate.POST / 2.0)
+	gate.leads_to = _wing.to_global(Vector3(0.0, 1.0, ROOM_SIZE / 2.0 + 2.5))
+	gate.facing = _wing.rotation.y + PI
+	_wing.add_child(gate)
+	for i in range(first, _wing.get_child_count()):
+		for mesh: MeshInstance3D in _wing.get_child(i).find_children("*", "MeshInstance3D", true, false):
+			mesh.layers = SHADED
+
+
+## The small tower: a trial of the wizard's lift. A gate in the hub leads to
+## its ground floor. In the middle of every floor is the shaft, and at the
+## bottom of the shaft a pad carved to shove what is on it, with no trigger
+## line and no gem. Cast while you stand on it, it lifts you about four
+## tenths of a metre for each mana your fingers hold out: cast this.
+##
+## The four storeys above the ground open out of the shaft on a side each:
+## north at three metres, east at six, south at nine, west at twelve.
+## Holding toward a side as you rise takes you out at that side's doorway,
+## if you rise that far, or to within a hand's breadth of its sill: you
+## scramble over the last of it. The green ring alone reaches the first,
+## and the four you start with reach the second. A fifth lies there, round
+## the far side of the shaft, of sixteen, for the other hand's index
+## finger, and with it the two above are in reach.
+func _add_tower() -> void:
+	_wing = Node3D.new()
+	_wing.name = "Tower"
+	_wing.position = TOWER
+	add_child(_wing)
+	var half := Shaft.CELLS * 1.0
+	var high: float = Shaft.HEIGHT
+	var clear := Color.TRANSPARENT
+	_add_static_box("Floor", Vector3(half * 2.0, WALL_THICKNESS, half * 2.0), Vector3(0.0, -WALL_THICKNESS / 2.0, 0.0), clear)
+	_add_static_box("Ceiling", Vector3(half * 2.0, WALL_THICKNESS, half * 2.0), Vector3(0.0, high + WALL_THICKNESS / 2.0, 0.0), clear)
+	for side: float in [-1.0, 1.0]:
+		_add_static_box("WallWest" if side < 0.0 else "WallEast", Vector3(WALL_THICKNESS, high, half * 2.0),
+				Vector3(side * half, high / 2.0, 0.0), clear)
+		_add_static_box("WallNorth" if side < 0.0 else "WallSouth", Vector3(half * 2.0, high, WALL_THICKNESS),
+				Vector3(0.0, high / 2.0, side * half), clear)
+	# The upper floors, each with the shaft's hole in the middle of it.
+	for storey in range(1, Shaft.STOREYS):
+		var top: float = storey * Shaft.STOREY
+		for side: float in [-1.0, 1.0]:
+			_add_static_box("Floor%d%s" % [storey, "North" if side < 0.0 else "South"], Vector3(half * 2.0, 0.3, half - 1.0),
+					Vector3(0.0, top - 0.15, side * (half + 1.0) / 2.0), clear)
+			_add_static_box("Floor%d%s" % [storey, "West" if side < 0.0 else "East"], Vector3(half - 1.0, 0.3, 2.0),
+					Vector3(side * (half + 1.0) / 2.0, top - 0.15, 0.0), clear)
+	# The walls of the shaft: solid but for one doorway on each storey.
+	for side: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+		var from := 0.0
+		for storey in Shaft.STOREYS:
+			if Shaft.DOORS[storey] != side:
+				continue
+			var sill: float = storey * Shaft.STOREY
+			_add_shaft_wall(side, from, sill, -1.15, 1.15)
+			for flank: float in [-1.0, 1.0]:
+				_add_shaft_wall(side, sill, sill + Shaft.DOOR_HEIGHT, minf(flank * Shaft.DOOR_WIDTH / 2.0, flank * 1.15),
+						maxf(flank * Shaft.DOOR_WIDTH / 2.0, flank * 1.15))
+			from = sill + Shaft.DOOR_HEIGHT
+		_add_shaft_wall(side, from, high, -1.15, 1.15)
+
+	var shaft := Shaft.new()
+	shaft.name = "Dressing"
+	_wing.add_child(shaft)
+
+	var pad := Plate.new()
+	pad.name = "Pad"
+	pad.spell = [Runes.PUSH, Runes.THIS]
+	pad.armed = false
+	pad.gem = false
+	_wing.add_child(pad)
+
+	var ring := Ring.new()
+	ring.name = "Ring16"
+	ring.ring = 4
+	ring.position = Shaft.RING_AT
+	_wing.add_child(ring)
+	_add_static_box("RingStandBody", Vector3(0.5, 0.8, 0.5), Shaft.RING_AT + Vector3(0.0, 0.4, 0.0), clear)
+
+	# Out again: a gate on the ground floor and one at the top.
+	var back := HUB + Vector3(-3.9, 1.0, -3.2)
+	for spot: Array in [["GateOut", Vector3(0.0, 0.0, half - WALL_THICKNESS / 2.0 - Gate.POST / 2.0), PI],
+			["GateTop", Vector3(0.0, (Shaft.STOREYS - 1) * Shaft.STOREY, -half + WALL_THICKNESS / 2.0 + Gate.POST / 2.0), 0.0]]:
+		var gate := Gate.new()
+		gate.name = spot[0]
+		gate.title = "Hub"
+		gate.position = spot[1]
+		gate.rotation.y = spot[2]
+		gate.leads_to = back
+		gate.facing = PI
+		_wing.add_child(gate)
+	for mesh: MeshInstance3D in _wing.find_children("*", "MeshInstance3D", true, false):
+		mesh.layers = SHADED
+
+	# And in: a gate in the hub, on the other side of the lessons' entrance
+	# from the one to the later lessons.
+	var way_in := Gate.new()
+	way_in.name = "TowerGate"
+	way_in.title = "Tower"
+	way_in.position = Vector3(-3.9, 0.0, -ROOM_SIZE / 2.0 + WALL_THICKNESS / 2.0 + Gate.POST / 2.0)
+	way_in.leads_to = TOWER + Vector3(0.0, 1.0, 3.2)
+	way_in.facing = 0.0
+	get_node("Hub").add_child(way_in)
+
+
+## Adds a stretch of one wall of the tower's shaft: on [param side] of it,
+## from [param low] to [param high], and from [param from] to [param to]
+## along the wall.
+func _add_shaft_wall(side: Vector2i, low: float, high: float, from: float, to: float) -> void:
+	if high - low < 0.01:
+		return
+	var size := Vector3(to - from, high - low, 0.3)
+	var at := Vector3((from + to) / 2.0, (low + high) / 2.0, float(side.y))
+	if side.x != 0:
+		size = Vector3(0.3, high - low, to - from)
+		at = Vector3(float(side.x), (low + high) / 2.0, (from + to) / 2.0)
+	_add_static_box("Shaft", size, at, Color.TRANSPARENT)
+
+
+## Puts every mesh that is not in a shaded room on the layer the sun
+## lights. It is done this way round because a grid map cannot be taken
+## off a layer: what a grid map draws stays where the sun does not look.
+func _let_daylight_in() -> void:
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mesh.layers == 1:
+			mesh.layers = 1 | DAYLIT
+
+
 ## All, as a puzzle on its own: the room of lesson 14 without its two
 ## statues and tablets.
 func _puzzle_all() -> void:
-	_room_two_statues(true)
+	_room_two_statues(true, 3, 16.0)
 
 
 ## A room two lessons and a puzzle share. The plate launches, and the statue
@@ -579,8 +776,10 @@ func _puzzle_all() -> void:
 ## see that statue all the same, and so can cast every inscription like its
 ## own that it sees: what cannot be pointed at can still be one of all. The
 ## blank statue has [param sockets] sockets; with two there is no room for
-## that spell, only for cast and one mark.
-func _room_two_statues(hidden: bool, sockets := 3) -> Vector3:
+## that spell, only for cast and one mark. Its gem holds [param power]:
+## what it casts is paid for out of that, and where it casts two
+## inscriptions at once, the plate's and the ledge statue's, each gets half.
+func _room_two_statues(hidden: bool, sockets := 3, power := Statue.Reserve.PERSON) -> Vector3:
 	var room := _add_room(HIGH_LEDGE, AWAY)
 	var plate := Vector3(-3.0, 0.0, 3.9)  # close under the blank statue, where the line is lowest
 	_add_plate(_label() + "Plate", room + plate, [Runes.PUSH, Runes.THIS])
@@ -592,7 +791,7 @@ func _room_two_statues(hidden: bool, sockets := 3) -> Vector3:
 	var low_eye := low + Vector3(0.0, Statue.EYE_HEIGHT, -Statue.DEPTH / 2.0)
 	var high_eye := high + Vector3(0.0, Statue.EYE_HEIGHT, Statue.DEPTH / 2.0)
 	_add_statue_looking_at(_label() + "Statue", high, low_eye, DRAW_IN, 3, hidden, false)
-	_add_statue_looking_at(_label() + "Catch", low, high_eye, [], sockets)
+	_add_statue_looking_at(_label() + "Catch", low, high_eye, [], sockets, false, true, power)
 	for side: float in [-1.0, 1.0]:
 		_add_static_box(_label() + ("RailWest" if side < 0.0 else "RailEast"), Vector3(0.1, 1.2, 2.6),
 				room + plate + Vector3(side * 0.75, 0.6, -0.4), LEDGE_COLOR)
@@ -772,7 +971,8 @@ func _add_room(ledge_height: float, door_opens: int, door_weight := 1.0) -> Vect
 func _add_lighting() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, 35.0, 0.0)
-	sun.light_cull_mask = SUNLIT
+	sun.name = "Sun"
+	sun.light_cull_mask = DAYLIT
 	add_child(sun)
 
 	var env := Environment.new()
@@ -821,8 +1021,9 @@ func _add_statue_looking_at(node_name: String, pos: Vector3, target: Vector3, sp
 ## degrees (negative is down). With a [param spell] it is carved with it;
 ## without, it is blank with [param sockets]. Its inscriptions are on its
 ## chest, or on its back if [param written_on_back]. If not [param armed]
-## it has no trigger line and does nothing until its slot is cast. Its gem
-## holds [param power]: how hard it shoves.
+## it has no trigger line and no gem, and does nothing until its slot is
+## cast: whoever casts it pays for it. If it is armed its gem holds
+## [param power]: how hard it shoves by itself.
 func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spell: Array,
 		sockets := 3, written_on_back := false, armed := true, power := Statue.Reserve.PERSON) -> void:
 	var statue := Statue.new()
@@ -834,6 +1035,7 @@ func _add_statue(node_name: String, pos: Vector3, yaw: float, pitch: float, spel
 	statue.sockets = sockets if spell.is_empty() else spell.size()
 	statue.written_on_back = written_on_back
 	statue.armed = armed
+	statue.gem = armed
 	statue.power = power
 	_wing.add_child(statue)
 

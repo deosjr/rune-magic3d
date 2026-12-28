@@ -1,32 +1,39 @@
 extends Node3D
-## The player's mana: a ring with a gemstone on each finger of the dominant
-## hand. Add it as a child named "Reserve"; it answers to the same calls as
-## a gem does.
+## The player's mana: rings with gemstones on the fingers. Add it as a child
+## named "Reserve"; it answers to the same calls as a gem does.
 ##
 ## A ring gives only while its finger is held out. A spell takes all that
 ## the rings held out have in them, so which fingers are out is how hard
 ## the spell shoves, and with none out it shoves nothing at all.
 ##
-## The rings hold 1, 2, 4 and 8, from the index finger to the little one:
-## held out in turn they count in binary, up to 15. They are told apart by
-## colour, red, blue, yellow and green, and not by size.
+## There is a place for a ring on each of eight fingers, and each place
+## holds twice the one before: 1, 2, 4 and 8 on the dominant hand from the
+## index finger to the little one, then 16, 32, 64 and 128 on the other
+## hand. Held out in turn they count in binary. You start with the four of
+## the dominant hand. The others have to be found, and until one is, its
+## finger is bare: it can be held out or curled and gives nothing. Rings
+## are told apart by colour, not by size.
 ##
 ## A spell that lasts, one that goes on past its first beat or a trigger, is
-## kept going for as long as any finger is held out, and every beat it takes
-## what the rings held out have by then. Clenching the hand into a fist
-## ends every lasting spell of yours at once.
+## kept going for as long as any ringed finger is held out, and every beat
+## it takes what the rings held out have by then. With every ringed finger
+## curled, every lasting spell of yours ends.
 ##
 ## Every ring fills from empty in a beat.
 
 const FILL_TIME := 0.25  ## How long a ring takes to fill from empty (s): a beat.
-const COUNT := 4
-## What each ring holds, index finger to little finger.
-const SIZES: Array[float] = [1.0, 2.0, 4.0, 8.0]
+const HAND := 4          ## Fingers on a hand.
+const COUNT := 8
+## What each ring holds: the dominant hand's, index finger to little finger,
+## then the other hand's.
+const SIZES: Array[float] = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0]
 ## The colour of each ring's gem.
 const COLORS: Array[Color] = [Color(0.95, 0.25, 0.2), Color(0.3, 0.55, 1.0), Color(1.0, 0.85, 0.25),
-		Color(0.35, 0.85, 0.4)]
+		Color(0.35, 0.85, 0.4), Color(0.72, 0.42, 1.0), Color(1.0, 0.55, 0.15), Color(0.92, 0.92, 0.97),
+		Color(1.0, 0.5, 0.75)]
 
-var out: Array[bool] = [true, false, false, false]  ## Which fingers are held out.
+var owned: Array[bool] = [true, true, true, true, false, false, false, false]  ## Which rings you have.
+var out: Array[bool] = [true, false, false, false, true, true, true, true]  ## Which fingers are held out.
 var levels: Array[float] = []  ## Mana in each ring now.
 var snuffed := 0  ## How many times they have been snuffed.
 
@@ -51,17 +58,32 @@ func toggle(ring: int) -> void:
 	hold_out(ring, not out[ring])
 
 
-## Holds out the fingers that add up to [param amount], and curls the others.
+## Whether a ring gives right now: you have it and its finger is held out.
+func gives(ring: int) -> bool:
+	return owned[ring] and out[ring]
+
+
+## Puts a ring on its finger. It is full, and gives at once if that finger
+## is held out.
+func find(ring: int) -> void:
+	owned[ring] = true
+	levels[ring] = SIZES[ring]
+
+
+## Holds out the ringed fingers that add up to [param amount], and curls
+## the other ringed ones. Bare fingers stay as they are.
 func count(amount: int) -> void:
 	for ring in COUNT:
-		hold_out(ring, (amount >> ring) & 1 == 1)
+		if owned[ring]:
+			hold_out(ring, (amount >> ring) & 1 == 1)
 
 
-## The number the fingers held out add up to: what [method count] was given.
+## The number the ringed fingers held out add up to: what [method count]
+## was given.
 func counted() -> int:
 	var amount := 0
 	for ring in COUNT:
-		if out[ring]:
+		if gives(ring):
 			amount |= 1 << ring
 	return amount
 
@@ -70,7 +92,7 @@ func counted() -> int:
 func strength() -> float:
 	var total := 0.0
 	for ring in COUNT:
-		if out[ring]:
+		if gives(ring):
 			total += SIZES[ring]
 	return total
 
@@ -97,9 +119,12 @@ func feeding() -> int:
 	return _fed.size()
 
 
-## Whether a lasting spell can still go on: while any finger is held out.
+## Whether a lasting spell can still go on: while any ringed finger is held out.
 func holds(_id: int) -> bool:
-	return true in out
+	for ring in COUNT:
+		if gives(ring):
+			return true
+	return false
 
 
 ## Takes all that the rings held out have and returns how much that was.
@@ -108,7 +133,7 @@ func holds(_id: int) -> bool:
 func draw(_id: int, _kin := 0) -> float:
 	var total := 0.0
 	for ring in COUNT:
-		if out[ring]:
+		if gives(ring):
 			total += levels[ring]
 			levels[ring] = 0.0
 	return total
@@ -117,7 +142,7 @@ func draw(_id: int, _kin := 0) -> float:
 ## Takes back mana that was drawn and not used, into the rings held out.
 func put(mana: float) -> void:
 	for ring in COUNT:
-		if out[ring] and mana > 0.0:
+		if gives(ring) and mana > 0.0:
 			var room := SIZES[ring] - levels[ring]
 			levels[ring] += minf(room, mana)
 			mana -= minf(room, mana)
@@ -136,7 +161,7 @@ func fullness() -> float:
 	var held := 0.0
 	var most := 0.0
 	for ring in COUNT:
-		if out[ring]:
+		if gives(ring):
 			held += levels[ring]
 			most += SIZES[ring]
 	return clampf(held / most, 0.0, 1.0) if most > 0.0 else 0.0

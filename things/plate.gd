@@ -25,6 +25,7 @@ var sockets := 3
 var spell: Array = []  ## Rune ids carved into it from the start.
 
 var gem := true  ## Whether it has a gemstone to draw mana from.
+var armed := true  ## Whether it has its carved trigger line, and so casts its slot at what comes onto it.
 var power := Reserve.PERSON  ## How much its gemstone holds: what its spell has to shove with.
 
 var _seen: Node3D  ## The nearest thing over the plate, or null.
@@ -87,6 +88,10 @@ func _ready() -> void:
 	_inscription.position.y = SIZE.y
 	_inscription.rotation.x = -PI / 2.0
 	add_child(_inscription)
+
+	# A plate with no trigger does nothing by itself: its slot has to be cast.
+	if not armed:
+		return
 
 	# Its other inscription, carved small along the near edge of its top: the trigger that
 	# makes it cast its slot. The mark in it stands for the slot above.
