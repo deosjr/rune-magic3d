@@ -17,6 +17,14 @@ extends RefCounted
 ## no while the last word of a spell is still dying away, and a name begun
 ## then used to be timed by that word's end.
 ##
+## A voice does not only say a word: it leaves a silence before and after
+## it, and how much differs a great deal from one voice and one operating
+## system to the next. A rune should take as long as its name sounds, not as
+## long as the voice is busy with it, so that silence is measured for each
+## voice too: it says one word once and then twice in a row, silently. The
+## second saying is longer by one word and nothing else, so what the first
+## has over that is the silence round a word. See [method tail].
+##
 ## This is a prototype. The voices are whatever the machine has installed, so
 ## a spell sounds different, and takes a different time, on every computer.
 ## On one with no voices (or in a headless run) nothing is heard and every
@@ -30,7 +38,12 @@ const RATE := 1.0   ## 1 is the voice's own pace. Names are learned and said at 
 const LANGUAGE := "en"
 const FIRST_CHOICE := "Daniel"  ## Used if the machine has it; else its first voice.
 
-const TAIL := 0.15  ## Silence the voice leaves after a word (s), measured. The next word cuts it short.
+const TAIL := 0.15  ## Silence a voice is taken to leave after a word (s), until its own has been measured.
+const PROBE := "abracadabra"  ## The word a voice says once and twice over to show the silence it leaves.
+const TWICE := PROBE + " " + PROBE
+const STRETCH := 0.1  ## How much longer a voice draws out a long word that ends what it says (s), about.
+const LONGEST_TAIL := 1.5  ## No voice is believed to leave more silence than this (s).
+const LONGEST_LEAD := 0.5  ## Nor to wait longer than this before it begins (s).
 const SHORTEST := 0.2  ## No name is over sooner than this (s).
 const GIVE_UP := 4.0  ## How long to wait on a word being learned before letting it go (s).
 const FORGET := 5.0   ## How long a word said out loud is waited for, if the voice never reports its end (s).
@@ -41,13 +54,15 @@ static var _voices: Array[Dictionary] = []  ## Voices that speak LANGUAGE.
 static var _choice := 0
 static var _looked := false
 
-static var _lengths := {}  ## Voice and word -> seconds the word takes, tail and all.
+static var _lengths := {}  ## Voice and word -> seconds the voice is busy with the word, silence and all.
+static var _leads := {}    ## Voice and word -> seconds before the voice began on the word itself, where it said.
 static var _seen := {}     ## Every word asked about, so a new voice can learn them too.
 static var _waiting: Array[String] = []  ## Words still to learn.
 static var _learning := ""  ## The word being said silently right now, or "".
 static var _learning_id := -1  ## The number that saying of it was handed to the voice under.
 static var _asked := 0      ## When it was asked for (ms).
 static var _started := -1   ## When the voice began on it (ms), or -1.
+static var _begun := -1     ## When the voice came to its first word (ms), or -1 if it has not said.
 static var _last_id := 0    ## The number of the last thing handed to the voice.
 static var _aloud := {}     ## Words said out loud that the voice has not reported the end of: number -> when asked (ms).
 static var _hooked := false  ## Whether the voice has been told where to report.
@@ -84,6 +99,7 @@ static func _hand_over(text: String, volume: int, cutting_off: bool) -> int:
 		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_STARTED, _on_started)
 		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_ENDED, _on_ended)
 		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_CANCELED, _on_cut_off)
+		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_BOUNDARY, _on_word)
 	_last_id += 1
 	DisplayServer.tts_speak(text, _voices[_choice]["id"], volume, PITCH, RATE, _last_id, cutting_off)
 	return _last_id
@@ -92,6 +108,12 @@ static func _hand_over(text: String, volume: int, cutting_off: bool) -> int:
 static func _on_started(id: int) -> void:
 	if id == _learning_id:
 		_started = Time.get_ticks_msec()
+
+
+## The voice has come to a word of what it is saying. Not every voice says.
+static func _on_word(_at: int, id: int) -> void:
+	if id == _learning_id and _started >= 0 and _begun < 0:
+		_begun = Time.get_ticks_msec()
 
 
 static func _on_ended(id: int) -> void:
@@ -104,6 +126,11 @@ static func _on_ended(id: int) -> void:
 			_waiting.push_front(_learning)  # that one did not count: once more
 		else:
 			_lengths[_key(_learning)] = (Time.get_ticks_msec() - _started) / 1000.0
+			if _begun >= 0:
+				_leads[_key(_learning)] = (_begun - _started) / 1000.0
+			if _learning in [PROBE, TWICE] and knows(PROBE) and knows(TWICE):
+				print("Voice: %s leaves %.2f s of silence after a word (the probe once %.2f s, twice %.2f s, begun after %.2f s)" % [
+						voice_name(), tail(), _lengths[_key(PROBE)], _lengths[_key(TWICE)], _lead()])
 	else:
 		_waiting.push_front(_learning)  # it was never seen to start
 	_learning = ""
@@ -119,7 +146,32 @@ static func _on_cut_off(id: int) -> void:
 ## How long [param word] takes to say (s), up to where the voice falls
 ## silent after it. This is how long a rune by that name takes to cast.
 static func time_of(word: String) -> float:
-	return maxf(length_of(word) - TAIL, SHORTEST)
+	return maxf(length_of(word) - (tail() if knows(word) else TAIL), SHORTEST)
+
+
+## The silence this voice leaves after a word (s): what is taken off the
+## time it is busy with a name to find how long the name sounds. The next
+## word cuts it short.
+##
+## Measured from the probe word. Said once, the voice is busy for the wait
+## before it, the word, and the silence after. Said twice in a row it is
+## busy for one more word and nothing else. So once, less the difference,
+## is the wait and the silence together, and a little over: a voice draws
+## out the word that ends what it says, and that stretch is the word's own.
+## The wait before is taken off where the voice says when it comes to its
+## first word; where it does not, it counts as silence after, and a name is
+## cut that much short. Until the probe has been said, a fixed guess.
+static func tail() -> float:
+	if not (knows(PROBE) and knows(TWICE)):
+		return TAIL
+	var once: float = _lengths[_key(PROBE)]
+	var one_word: float = _lengths[_key(TWICE)] - once
+	return clampf(once - one_word - _lead() - STRETCH, 0.0, LONGEST_TAIL)
+
+
+## How long this voice waits before it begins on a word (s), if it says.
+static func _lead() -> float:
+	return clampf(_leads.get(_key(PROBE), 0.0), 0.0, LONGEST_LEAD)
 
 
 ## How long the voice takes over [param word] (s), the silence after it
@@ -134,8 +186,13 @@ static func knows(word: String) -> bool:
 
 
 ## Asks for these words to be learned. They are said silently, one at a
-## time, as [method tick] is called.
+## time, as [method tick] is called: the probe first, if this voice has
+## not said it yet.
 static func learn(words: PackedStringArray) -> void:
+	if _has_voice():
+		for probe: String in [TWICE, PROBE]:
+			if not knows(probe) and not probe in _waiting and probe != _learning:
+				_waiting.push_front(probe)
 	for word in words:
 		_seen[word] = true
 		if not knows(word) and not word in _waiting and word != _learning:
@@ -162,6 +219,7 @@ static func tick(busy: bool) -> void:
 	_learning = _waiting.pop_front()
 	_asked = now
 	_started = -1
+	_begun = -1
 	_learning_id = _hand_over(_learning, 0, false)
 
 

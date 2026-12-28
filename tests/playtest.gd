@@ -1310,7 +1310,27 @@ func _run() -> void:
 	Voice._on_cut_off(9002)
 	check("a name cut off while being learned goes back in line", Voice._learning == "" and "zzz" in Voice._waiting)
 	Voice._waiting.erase("zzz")
-	Voice._lengths.erase(Voice._key("zzz"))
+	# The silence a voice leaves after a word, from the probe said once and twice.
+	check("a voice that has not said the probe is taken to leave the usual silence",
+			absf(Voice.tail() - (Voice.TAIL)) < 0.001 and absf(Voice.time_of("zzz") - (Voice.SHORTEST)) < 0.001)
+	Voice._lengths[Voice._key("zzz")] = 1.4
+	check("a learned name takes the time the voice is busy with it, less that silence",
+			absf(Voice.time_of("zzz") - (1.4 - Voice.TAIL)) < 0.001)
+	Voice._lengths[Voice._key(Voice.PROBE)] = 1.9   # wait 0.1, the word 0.9 with its stretch, silence 0.9
+	Voice._lengths[Voice._key(Voice.TWICE)] = 2.7   # and one more word of 0.8
+	check("a voice that leaves a long silence has it measured: once, less the one word more that twice takes",
+			absf(Voice.tail() - (1.9 - 0.8 - Voice.STRETCH)) < 0.001)
+	Voice._leads[Voice._key(Voice.PROBE)] = 0.1
+	check("the wait before the word is not silence after it",
+			absf(Voice.tail() - (0.9)) < 0.001 and absf(Voice.time_of("zzz") - (0.5)) < 0.001)
+	check("a name not yet learned is still guessed from its letters, whatever the voice",
+			absf(Voice.time_of("shu") - (0.42 + 0.065 * 3.0 - Voice.TAIL)) < 0.001)
+	Voice._lengths[Voice._key(Voice.TWICE)] = 9.0
+	check("a measure that makes no sense leaves no silence, and none makes a name over in no time",
+			absf(Voice.tail() - (0.0)) < 0.001 and absf(Voice.time_of("zzz") - (1.4)) < 0.001)
+	for learned: String in ["zzz", Voice.PROBE, Voice.TWICE]:
+		Voice._lengths.erase(Voice._key(learned))
+	Voice._leads.erase(Voice._key(Voice.PROBE))
 	check("and the rune takes its name back", slate.rename(&"negate", "nu"))
 	spell("shu beh")
 	await frames(30)
