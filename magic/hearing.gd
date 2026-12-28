@@ -173,8 +173,11 @@ func _pass_on() -> void:
 
 func _open_ear() -> void:
 	var model := ProjectSettings.globalize_path(MODEL)
-	if not ResourceLoader.exists(EAR):
-		why_not = "the recogniser's script is missing"
+	if not ClassDB.class_exists(&"CSharpScript"):
+		# The standard Godot cannot run C# at all, and does not even see the script.
+		why_not = "this is the standard Godot, and hearing needs the .NET version"
+	elif not FileAccess.file_exists(EAR):
+		why_not = "voice/Ear.cs is missing"
 	elif not DirAccess.dir_exists_absolute(model):
 		why_not = "no model at " + MODEL
 	else:

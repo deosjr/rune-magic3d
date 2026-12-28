@@ -7,10 +7,15 @@ extends Node3D
 ## thing it is on can shove, and nothing is left for whoever asks next
 ## until it has filled again.
 ##
-## A gem fills by itself, by default from empty in exactly a beat, so a
-## spell that goes on beat after beat finds it full every time, and two such
-## spells on one gem get as much between them as one would alone. One that does not fill at all is
-## a charge: what is in it is all there will be.
+## A gem fills by itself, and slowly: left to itself it takes thirty-six
+## seconds from empty, three times as long as a ring. So what a gem gives
+## once it gives in full, and whatever draws on it beat after beat gets
+## only what has come back since, a small part of it. A thing whose own
+## spell needs a full gem every beat is given a quick one, which fills in
+## exactly a beat: then a spell that goes on beat after beat finds it full
+## every time, and two such spells on one gem get as much between them as
+## one would alone. One that does not fill at all is a charge: what is in it
+## is all there will be.
 ##
 ## A spell that lasts, one that goes on past its first beat or a trigger, is
 ## kept going by a gem, and a
@@ -23,14 +28,20 @@ extends Node3D
 
 const GEM_COLOR := Color(0.55, 0.85, 1.0)
 const FEEDS := 8        ## Lasting spells it can keep going at once.
-const FILL_TIME := 0.25  ## How long it takes to fill from empty (s): a beat.
+const FILL_TIME := 36.0  ## How long a gem takes to fill from empty (s), left to itself.
+const QUICK := 0.25      ## How long a quick one takes: a beat.
+
+## Whether a gem left to itself is a quick one. The rooms built before the
+## castle were made with those, and whoever builds them says so here.
+static var quick_by_default := false
 const PERSON := 8.0     ## A gem this size shoves a person as hard as a finger's worth shoves a door.
 
 var limit := PERSON  ## Its size: the most mana it holds, and so the most it gives at once.
-var refill := -1.0   ## Mana it gains each second. Unset, it fills within a beat; 0 makes it a charge.
+var refill := -1.0   ## Mana it gains each second. Unset, it fills in FILL_TIME; 0 makes it a charge.
 var level := -1.0    ## Mana in it now; full to begin with unless set.
 var gem := false     ## Whether it shows as a gemstone where this node is.
 var gem_size := -1.0  ## How big it is drawn (m). Unset, that goes by its size.
+var stone: Mesh      ## What it is drawn as, if not as a plain cut stone: white, to take the gem's colour.
 var snuffed := 0     ## How many times it has been snuffed: a spell kept going since before the last is over.
 
 var _fed := {}  ## The lasting spells it is keeping going, by id.
@@ -40,7 +51,7 @@ var _stone: StandardMaterial3D
 
 func _ready() -> void:
 	if refill < 0.0:
-		refill = limit / FILL_TIME
+		refill = limit / (QUICK if quick_by_default else FILL_TIME)
 	if level < 0.0:
 		level = limit
 	if gem_size < 0.0:
@@ -56,8 +67,11 @@ func _ready() -> void:
 	_stone = StandardMaterial3D.new()
 	_stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_stone.albedo_color = GEM_COLOR
+	if stone != null:
+		_stone.vertex_color_use_as_albedo = true  # its facets differ, and the gem's glow colours them all
+		_stone.vertex_color_is_srgb = true
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = cut
+	mesh.mesh = stone if stone != null else cut
 	mesh.material_override = _stone
 	add_child(mesh)
 

@@ -102,8 +102,9 @@ is not set up, it says why instead, and the same line is printed when the game s
 
 | It says | What is missing |
 |---|---|
+| `this is the standard Godot, and hearing needs the .NET version` | The project was opened with the standard Godot. Get the .NET version: its file name has `mono` in it, and so does the version shown under Help → About Godot. |
 | `no model at res://voice/model/...` | The model is not where it should be (step 2). |
-| `the C# part has not been built` | The .NET SDK is missing, or this is the standard Godot and not the .NET version, or the game was started from the command line before it was ever built (see below). |
+| `the C# part has not been built` | The .NET SDK is missing, or the game was started from the command line before it was ever built (see below). |
 | `listening`, but no runes ever appear | The microphone is not reaching the game: check the permission (step 4) and which input device the system uses. |
 
 ### Running without the editor
@@ -118,13 +119,46 @@ dotnet build "Room Prototype.csproj"
 godot --path .
 ```
 
+## The two worlds
+
+The game starts in the castle: a courtyard, the reception hall, the small tower
+with the jumping pad, and the floor above the hall. That is all of the castle
+that is built.
+
+The rooms made before it are still there: the hub with its wings of lessons,
+puzzles and workshops, and the trial of the small tower. To play those, start
+the game with `--rooms` after a `--`:
+
+```bash
+godot --path . -- --rooms
+```
+
+From the editor, put `-- --rooms` in Project Settings > Editor > Run > Main Run
+Args, or change `world` to `&"rooms"` near the top of `main.gd`.
+
+The rooms keep two things the castle has dropped. Their book still takes NU,
+which reverses a shove; in the castle FROM and TO say where a shove goes, and
+the book does not take NU. And their plates are flat, shoving straight up
+wherever you stand on them; a plate in the castle shoves away from a point
+under its middle, so it leans the launch outward the nearer its edge you stand.
+
 ## Checking changes
 
-A scripted playthrough walks every room and counts failed checks (about 20 seconds):
+Three scripted runs count failed checks: a playthrough of each world, and one
+of where a shove goes when it is told (FROM, TO, ROT). The rooms' takes about
+20 seconds and the other two a few:
+
+```bash
+godot --headless --fixed-fps 60 --path . -s res://tests/castle.gd
+```
+
+```bash
+godot --headless --fixed-fps 60 --path . -s res://tests/directions.gd
+```
 
 ```bash
 godot --headless --fixed-fps 60 --path . -s res://tests/playtest.gd
 ```
 
-It tries voice casting too where that is set up, with a system voice standing in
-for yours on a Mac, and skips it where it is not.
+The last tries voice casting too where that is set up, with a system voice
+standing in for yours on a Mac, and skips it where it is not.

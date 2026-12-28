@@ -7,8 +7,15 @@ extends StaticBody3D
 ## carved one, as it does when the world begins, leaves the trigger that
 ## makes it cast its slot when something lands.
 ##
-## It is wide and flat, so spells measure direction from the point of the
-## plate right under their target: a plate pushes straight up.
+## It is wide and flat, so what it sees, writes on or lights is reckoned
+## from the point of the plate right under that thing. A shove is not: what
+## shows is the top of a block sunk in the floor, as deep as it is wide,
+## and a shove away from the plate goes away from the middle of that block,
+## a point under the plate. So a plate pushes what stands on its middle
+## straight up, and what stands nearer an edge up and outward, the more so
+## the nearer the edge. A plate told it has no depth is flat, and pushes
+## straight up wherever on it a thing stands: the rooms built before the
+## castle were made for those.
 
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
@@ -17,6 +24,7 @@ const Spell := preload("res://magic/spell.gd")
 const Runes := preload("res://magic/runes.gd")
 
 const SIZE := Vector3(1.6, 0.1, 1.6)
+const DEPTH := 1.6  ## How deep the block is that a plate is the top of, unless told otherwise (m): as deep as it is wide.
 const GAZE_RANGE := 0.45  ## How far above its top it sees (m).
 const GAZE_SPREAD := 0.5  ## It looks up from its middle and from this far out to each side.
 const GLOW := Color(1.0, 0.8, 0.3, 0.1)
@@ -27,6 +35,7 @@ var spell: Array = []  ## Rune ids carved into it from the start.
 var gem := true  ## Whether it has a gemstone to draw mana from.
 var armed := true  ## Whether it has its carved trigger line, and so casts its slot at what comes onto it.
 var power := Reserve.PERSON  ## How much its gemstone holds: what its spell has to shove with.
+var depth := DEPTH  ## How deep the block is that it is the top of. Nothing: a flat plate, which shoves straight up.
 
 var _seen: Node3D  ## The nearest thing over the plate, or null.
 var _glow: MeshInstance3D
@@ -152,3 +161,9 @@ func magic_point_toward(target: Vector3) -> Vector3:
 			clampf(local.x, -SIZE.x / 2.0, SIZE.x / 2.0),
 			SIZE.y,
 			clampf(local.z, -SIZE.z / 2.0, SIZE.z / 2.0)))
+
+
+func magic_shove_from(target: Vector3) -> Vector3:
+	if depth <= 0.0:
+		return magic_point_toward(target)  # flat: straight up from under whatever it is
+	return to_global(Vector3(0.0, SIZE.y - depth / 2.0, 0.0))

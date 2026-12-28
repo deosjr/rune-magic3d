@@ -19,9 +19,18 @@ extends Node3D
 ## it takes what the rings held out have by then. With every ringed finger
 ## curled, every lasting spell of yours ends.
 ##
-## Every ring fills from empty in a beat.
+## A ring fills slowly: from empty it takes twelve seconds, whatever its
+## size. So one spell has all the rings held out hold, and one cast right
+## after it has only what has come back since; a spell that goes on beat
+## after beat gets a forty-eighth part of the rings each beat. That is what
+## keeps a shove at yourself every beat from holding you up in the air: it
+## takes a mana and a half a second to hold up a person of eighty
+## kilograms, and the four rings of the dominant hand, fifteen between
+## them, give a mana and a quarter. A ring can be a quick one, which fills
+## in a beat: that is a property of the ring that was found.
 
-const FILL_TIME := 0.25  ## How long a ring takes to fill from empty (s): a beat.
+const FILL_TIME := 12.0  ## How long a ring takes to fill from empty (s), unless it is a quick one.
+const QUICK := 0.25     ## How long a quick ring takes: a beat.
 const HAND := 4          ## Fingers on a hand.
 const COUNT := 8
 ## What each ring holds: the dominant hand's, index finger to little finger,
@@ -35,18 +44,21 @@ const COLORS: Array[Color] = [Color(0.95, 0.25, 0.2), Color(0.3, 0.55, 1.0), Col
 var owned: Array[bool] = [true, true, true, true, false, false, false, false]  ## Which rings you have.
 var out: Array[bool] = [true, false, false, false, true, true, true, true]  ## Which fingers are held out.
 var levels: Array[float] = []  ## Mana in each ring now.
+var fill_times: Array[float] = []  ## How long each ring takes to fill from empty (s).
 var snuffed := 0  ## How many times they have been snuffed.
 
 var _fed := {}   ## The lasting spells they are keeping going, by id.
 
 
-func _ready() -> void:
+func _init() -> void:
 	levels.assign(SIZES)
+	fill_times.resize(COUNT)
+	fill_times.fill(FILL_TIME)
 
 
 func _physics_process(delta: float) -> void:
 	for ring in COUNT:
-		levels[ring] = minf(SIZES[ring], levels[ring] + SIZES[ring] / FILL_TIME * delta)
+		levels[ring] = minf(SIZES[ring], levels[ring] + SIZES[ring] / fill_times[ring] * delta)
 
 
 ## Holds a finger out, or curls it.
@@ -64,10 +76,12 @@ func gives(ring: int) -> bool:
 
 
 ## Puts a ring on its finger. It is full, and gives at once if that finger
-## is held out.
-func find(ring: int) -> void:
+## is held out. [param fill_time] is how long this one takes to fill from
+## empty, if not as long as most.
+func find(ring: int, fill_time := FILL_TIME) -> void:
 	owned[ring] = true
 	levels[ring] = SIZES[ring]
+	fill_times[ring] = fill_time
 
 
 ## Holds out the ringed fingers that add up to [param amount], and curls

@@ -33,6 +33,13 @@ extends Control
 ## their words, marks in the colour of what they stand for. Any key or click
 ## puts it away.
 ##
+## The book may have to be found first. Until it is, there is no book to
+## open, no ready spell, and nothing to cast.
+##
+## A third page, Notes, appears once there is something to put on it: what
+## you copied out of a book you read somewhere. Each note is a rune with a
+## line about it, or a line by itself.
+##
 ## Up and Down move between the lines of the book and turn the page at its
 ## end; the page headings can be clicked too. As development aids, F1 fills
 ## the book and F2 switches to the machine's next voice.
@@ -42,7 +49,7 @@ const Glyph := preload("res://magic/glyph.gd")
 const Voice := preload("res://magic/voice.gd")
 const Things := preload("res://magic/things.gd")
 
-enum Page { SPELLS, RUNES }
+enum Page { SPELLS, RUNES, NOTES }
 
 const SLOTS := 8
 const SLOT_KEYS := "12345678"  ## The key that readies each spell.
@@ -69,6 +76,8 @@ const LINE_BREAK := &"\n"  ## In what is being read: the next inscription starts
 const FLASH_TIME := 0.4
 const HEARD_TIME := 6.0  ## How long a spell you said stays up as it was heard (s).
 const HEARD_ABOVE := 112.0  ## How far above the ready spell it is shown.
+const NOTE_WIDTH := 720.0  ## How wide the Notes page is written.
+const TOLD_TIME := 6.0     ## How long a line telling you something stays up (s).
 
 const IDLE_COLOR := Color(0.95, 0.9, 0.7)
 const DIM_COLOR := Color(0.95, 0.9, 0.7, 0.35)
@@ -86,6 +95,9 @@ var known: Array[StringName] = []  ## Runes in the book, in the order they were 
 var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
 var presets: Array[int] = []       ## Per slot, the fingers that spell holds out, as the number they count.
+var has_book := true               ## Whether you have the spellbook. Without it there is nothing to open or to cast.
+var retired: Array[StringName] = []  ## Runes this book does not take: their names are no longer runes here.
+var notes: Array = []              ## What you have copied into the book: each a rune (or &"") and a line of text.
 
 var _open := false
 var _page := Page.SPELLS
@@ -107,6 +119,8 @@ var _heard_as := PackedStringArray()  ## Under each, the word it was heard as an
 var _heard_color := IDLE_COLOR
 var _heard_note := ""  ## What is said beside it: that it is listening, or why it cannot.
 var _hears := 0
+var _told := ""  ## A line telling you what just happened, shown for a moment.
+var _tells := 0
 
 
 func _ready() -> void:
@@ -130,6 +144,51 @@ func _ready() -> void:
 ## Whether the player's attention is on the book, or on a spell being read.
 func is_open() -> bool:
 	return _open or not _reading.is_empty()
+
+
+## Shows a line of text for a moment: what you found, or why something did
+## not happen.
+func tell(text: String) -> void:
+	_told = text
+	_tells += 1
+	var ticket := _tells
+	queue_redraw()
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(TOLD_TIME, false, true).timeout
+	if ticket == _tells:
+		_told = ""
+		queue_redraw()
+
+
+## Takes up the spellbook.
+func find_book() -> void:
+	has_book = true
+	tell("A spellbook. Tab opens it.")
+
+
+## Copies [param lines] into the book, as notes, and opens it there. Each is
+## a rune (or &"") and a line of text. Returns false, and copies nothing,
+## if there is no book to copy into.
+func take_notes(lines: Array) -> bool:
+	if not has_book:
+		tell("You have nothing to copy this into.")
+		return false
+	if notes.is_empty():
+		notes = lines.duplicate()
+		tell("Copied into your spellbook, in a hurry.")
+	_set_open(true)
+	_turn_to(Page.NOTES)
+	get_viewport().gui_release_focus()
+	return true
+
+
+## The pages the book has: Notes only once there are some.
+func pages() -> Array[Page]:
+	var all: Array[Page] = [Page.SPELLS, Page.RUNES]
+	if not notes.is_empty():
+		all.append(Page.NOTES)
+	return all
 
 
 ## Lays a written spell out to be read.
@@ -199,7 +258,7 @@ func text_of(slot: int) -> String:
 ## if there is no such rune or it is already there.
 func unlock(word: String) -> bool:
 	var rune := Runes.named(word)
-	if rune == &"" or rune in known:
+	if rune == &"" or rune in known or rune in retired:
 		return false
 	known.append(rune)
 	names[rune] = Runes.name_of(rune)
@@ -372,8 +431,9 @@ func _input(event: InputEvent) -> void:
 		return
 	match event.physical_keycode:
 		KEY_TAB:
-			_set_open(not _open)
-			get_viewport().set_input_as_handled()
+			if has_book:
+				_set_open(not _open)
+				get_viewport().set_input_as_handled()
 		KEY_ESCAPE:
 			if _open:
 				_set_open(false)
@@ -400,10 +460,13 @@ func _gui_input(event: InputEvent) -> void:
 				for ring: int in _shown_rings():
 					if _preset_rect(slot, ring).has_point(event.position):
 						set_preset(slot, presets[slot] ^ (1 << ring))
-		for page in [Page.SPELLS, Page.RUNES]:
+		for page in pages():
 			if _heading_rect(page).has_point(event.position):
 				_turn_to(page)
-				_focus(_lines()[1] if _lines().size() > 1 else _entry)
+				if page == Page.NOTES:
+					get_viewport().gui_release_focus()
+				else:
+					_focus(_lines()[1] if _lines().size() > 1 else _entry)
 
 
 ## Works out which runes the words of a slot name. A word that is no rune
@@ -512,7 +575,7 @@ func _turn_to(page: Page) -> void:
 
 ## Shows the lines of the open page and hides the rest.
 func _show_page() -> void:
-	_entry.visible = _open
+	_entry.visible = _open and _page != Page.NOTES
 	for field in _fields:
 		field.visible = _open and _page == Page.SPELLS
 	for field in _name_fields:
@@ -521,7 +584,10 @@ func _show_page() -> void:
 
 ## The lines of the open page, top to bottom.
 func _lines() -> Array[LineEdit]:
-	var lines: Array[LineEdit] = [_entry]
+	var lines: Array[LineEdit] = []
+	if _page == Page.NOTES:
+		return lines  # nothing on it is written in
+	lines.append(_entry)
 	lines.append_array(_fields if _page == Page.SPELLS else _name_fields)
 	return lines
 
@@ -529,11 +595,19 @@ func _lines() -> Array[LineEdit]:
 ## Moves the keyboard to the next line of the book. Past the last spell it
 ## turns to the Runes page, and up from the top of that, back again.
 func _step_focus(by: int) -> void:
+	if _page == Page.NOTES:
+		if by < 0:
+			_turn_to(Page.RUNES)
+			_focus(_lines().back())
+		return
 	var lines := _lines()
 	var at := lines.find(get_viewport().gui_get_focus_owner()) + by
 	if at >= lines.size() and _page == Page.SPELLS:
 		_turn_to(Page.RUNES)
 		_focus(_lines()[mini(1, _name_fields.size())])
+	elif at >= lines.size() and _page == Page.RUNES and not notes.is_empty():
+		_turn_to(Page.NOTES)
+		get_viewport().gui_release_focus()
 	elif at < 0 and _page == Page.RUNES:
 		_turn_to(Page.SPELLS)
 		_focus(_fields.back())
@@ -576,25 +650,31 @@ func _draw() -> void:
 
 	if _open:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.55))
-		for page in [Page.SPELLS, Page.RUNES]:
+		for page in pages():
 			var rect := _heading_rect(page)
 			var color := IDLE_COLOR if page == _page else DIM_COLOR
 			draw_string(font, rect.position + Vector2(0.0, 22.0),
-					"Spells" if page == Page.SPELLS else "Runes",
+					["Spells", "Runes", "Notes"][page],
 					HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, color)
 			if page == _page:
 				draw_line(rect.position + Vector2(20.0, rect.size.y),
 						rect.end - Vector2(20.0, 0.0), color, 2.0)
 		if _page == Page.SPELLS:
 			_draw_spells(font)
-		else:
+		elif _page == Page.RUNES:
 			_draw_runes(font)
+		else:
+			_draw_notes(font)
 
 	if not _reading.is_empty():
 		_draw_reading(font)
 		return
 
+	if _told != "" and not _open:
+		draw_string(font, Vector2(0.0, size.y * 0.66), _told, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, IDLE_COLOR)
 	_draw_rings(Vector2(size.x / 2.0, size.y - BOTTOM_MARGIN - CELL - 26.0))
+	if not has_book:
+		return  # no spell is ready without a book to keep it in
 	_draw_heard(font)
 
 	# The ready spell, and which of the eight it is.
@@ -706,6 +786,31 @@ func _draw_runes(font: Font) -> void:
 					note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FAIL_COLOR if words.is_empty() else DIM_COLOR)
 
 
+## The Notes page: what was copied into the book, a line to each note. A
+## note about a rune has the rune before it and its true name, lit once
+## that rune is in the book.
+func _draw_notes(font: Font) -> void:
+	var x := (size.x - NOTE_WIDTH) / 2.0
+	var y := BOOK_TOP + 20.0
+	for note: Array in notes:
+		var rune: StringName = note[0]
+		var text: String = note[1]
+		if rune == &"":
+			draw_multiline_string(font, Vector2(x, y + 16.0), text, HORIZONTAL_ALIGNMENT_LEFT, NOTE_WIDTH, 15,
+					-1, Color(IDLE_COLOR, 0.7))
+			y += font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, NOTE_WIDTH, 15).y + 14.0
+			continue
+		var indent := SMALL + 96.0
+		var color := LIT_COLOR if rune in known else IDLE_COLOR
+		_draw_cell(rune, Rect2(x, y, SMALL, SMALL), color, 2.0)
+		draw_string(font, Vector2(x + SMALL + 14.0, y + 23.0), Runes.name_of(rune), HORIZONTAL_ALIGNMENT_LEFT,
+				-1, 18, color)
+		draw_multiline_string(font, Vector2(x + indent, y + 22.0), text, HORIZONTAL_ALIGNMENT_LEFT,
+				NOTE_WIDTH - indent, 15, -1, IDLE_COLOR)
+		y += maxf(SMALL, font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, NOTE_WIDTH - indent,
+				15).y) + 14.0
+
+
 ## A written spell, large. Runes in the book have their given names under
 ## them; the rest are bare. Marks take the colour of what they stand for.
 func _draw_reading(font: Font) -> void:
@@ -752,7 +857,8 @@ func _draw_cell(rune: StringName, rect: Rect2, color: Color, width: float) -> vo
 
 
 func _heading_rect(page: Page) -> Rect2:
-	var x := size.x / 2.0 + (page - Page.size() / 2.0) * HEADING_SIZE.x
+	# The first two are centred; Notes comes after them, clear of the line of keys.
+	var x := size.x / 2.0 + (page - 1.0) * HEADING_SIZE.x
 	return Rect2(Vector2(x, HEADING_TOP), HEADING_SIZE)
 
 

@@ -125,6 +125,40 @@ func prism(at: Vector2, radius: float, y0: float, y1: float, color: Color, sides
 		tri(middle_high, high[i], high[j], Vector3.UP, color, surface)
 
 
+## A straight bar from [param a] to [param b]. Its section is
+## [param section].x across and [param section].y the way [param facing]
+## points, as near as a bar that runs that way can.
+func bar(a: Vector3, b: Vector3, section: Vector2, color: Color, surface := "stone", facing := Vector3.BACK) -> void:
+	var along := (b - a).normalized()
+	var across := along.cross(facing)
+	if across.length() < 0.001:
+		across = along.cross(Vector3.RIGHT)
+	across = across.normalized()
+	push(Transform3D(Basis(across, along, across.cross(along)), (a + b) / 2.0))
+	box(Vector3.ZERO, Vector3(section.x, a.distance_to(b), section.y), color, surface)
+	pop()
+
+
+## A cut stone, upright, with [param sides] sides. [param rings] is its
+## outline from the lowest point up: each a radius and a height, and a
+## radius of nothing is a point. Each facet is a little lighter or darker
+## than the next, so that it reads as cut on a surface that takes no light.
+func cut(at: Vector2, rings: Array[Vector2], color: Color, sides := 6, surface := "glow", turn := 0.0) -> void:
+	for ring in rings.size() - 1:
+		var low := rings[ring]
+		var high := rings[ring + 1]
+		for i in sides:
+			var from := turn + TAU * i / sides
+			var to := turn + TAU * (i + 1) / sides
+			var out := Vector2.from_angle((from + to) / 2.0)
+			var normal := Vector3(out.x * (high.y - low.y), low.x - high.x, out.y * (high.y - low.y)).normalized()
+			var facet := color.darkened(0.14 * ((i + ring * 2) % 3))
+			quad(Vector3(at.x + cos(from) * low.x, low.y, at.y + sin(from) * low.x),
+					Vector3(at.x + cos(to) * low.x, low.y, at.y + sin(to) * low.x),
+					Vector3(at.x + cos(to) * high.x, high.y, at.y + sin(to) * high.x),
+					Vector3(at.x + cos(from) * high.x, high.y, at.y + sin(from) * high.x), facet, surface, normal)
+
+
 ## A flat outline in the XY plane, given thickness from [param z0] to
 ## [param z1]. The outline may be any simple polygon.
 func slab_xy(outline: PackedVector2Array, z0: float, z1: float, color: Color, surface := "stone") -> void:

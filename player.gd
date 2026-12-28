@@ -53,7 +53,7 @@ const REACH := 4.0          ## How far away you can grab one (m).
 const HOLD_DISTANCE := 2.0  ## How far in front of the camera a held object floats (m).
 const HOLD_STIFFNESS := 12.0
 const KNOCK_FRICTION := 30.0
-const WEIGHT := Reserve.PERSON  ## How much mana a shove needs to move you as one mana moves a door.
+const MASS := 80.0  ## What you weigh (kg), whatever you carry: a shove moves you by that.
 
 const THIS_HAND := 0  ## The dominant hand: what `this` goes by.
 const THAT_HAND := 1  ## The other hand: `that`, and the one that carries.
@@ -355,6 +355,8 @@ func arrive(pos: Vector3, yaw: float) -> void:
 ## rune has been said, with what each hand points at then. While a spell is
 ## being said this breaks it off instead.
 func cast() -> void:
+	if not slate.has_book:
+		return  # nothing to cast from
 	if saying >= 0:
 		break_off()
 		return
@@ -402,6 +404,8 @@ func break_off() -> void:
 ## part in it. Only the names of runes in the book are listened for, and the
 ## names its spells give things with let.
 func listen() -> void:
+	if not slate.has_book:
+		return
 	break_off()
 	if not hearing.can_hear():
 		slate.show_deaf()
@@ -462,6 +466,8 @@ func select(slot: int) -> void:
 ## right now. No key does this: it is for trying a spell out
 ## without the time it takes to say.
 func cast_now() -> void:
+	if not slate.has_book:
+		return
 	if slate.misspelled():
 		slate.show_cast(false)
 		return
@@ -482,6 +488,9 @@ func _came_of(result: Spell.Result) -> bool:
 func read() -> void:
 	if target == null:
 		return
+	if target.has_method("read_by"):
+		target.read_by(self)  # a book, not an inscription
+		return
 	# Every inscription on it, its carved trigger first, one to a line.
 	var lines: Array[StringName] = []
 	for slot_name in ["Trigger", "Inscription"]:
@@ -492,6 +501,11 @@ func read() -> void:
 			lines.append_array(slot.runes)
 	if not lines.is_empty():
 		slate.read(lines)
+
+
+## Takes up a spellbook that was lying somewhere.
+func find_book() -> void:
+	slate.find_book()
 
 
 ## The hand Q or E stands for: the left or the right.
@@ -678,8 +692,8 @@ func magic_impulse(shove: Vector3) -> void:
 	velocity.y += shove.y
 
 
-func magic_weight() -> float:
-	return WEIGHT
+func magic_mass() -> float:
+	return MASS
 
 
 ## How you are moving right now, what spells have given you since you last

@@ -24,6 +24,10 @@ extends RefCounted
 ## away from the origin". It is an id that starts with "^" and carries the
 ## numbers, and it is drawn as an arrow: up for straight away, sideways for
 ## across, longer for faster.
+##
+## A kept direction is the fourth: where a shove was told to go, with the
+## places it was measured from fixed as they were. It is an id that starts
+## with "~" and carries what kind it is and those places.
 
 const THIS := &"this"
 const THAT := &"that"
@@ -44,13 +48,17 @@ const WHEN := &"when"
 const EVERY := &"every"  ## The rune the player calls ALL; ALL below is the list of runes.
 const TAP := &"tap"
 const GLOW := &"glow"
+const FROM := &"from"
+const TO := &"to"
+const ROT := &"rot"
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW, FROM, TO, ROT]
 
 const MARK_PREFIX := "@"
 const NAME_PREFIX := "$"
 const WAY_PREFIX := "^"
+const HEADING_PREFIX := "~"
 
 const DEFS := {
 	THIS: {
@@ -261,6 +269,80 @@ const DEFS := {
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
+	# From tells a shove where to go: away from a thing. Followed by to, it
+	# is the line from the one thing to the other. Its name is a placeholder
+	# until the user invents a word. Its glyph is an arrow leaving a point.
+	FROM: {
+		"name": "FROM",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.12, 0.42), Vector2(0.2, 0.5), Vector2(0.12, 0.58), Vector2(0.04, 0.5), Vector2(0.12, 0.42)],
+			[Vector2(0.2, 0.5), Vector2(0.46, 0.5)],
+			[Vector2(0.36, 0.38), Vector2(0.46, 0.5), Vector2(0.36, 0.62)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# To tells a shove where to go: toward a thing. Its name is a
+	# placeholder until the user invents a word. Its glyph is an arrow
+	# arriving at a point.
+	TO: {
+		"name": "TO",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.04, 0.5), Vector2(0.3, 0.5)],
+			[Vector2(0.2, 0.38), Vector2(0.3, 0.5), Vector2(0.2, 0.62)],
+			[Vector2(0.38, 0.42), Vector2(0.46, 0.5), Vector2(0.38, 0.58), Vector2(0.3, 0.5), Vector2(0.38, 0.42)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Rot tells a shove where to go: round. With one thing, round the line
+	# of sight from the origin to that thing, clockwise as seen along it.
+	# Followed by to, it is the arc from the one thing to the other as seen
+	# from the origin. ROT is the word the user wrote for it. Its glyph is
+	# an arrow going round.
+	ROT: {
+		"name": "ROT",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.1, 0.62), Vector2(0.06, 0.44), Vector2(0.14, 0.28), Vector2(0.26, 0.24), Vector2(0.38, 0.3),
+					Vector2(0.44, 0.46), Vector2(0.38, 0.64), Vector2(0.26, 0.72)],
+			[Vector2(0.36, 0.78), Vector2(0.26, 0.72), Vector2(0.34, 0.62)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+}
+
+## Drawn for a kept direction, by its kind: away from a place, toward one,
+## along a line, round a line of sight, along an arc.
+const HEADING_STROKES := {
+	"f": [
+		[Vector2(0.2, 0.4), Vector2(0.3, 0.5), Vector2(0.2, 0.6), Vector2(0.1, 0.5), Vector2(0.2, 0.4)],
+		[Vector2(0.3, 0.5), Vector2(0.88, 0.5)],
+		[Vector2(0.72, 0.34), Vector2(0.88, 0.5), Vector2(0.72, 0.66)],
+	],
+	"t": [
+		[Vector2(0.12, 0.5), Vector2(0.68, 0.5)],
+		[Vector2(0.52, 0.34), Vector2(0.68, 0.5), Vector2(0.52, 0.66)],
+		[Vector2(0.78, 0.4), Vector2(0.88, 0.5), Vector2(0.78, 0.6), Vector2(0.68, 0.5), Vector2(0.78, 0.4)],
+	],
+	"l": [
+		[Vector2(0.2, 0.4), Vector2(0.3, 0.5), Vector2(0.2, 0.6), Vector2(0.1, 0.5), Vector2(0.2, 0.4)],
+		[Vector2(0.3, 0.5), Vector2(0.7, 0.5)],
+		[Vector2(0.56, 0.36), Vector2(0.7, 0.5), Vector2(0.56, 0.64)],
+		[Vector2(0.8, 0.4), Vector2(0.9, 0.5), Vector2(0.8, 0.6), Vector2(0.7, 0.5), Vector2(0.8, 0.4)],
+	],
+	"r": [
+		[Vector2(0.2, 0.68), Vector2(0.12, 0.44), Vector2(0.26, 0.2), Vector2(0.5, 0.12), Vector2(0.74, 0.2),
+				Vector2(0.88, 0.44), Vector2(0.8, 0.7), Vector2(0.56, 0.86)],
+		[Vector2(0.72, 0.92), Vector2(0.56, 0.86), Vector2(0.66, 0.72)],
+		[Vector2(0.5, 0.42), Vector2(0.58, 0.5), Vector2(0.5, 0.58), Vector2(0.42, 0.5), Vector2(0.5, 0.42)],
+	],
+	"a": [
+		[Vector2(0.18, 0.74), Vector2(0.26, 0.44), Vector2(0.5, 0.26), Vector2(0.74, 0.44), Vector2(0.8, 0.66)],
+		[Vector2(0.66, 0.58), Vector2(0.8, 0.66), Vector2(0.88, 0.5)],
+		[Vector2(0.18, 0.74), Vector2(0.26, 0.82), Vector2(0.18, 0.9), Vector2(0.1, 0.82), Vector2(0.18, 0.74)],
+		[Vector2(0.8, 0.74), Vector2(0.88, 0.82), Vector2(0.8, 0.9), Vector2(0.72, 0.82), Vector2(0.8, 0.74)],
+	],
 }
 
 ## Drawn for a mark: a ring around a point.
@@ -356,11 +438,44 @@ static func way_of(item: StringName) -> Array:
 	return [Quaternion(numbers[0], numbers[1], numbers[2], numbers[3]).normalized(), numbers[4]]
 
 
-## The word of a rune or of a name; nothing for a mark or a captured way.
+## A kept direction, for holding in a written spell. [param kind] is "f" for
+## away from a place, "t" for toward one, "l" for along the line from one
+## place to another, "r" for round the line of sight to a place and "a" for
+## the arc from one place to another; [param places] are the one place or
+## the two.
+static func heading_item(kind: String, places: Array[Vector3]) -> StringName:
+	var numbers := PackedStringArray()
+	for place in places:
+		numbers.append("%.3f,%.3f,%.3f" % [place.x, place.y, place.z])
+	return StringName(HEADING_PREFIX + kind + ",".join(numbers))
+
+
+static func is_heading(item: StringName) -> bool:
+	return String(item).begins_with(HEADING_PREFIX)
+
+
+## The [kind, places] a kept direction holds.
+static func heading_of(item: StringName) -> Array:
+	var text := String(item)
+	var numbers := text.substr(HEADING_PREFIX.length() + 1).split_floats(",")
+	var places: Array[Vector3] = []
+	for i in range(0, numbers.size() - 2, 3):
+		places.append(Vector3(numbers[i], numbers[i + 1], numbers[i + 2]))
+	return [text.substr(HEADING_PREFIX.length(), 1), places]
+
+
+## Whether an item in a spell is no rune: a mark, a name, a captured way or
+## a kept direction.
+static func is_held(item: StringName) -> bool:
+	return is_mark(item) or is_name(item) or is_way(item) or is_heading(item)
+
+
+## The word of a rune or of a name; nothing for a mark, a captured way or a
+## kept direction.
 static func name_of(rune: StringName) -> String:
 	if is_name(rune):
 		return String(rune).substr(NAME_PREFIX.length())
-	return "" if is_mark(rune) or is_way(rune) else DEFS[rune]["name"]
+	return "" if is_mark(rune) or is_way(rune) or is_heading(rune) else DEFS[rune]["name"]
 
 
 ## The rune called [param word], ignoring case and surrounding spaces, or &""
@@ -374,7 +489,7 @@ static func named(word: String) -> StringName:
 
 
 static func arity(rune: StringName) -> int:
-	return 0 if is_mark(rune) or is_name(rune) or is_way(rune) else DEFS[rune]["arity"]
+	return 0 if is_held(rune) else DEFS[rune]["arity"]
 
 
 static func strokes(rune: StringName) -> Array:
@@ -384,6 +499,8 @@ static func strokes(rune: StringName) -> Array:
 		return _sigil(name_of(rune))
 	if is_way(rune):
 		return _arrow(rune)
+	if is_heading(rune):
+		return HEADING_STROKES[heading_of(rune)[0]]
 	return DEFS[rune]["strokes"]
 
 

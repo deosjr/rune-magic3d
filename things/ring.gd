@@ -8,6 +8,7 @@ const Rings := preload("res://magic/rings.gd")
 const HOVER := 1.15  ## How high the gem turns, above this node (m).
 
 var ring := Rings.HAND  ## Which ring it is: the place on the hands it goes to.
+var fill_time := Rings.FILL_TIME  ## How long it takes to fill from empty (s). Rings.QUICK makes it a quick one.
 
 var _gem: MeshInstance3D
 var _age := 0.0
@@ -64,5 +65,5 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node3D) -> void:
 	var rings: Variant = body.get("rings")
 	if rings is Rings and not rings.owned[ring]:
-		rings.find(ring)
+		rings.find(ring, fill_time)
 		queue_free()

@@ -11,8 +11,8 @@ extends AnimatableBody3D
 ##
 ## A door can be heavy: stone where the others are wood, or iron. It takes
 ## that much more mana to swing as far, and it sits in a catch: a shove with
-## less than about five sixths of its weight in mana only rattles it, the
-## harder the nearer it came.
+## less than about a mana for every twelve kilograms of it only rattles it,
+## the harder the nearer it came.
 
 const Things := preload("res://magic/things.gd")
 
@@ -23,10 +23,11 @@ const MAX_ANGLE := deg_to_rad(100.0)
 const RESPONSE := 0.25  ## How much of a spell's shove turns into swing.
 const DAMPING := 2.5
 const TOP_SPEED := 8.0  ## However hard it is shoved, it swings no faster (rad/s).
-const CATCH := 3.04  ## How fast a shove has to set a heavy door swinging to get it out of its catch (rad/s): what five sixths of its weight in mana does, from straight in front.
+const CATCH := 3.04  ## How fast a shove has to set a heavy door swinging to get it out of its catch (rad/s): what a mana for every twelve kilograms of it does, from straight in front.
 const STONE := Color(0.42, 0.42, 0.46)
 const IRON := Color(0.2, 0.21, 0.25)
-const IRON_WEIGHT := 10.0  ## From this weight up a door is iron.
+const WOOD_MASS := 10.0   ## What a wooden door weighs (kg). A heavier one is stone, and sits in a catch.
+const IRON_MASS := 100.0  ## From this mass up a door is iron.
 
 const RATTLE_TIME := 0.3   ## How long a barred door shakes when shoved (s).
 const RATTLE := deg_to_rad(4.0)
@@ -34,7 +35,7 @@ const RATTLE := deg_to_rad(4.0)
 ## +1 opens toward local -Z, -1 toward local +Z.
 var opens := 1
 var bar: Node3D  ## What bars it, if anything: a thing with shoved_in(frame), release() and released.
-var weight := 1.0  ## How much mana a shove needs to swing it as one mana swings a wooden door.
+var mass := WOOD_MASS  ## What it weighs (kg): a shove swings it by that.
 
 var _angle := 0.0     ## 0 is closed, MAX_ANGLE fully open.
 var _speed := 0.0     ## rad/s, positive is opening.
@@ -57,8 +58,8 @@ func _ready() -> void:
 	box.size = size
 	var material := StandardMaterial3D.new()
 	# A heavy one is stone, a very heavy one iron.
-	material.albedo_color = Color(0.5, 0.3, 0.15) if weight <= 1.0 else (STONE if weight < IRON_WEIGHT else IRON)
-	if weight >= IRON_WEIGHT:
+	material.albedo_color = Color(0.5, 0.3, 0.15) if mass <= WOOD_MASS else (STONE if mass < IRON_MASS else IRON)
+	if mass >= IRON_MASS:
 		material.metallic = 0.7
 		material.roughness = 0.45
 	var mesh := MeshInstance3D.new()
@@ -104,8 +105,8 @@ func magic_center() -> Vector3:
 	return to_global(Vector3(WIDTH / 2.0, HEIGHT / 2.0, 0.0))
 
 
-func magic_weight() -> float:
-	return weight
+func magic_mass() -> float:
+	return mass
 
 
 ## Turns a shove at the middle of the panel into swing around the hinge.
@@ -117,7 +118,7 @@ func magic_impulse(velocity: Vector3) -> void:
 		_held += opens * spin * RESPONSE
 		_held_frame = Engine.get_physics_frames()
 		return
-	if weight > 1.0 and _angle == 0.0 and opens * spin * RESPONSE < CATCH:
+	if mass > WOOD_MASS and _angle == 0.0 and opens * spin * RESPONSE < CATCH:
 		_rattle = RATTLE_TIME  # not hard enough to leave its catch
 		_shake = clampf(opens * spin * RESPONSE / CATCH, 0.2, 1.0)
 		return

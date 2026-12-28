@@ -20,10 +20,12 @@ var main: Node3D
 var player: Node3D
 var slate: Control
 var failures := 0
+var world := &"rooms"  ## Which world the checks are made in: see main.gd. These are for the rooms; tests/castle.gd has the castle's.
 
 
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate()
+	main.world = world
 	root.add_child(main)
 	_run()
 
@@ -234,6 +236,19 @@ func snuff() -> void:
 	await frames(20)
 
 
+## Waits, as a player would, until every ring held out is full again.
+func rested() -> void:
+	var rings = player.rings
+	for i in 1200:
+		var full := true
+		for ring in rings.COUNT:
+			if rings.gives(ring) and rings.levels[ring] < rings.SIZES[ring]:
+				full = false
+		if full:
+			return
+		await physics_frame
+
+
 ## The ringed hand as you start out: its index finger held out, every ring
 ## full.
 func rest() -> void:
@@ -438,9 +453,9 @@ func _run() -> void:
 	was = [third.angle()]
 	await frames(120)
 	print("    cast again by you, on five fingers: %.2f rad in two seconds" % (third.angle() - was[0]))
-	check("cast again by you, it is your spell: your rings keep it going and pay for it, and it turns as fast as they give",
-			r.running and gem.feeding() == 0 and rings.feeding() == 1 and third.angle() - was[0] > slow * 0.7
-			and third.angle() - was[0] < slow * 1.3)
+	check("cast again by you, it is your spell: your rings keep it going and pay for it, and it turns only as fast as they fill, which is slowly",
+			r.running and gem.feeding() == 0 and rings.feeding() == 1 and third.angle() - was[0] > 0.0
+			and third.angle() - was[0] < slow * 0.7)
 	await snuff()
 	rest()
 	tablet.fire(orrery)
@@ -590,6 +605,7 @@ func _run() -> void:
 			and slate.unlock("end") and slate.unlock("let") and slate.unlock("way")
 			and slate.unlock("stop") and slate.unlock("when") and slate.unlock("all")
 			and slate.unlock("that") and slate.unlock("tap") and slate.unlock("glow")
+			and slate.unlock("from") and slate.unlock("to") and slate.unlock("rot")
 			and slate.known.size() == Runes.ALL.size())
 	spell("let loop ku begin shu beh zu loop end zu loop")
 	check("a word that let introduces is a name of your own",
@@ -614,8 +630,11 @@ func _run() -> void:
 	r = Spell.cast(runes("shu em"), player, player)
 	check("cast again at once, the ring has nothing yet, and the shove comes to nothing without a fizzle",
 			r.ok() and pulses(r) == 0 and r.ran_dry)
-	await frames(20)
-	check("a beat later the ring is full again", rings.levels[0] == 1.0)
+	await frames(15)
+	check("a beat later the ring has a little back: it takes twelve seconds to fill",
+			absf(rings.levels[0] - 0.25 / rings.FILL_TIME) < 0.01 and rings.FILL_TIME == 12.0)
+	await frames(roundi(rings.FILL_TIME * 60.0))
+	check("twelve seconds on it is full again", rings.levels[0] == 1.0)
 	strength(0)
 	r = Spell.cast(runes("shu em"), player, player)
 	check("with no finger held out a shove comes to nothing",
@@ -713,11 +732,11 @@ func _run() -> void:
 	await frames(60)
 	check("none of that moved the door", door2.rotation.y == shut)
 
-	await frames(20)
+	rest()
 	r = Spell.cast(runes("zu ku shu em"), player, player)
 	check("cast quote push is push, and costs no more for its two runes",
 			r.ok() and pulses(r) == 1 and r.spent == 1.0)
-	await frames(20)
+	rest()
 	r = Spell.cast(runes("zu zu ku ku shu em"), player, player)
 	check("cast twice undoes quote twice", r.ok() and pulses(r) == 1 and r.spent == 1.0)
 	await frames(20)
@@ -784,7 +803,7 @@ func _run() -> void:
 	await teleport(room(2) + Vector3(0.0, 1.0, -2.5))
 	await look_at_point(cube2.global_position)
 	var apart: float = cube2.global_position.distance_to(player.global_position)
-	check("the big cube weighs five", Things.weight_of(cube2) == 5.0 and cube2.mass == 5.0)
+	check("the big cube weighs fifty kilograms", Things.mass_of(cube2) == 50.0 and cube2.mass == 50.0)
 	strength(1)
 	r = Spell.cast(runes("shu beh"), player, player)
 	await frames(60)
@@ -795,7 +814,7 @@ func _run() -> void:
 	cube2.linear_velocity = Vector3.ZERO
 	await look_at_point(cube2.global_position)
 	apart = cube2.global_position.distance_to(player.global_position)
-	strength(5)  # as much as it weighs: the speed one finger gives a door
+	strength(5)  # a mana for every ten kilograms of it: the speed one finger gives a door
 	r = Spell.cast(runes("nu nu shu beh"), player, player)
 	await frames(60)
 	var further: float = cube2.global_position.distance_to(player.global_position)
@@ -871,7 +890,7 @@ func _run() -> void:
 	# A loop of your own, and the rings that keep it going. Four runes set it
 	# up and a round is five, so about six rounds fit in a beat.
 	strength(3)
-	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
+	r = Spell.cast(runes("let again ku begin shu em zu again end zu again"), player, player)
 	print("    a loop's shoves in its first beat had: %s" % str(shares(r)))
 	check("a quoted spell can cast itself by its name: a beat's worth of rounds happen at once, sharing what your fingers have",
 			r.running and shares(r).size() == 6 and absf(r.spent - 3.0) < 0.001
@@ -879,27 +898,28 @@ func _run() -> void:
 	var loop_spent: float = r.spent
 	await frames(60)
 	print("    in the second after: %.1f more" % (r.spent - loop_spent))
-	check("every beat after, it has what your fingers hold again: three a beat",
-			r.running and r.ok() and r.spent - loop_spent > 8.9 and r.spent - loop_spent < 15.1)
+	check("every beat after, it has only what has come back into the rings: a forty-eighth part of three a beat",
+			r.running and r.ok() and r.spent - loop_spent > 0.6 * 3.0 / rings.FILL_TIME
+			and r.spent - loop_spent < 1.4 * 3.0 / rings.FILL_TIME)
 	var aside = Spell.cast(runes("shu em"), player, player)
 	check("a spell cast beside it shares the same rings: it gets what is in them just then", aside.ok() and aside.spent <= 3.0)
-	var nested = Spell.cast(runes("let round ku begin zu round shu em end zu round"), player, player)
+	var nested = Spell.cast(runes("let again ku begin zu again shu em end zu again"), player, player)
 	check("a spell that casts itself before it is done nests, a beat's worth at a time",
 			nested.running and not nested.fizzled)
 	await frames(120)
 	check("until it is nested too deep and fizzles, with nothing shoved",
 			nested.fizzled and not nested.running and pulses(nested) == 0)
 	check("and the loop went on beside it", r.running and r.ok())
-	var other_loop = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
+	var other_loop = Spell.cast(runes("let again ku begin shu em zu again end zu again"), player, player)
 	await frames(20)
 	check("a second loop goes on beside the first", other_loop.running and r.running and rings.feeding() == 2)
 	rings.hold_out(1, false)
 	loop_spent = r.spent + other_loop.spent
 	await frames(60)
 	print("    two loops on one finger had %.1f between them in a second" % (r.spent + other_loop.spent - loop_spent))
-	check("with a finger curled they go on, on what is left: one a beat between the two",
-			r.running and other_loop.running and r.spent + other_loop.spent - loop_spent > 2.9
-			and r.spent + other_loop.spent - loop_spent < 5.1)
+	check("with a finger curled they go on, on what is left: what comes back into the one ring, shared between the two",
+			r.running and other_loop.running and r.spent + other_loop.spent - loop_spent > 0.5 / rings.FILL_TIME
+			and r.spent + other_loop.spent - loop_spent < 1.5 / rings.FILL_TIME)
 	await press(KEY_F)
 	await press(KEY_F)
 	check("F twice makes a fist, by way of the open hand", rings.strength() == 0.0)
@@ -908,7 +928,7 @@ func _run() -> void:
 			not r.running and not other_loop.running and r.ok() and other_loop.ok() and r.ran_dry
 			and other_loop.ran_dry and rings.feeding() == 0)
 	rest()
-	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
+	r = Spell.cast(runes("let again ku begin shu em zu again end zu again"), player, player)
 	await frames(20)
 	await snuff()
 	check("snuffing your rings ends one too", not r.running and r.stopped and rings.feeding() == 0)
@@ -969,7 +989,7 @@ func _run() -> void:
 	await frames(30)
 	# A statue shoving itself changes nothing, so that can be counted freely too.
 	r = Spell.cast(runes("shu mu"), player, statue2)
-	check("a statue's shove has all its gem holds: a person's weight", r.ok() and r.spent == 8.0 and gem2.limit == 8.0)
+	check("a statue's shove has all its gem holds: what shoves a person", r.ok() and r.spent == 8.0 and gem2.limit == 8.0)
 	r = Spell.cast(runes("shu mu"), player, statue2)
 	check("its gem is empty right after", r.ok() and r.ran_dry and gem2.level < 1.0)
 	await frames(20)
@@ -1006,7 +1026,7 @@ func _run() -> void:
 	print("    from rest with 8: %.2f m/s; with 2: %.2f; with 8 over two shoves: %.2f" % [e_full, e_quarter, e_double])
 	print("    already going 6 its way: %.2f; coming at 8: %.2f; at 10: %.2f; at 4: %.2f"
 			% [e_going, e_against, e_against_fast, e_against_slow])
-	check("as much mana as you weigh sends you off at the speed of an ordinary shove", absf(e_full - 8.0) < 0.01)
+	check("a mana for every ten kilograms of you sends you off at the speed of an ordinary shove", absf(e_full - 8.0) < 0.01)
 	check("a quarter of the mana gives half the speed: mana is energy, and energy goes by the square of speed",
 			absf(e_quarter - 4.0) < 0.01)
 	check("two shoves at one thing in one spell add up in energy, not in speed: splitting a shove gains nothing",
@@ -1101,7 +1121,7 @@ func _run() -> void:
 			r.ok() and not r.running and player.get_meta(Spell.WATCHING, 0) == 1 and rings.feeding() == 1)
 	await frames(30)
 	var cube_at: Vector3 = cube2.global_position
-	strength(5)  # as much as the cube weighs
+	strength(5)  # a mana for every ten kilograms of the cube
 	await look_at_point(cube2.global_position)
 	await frames(40)
 	check("after that, the next thing you look at is shoved, with what your fingers have",
@@ -1244,6 +1264,7 @@ func _run() -> void:
 	spell("nu shu beh em")
 	await look_at_point(wall3)
 	var began := Engine.get_physics_frames()  # game time: the run may go faster than the clock
+	rest()  # each of these is said with the ring full: in play you would wait for it
 	player.cast()
 	await until_saying(3)
 	check("the door has not moved yet", door3.rotation.y == 0.0)
@@ -1257,12 +1278,14 @@ func _run() -> void:
 	spell("let f ku shu beh zu f")
 	check("a spell with a name of its own can be said", not slate.misspelled())
 	await look_at_point(door3.magic_center())
+	rest()
 	player.cast()
 	await until_saying(5)
 	await look_at_point(wall3)
 	await until_said()
 	check("the same holds for a this inside a quote: looked at as it was said, not at the end, it is nothing",
 			player.last_cast.ok() and not player.last_cast.acted)
+	rest()
 	player.cast()
 	await until_saying(5)
 	await look_at_point(door3.magic_center())
@@ -1587,8 +1610,10 @@ func _run() -> void:
 	check("and armed again after it", statue8.get_meta(Spell.WATCHING, 0) == 1)
 	var gem8 = statue8.get_node("Reserve")
 	check("the statue has a gemstone to draw on", gem8 != null and gem8.gem)
-	check("it holds eight, a person's weight, and is drawn the size that goes with that",
-			gem8.limit == 8.0 and absf(gem8.gem_size - 0.14) < 0.001 and player.magic_weight() == 8.0)
+	check("it holds eight, what shoves a person of eighty kilograms, and is drawn the size that goes with that",
+			gem8.limit == 8.0 and absf(gem8.gem_size - 0.14) < 0.001 and player.magic_mass() == 80.0)
+	check("in these rooms a gem left to itself is a quick one: it fills in a beat, where the castle's take thirty-six seconds",
+			gem8.refill == gem8.limit / gem8.QUICK and gem8.FILL_TIME == 36.0)
 	gem8.level = 0.0
 	gem8.refill = 0.0
 	await teleport(room(8) + under)
@@ -1608,7 +1633,7 @@ func _run() -> void:
 		await physics_frame
 		peak = maxf(peak, player.global_position.y)
 	print("    the statue's pull on all four of your rings, fifteen: feet reach %.2f m%s" % [peak - 0.9, capped(peak)])
-	gem8.refill = gem8.limit / gem8.FILL_TIME
+	gem8.refill = gem8.limit / gem8.QUICK
 	gem8.level = gem8.limit
 	await teleport(room(8) + under)
 	await look_at_point(chest(statue8))
@@ -1909,7 +1934,7 @@ func _run() -> void:
 	await teleport(puzzle(2, Vector3(1.0, 1.0, 3.0)))
 	await look_at_point(p2_cube.global_position)
 	check("player indicates the cube", player.indicated() == p2_cube)
-	check("the cube is a big one: it weighs five", Things.weight_of(p2_cube) == 5.0)
+	check("the cube is a big one: it weighs fifty kilograms", Things.mass_of(p2_cube) == 50.0)
 	strength(5)
 	spell("nu shu beh")
 	player.cast_now()
@@ -1949,7 +1974,7 @@ func _run() -> void:
 			p2_statue.indicated() == p2_cube and player.indicated() == p2_cube
 			and p2_cube.global_position.distance_to(p2_cube_was) < 0.05
 			and p2_statue.get_meta(Spell.WATCHING, 0) == 1)
-	strength(5)  # the first and third fingers: as much as it weighs
+	strength(5)  # the first and third fingers: a mana for every ten kilograms of it
 	player.cast_now()
 	await frames(150)
 	print("    cube now at %s" % p2_cube.global_position)
@@ -2492,7 +2517,7 @@ func _run() -> void:
 	print("    the small gem sent you %.2f m east, the big one %.2f m" % [l7_nudge, l7_shove])
 	check("crossing the gaze of the statue with the small gem only nudges you", l7_nudge > 0.03 and l7_nudge < 0.4)
 	check("crossing the other's sends you across the room, as the statue in the second room did", l7_shove > 0.8)
-	check("the door is stone, and weighs three", l7_door.weight == 3.0)
+	check("the door is stone, and weighs thirty kilograms", l7_door.mass == 30.0)
 	rest()
 	await teleport(room(7) + Vector3(0.0, 1.0, -2.0))
 	await look_at_point(l7_door.magic_center())
@@ -2512,9 +2537,10 @@ func _run() -> void:
 	check("two is not enough either", not l7_door.is_open() and l7_door.rotation.y == 0.0)
 	await press(KEY_Z)
 	check("with both out, three", rings.strength() == 3.0)
+	await rested()  # the rings fill slowly: you wait for them
 	await say_at(l7_door.magic_center())
 	await frames(90)
-	check("a shove with as much as the door weighs swings it open", player.last_cast.ok() and l7_door.is_open())
+	check("a shove with a mana for every ten kilograms of the door swings it open", player.last_cast.ok() and l7_door.is_open())
 	rest()
 	# Measured, not checked: how far off to the side three still opens it.
 	for l7_aside: float in [1.0, 2.0, 3.0]:
@@ -2624,6 +2650,7 @@ func _run() -> void:
 	await look_at_point(l12_door_at)
 	check("so this is the door and that is the bar",
 			player.indicated() == l12_door and player.indicated_other() == l12_bar)
+	await rested()
 	await say_at(l12_door_at)
 	await frames(120)
 	check("shoved in the same moment with one finger, the two share its one mana: the bar falls away, the door swings half open",
@@ -3173,7 +3200,7 @@ func _run() -> void:
 	var lob_cubes: Array = shop.find_children("*", "RigidBody3D", true, false).filter(
 			func(c): return c.global_position.distance_to(lob_at.call(Vector3.ZERO)) < 9.0)
 	var lob_cube = lob_cubes[0]
-	check("the cube to be thrown weighs three", Things.weight_of(lob_cube) == 3.0)
+	check("the cube to be thrown weighs thirty kilograms", Things.mass_of(lob_cube) == 30.0)
 	var lob_wanted: Array = [&"inscribe", Runes.mark(lob_statue), &"quote", &"negate", &"push", &"this"]
 	free_hands()
 	check("the statue on the ledge is blank and armed, and looks out over the launch plate at nothing",
@@ -3269,7 +3296,7 @@ func _run() -> void:
 	await frames(30)
 	await look_at_point(lob_look)
 	await frames(40)
-	strength(3)  # two fingers: as much as it weighs
+	strength(3)  # two fingers: a mana for every ten kilograms of it
 	await say_at(lob_look)
 	lob_top = 0.0
 	for i in 240:
@@ -3318,7 +3345,7 @@ func _run() -> void:
 	print("    dimmest flame %.2f, emptiest gem %.2f of %.0f" % [br_lit.call(), br_full.call(), br_gems[0].limit])
 	check("all six burn bright, each kept going by its gem, and the gems are nearly full all the while",
 			br_lit.call() > 0.9 and br_full.call() > 7.5 and br_gems.all(func(g): return g.feeding() == 1))
-	check("the door is iron and weighs fifty", br_door.weight == 50.0)
+	check("the door is iron and weighs half a tonne", br_door.mass == 500.0)
 	await teleport(br_at.call(Vector3(0.0, 1.0, 5.0)))
 	var br_seen: int = Things.all_like(br_example, player).size()
 	print("    braziers in view from the entrance: %d" % br_seen)
@@ -3602,6 +3629,8 @@ func _run() -> void:
 			absf(ended.y - 6.9) < 0.1 and ended.x > 1.2)
 	check("a ring turns in the air on that floor, round the far side of the shaft", tower.get_node_or_null("Ring16") != null
 			and not rings.owned[4] and rings.out[4])
+	check("it is a quick one: it fills in a beat, where the rings you start with take twelve seconds",
+			tower.get_node("Ring16").fill_time == rings.QUICK and rings.fill_times[3] == rings.FILL_TIME)
 	await k_walk.call([tower.to_global(Vector3(3.0, 6.9, -3.0)), tower.to_global(Vector3(-3.0, 6.9, -3.0)),
 			tower.to_global(Vector3(-3.3, 6.9, -0.3))])
 	check("walking into the ring puts it on: a fifth ring, of sixteen, on the other hand's index finger",

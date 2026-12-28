@@ -5,8 +5,9 @@ extends RefCounted
 ## having these methods (all optional):
 ##   magic_center() -> Vector3            where the thing is, for spells
 ##   magic_point_toward(pos) -> Vector3   where it is as seen from pos (big flat things)
+##   magic_shove_from(pos) -> Vector3     the point a shove away from it goes away from, if not that one
 ##   magic_impulse(velocity: Vector3)     be shoved by a spell
-##   magic_weight() -> float              how much mana a shove needs to move it; 1 if it does not say
+##   magic_mass() -> float                its mass in kilograms, which a shove moves it by; 10 if it does not say
 ##   magic_light(mana: float) -> float    be given light by a spell; returns the mana it used of what it was offered
 ##   indicated() -> Node3D                the thing it is indicating, or null
 ##   indicated_other() -> Node3D          what it indicates with a second indicator, if it has one
@@ -72,19 +73,28 @@ static func point_toward(thing: Node3D, target_pos: Vector3) -> Vector3:
 	return center(thing)
 
 
+## The point a shove away from [param thing] goes away from, for something
+## at [param target_pos]: where directions are measured from, unless the
+## thing says otherwise.
+static func shove_point(thing: Node3D, target_pos: Vector3) -> Vector3:
+	thing = host_of(thing)
+	if thing.has_method("magic_shove_from"):
+		return thing.magic_shove_from(target_pos)
+	return point_toward(thing, target_pos)
+
+
 static func impulse(thing: Node3D, velocity: Vector3) -> void:
 	thing = host_of(thing)
 	if thing.has_method("magic_impulse"):
 		thing.magic_impulse(velocity)
 
 
-## How heavy a thing is to a shove: the mana that gives it the speed one
-## mana gives a door.
-static func weight_of(thing: Node3D) -> float:
+## The mass of a thing in kilograms: what a shove has to move.
+static func mass_of(thing: Node3D) -> float:
 	thing = host_of(thing)
-	if thing.has_method("magic_weight"):
-		return maxf(thing.magic_weight(), 0.01)
-	return 1.0
+	if thing.has_method("magic_mass"):
+		return maxf(thing.magic_mass(), 0.1)
+	return 10.0
 
 
 ## Offers a thing [param mana] to give light with. Returns how much of it

@@ -6,6 +6,10 @@ extends Node3D
 ## of its own: north, east, south, west, going up. The way into the shaft
 ## at the ground is on the south.
 ##
+## Where it stands against another building it can have doorways through
+## its north wall, a metre east of the middle: one for each storey named in
+## [member north_doors].
+##
 ## Like the chamber it is built on a grid from the tower's pieces, on three
 ## grid maps, and this node only dresses it: the wing makes it solid and
 ## adds the pad, the ring and the gates.
@@ -26,6 +30,8 @@ const DOOR_HEIGHT := 2.2
 const DOORS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const LAMP := Color(1.0, 0.72, 0.4)
 const RING_AT := Vector3(-3.6, 2 * STOREY, 0.0)  ## Where a ring lies to be found: two storeys up, under the west window, round the shaft from that storey's doorway.
+
+var north_doors: Array[int] = []  ## The storeys with a doorway through the north wall.
 
 var _floors: GridMap
 var _walls: GridMap
@@ -95,6 +101,12 @@ func _raise_walls() -> void:
 		for side: Array in sides:
 			_put(_walls, side[0], storey * 2, side[1], "window_bottom", side[2])
 			_put(_walls, side[0], storey * 2 + 1, side[1], "window_top", side[2])
+	# A doorway takes two cells: it stands where they meet.
+	for storey: int in north_doors:
+		for part: String in ["low", "high"]:
+			var level := storey * 2 + int(part == "high")
+			_put(_walls, MIDDLE, level, 0, "door_%s_pos" % part)
+			_put(_walls, MIDDLE + 1, level, 0, "door_%s_neg" % part)
 
 
 ## A thin wall round the shaft on all four sides, with a doorway through it

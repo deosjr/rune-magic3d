@@ -5,20 +5,23 @@ const Things := preload("res://magic/things.gd")
 
 var holder: Node3D  ## Whoever is carrying this, or null.
 var color := Color(0.9, 0.9, 0.95)  ## What it looks like; a mark that stands for it is drawn in this.
-var weight := 1.0  ## How much mana a shove needs to move it as fast as one mana moves a door.
 
 var _shoved := Vector3.ZERO  ## The velocity spells have given it in this physics frame, which its body does not show yet.
 var _shoved_in := -1         ## That frame.
 
 
+## Its mass, the body's own, is in kilograms: ten unless it is given another.
+func _init() -> void:
+	mass = 10.0
+
+
 func _ready() -> void:
 	add_to_group(Things.GROUP)
-	mass = weight
 	continuous_cd = true  # a light one, shoved hard, must not pass through a wall
 
 
-func magic_weight() -> float:
-	return weight
+func magic_mass() -> float:
+	return mass
 
 
 func magic_color() -> Color:

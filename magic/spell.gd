@@ -69,10 +69,31 @@ extends RefCounted
 ## reserve has filled again. A thing with no reserve adds nothing.
 ##
 ## One rune can take one more argument or leave it out. A shove can be told
-## which way to go: if what comes right after its thing is a way (the way
-## rune, or a captured way), it goes that way instead of straight away. It
-## is decided by that next rune alone, and a name there is always taken as
-## the argument.
+## where to go: if what comes right after its thing is a direction (from,
+## to or rot, or a kept one) or a way (the way rune, or a captured way),
+## it goes there instead of straight away. It is decided by that next rune
+## alone, and a name there is always taken as the argument.
+##
+## A direction is made by naming things, never by a number. From a thing is
+## away from it: each thing shoved goes along its own line from that thing,
+## so a shove with no direction is a shove from the origin. To a thing is
+## toward it. From one thing to another, which is a from with a to right
+## after it, is the line from the one to the other, the same for everything
+## shoved. Rot is round. Rot a thing is round the line of sight from the
+## origin to that thing, endless both ways: each thing shoved goes at right
+## angles to that line and to its own shortest way out from it, clockwise as
+## seen along the line from the origin. Rot one thing to another, which is
+## a rot with a to right after it, is the arc from the one to the other as
+## seen from the origin, the shorter way: each thing shoved goes round the
+## origin in that sense, in a plane level with the one the origin and the
+## two things lie in. Two things in one line with the origin make no arc,
+## and a thing on the line it would go round has nowhere to go. A direction
+## follows the things it names for as long as it is kept: it is measured
+## when the shove is made. Unquoted into a spell it is kept with the places
+## of those things as they were at that moment. A thing can be shoved by a
+## spell that comes out of it, when the direction gives it somewhere to go.
+## An end that stands for nothing leaves the shove with nowhere to go, and
+## it does nothing; one that stands for several things is a fizzle.
 ##
 ## A way is how something is moving, measured against "straight away from
 ## the origin": a turn and a speed. Given to a shove it turns and scales the
@@ -151,7 +172,9 @@ const BEAT := 0.25             ## How long a suspended spell waits before it goe
 const BUDGET := 32             ## Runes a spell may evaluate in one beat.
 const MAX_DEPTH := 32          ## Casts nested inside one another before it fizzles.
 const INSCRIBE_RANGE := 4.0    ## How far from its origin a spell can be written (m).
-const PUSH_SPEED := 8.0        ## m/s a shove gives a thing at rest when it gets as much mana as the thing weighs.
+const PUSH_SPEED := 8.0        ## The speed of an ordinary shove (m/s): what a thing at rest gets from one mana for every WORTH of its mass.
+const WORTH := 10.0            ## The mass (kg) that one mana sends off at the speed of an ordinary shove.
+const JOULES := 0.5 * WORTH * PUSH_SPEED * PUSH_SPEED  ## So that is the energy in one mana: 320 joules.
 const TOUCHING := 0.05         ## Closer than this, there is no direction to move in.
 const SHOWN_KEPT := 256        ## How much of what a cast did is kept in its result.
 const STILL := 0.2             ## Slower than this (m/s), a thing has no way to capture.
@@ -170,6 +193,17 @@ class Way:
 	var speed := 1.0  ## Against the speed of an ordinary shove.
 
 
+## Where a shove is told to go: away from something, toward something, along
+## the line from the one to the other, round the line of sight to something,
+## or along the arc from one thing to another. Each end is a thing, which is
+## followed, or a place.
+class Heading:
+	var from: Variant  ## A thing or a place (a Vector3); null if it has no such end.
+	var to: Variant
+	var circling := false  ## Round: the line of sight to the one end, or with two ends the arc from the one to the other.
+	var nowhere := false  ## An end of it stood for nothing: there is nowhere to go.
+
+
 ## Several things at once, nearest first, or none at all. One thing is a
 ## set of one, and is kept as the thing itself.
 class Group:
@@ -184,6 +218,7 @@ class Effect:
 	var reserves: Array = []  ## What pays for it: the reserve in use when it was made, and those tapped.
 	var spell: Array[StringName] = []  ## What inscribe will write.
 	var way: Way    ## The way a shove was told to go, if it was told.
+	var heading: Heading  ## Or the direction it was told to go.
 	var negated := false  ## Whether the shove is reversed: toward the origin.
 
 
@@ -365,6 +400,23 @@ func _eval() -> Variant:
 		kept.speed = Runes.way_of(rune)[1]
 		return kept
 
+	if Runes.is_heading(rune):
+		var places: Array[Vector3] = Runes.heading_of(rune)[1]
+		var fixed := Heading.new()
+		match Runes.heading_of(rune)[0]:
+			"f":
+				fixed.from = places[0]
+			"t":
+				fixed.to = places[0]
+			"r":
+				fixed.from = places[0]
+				fixed.circling = true
+			_:
+				fixed.from = places[0]
+				fixed.to = places[1]
+				fixed.circling = Runes.heading_of(rune)[0] == "a"
+		return fixed
+
 	match rune:
 		Runes.QUOTE:
 			var quoted := Quoted.new()
@@ -469,10 +521,27 @@ func _eval() -> Variant:
 				var way: Variant = await _eval()
 				if _proc.halted:
 					return null
-				if not way is Way:
-					return _fizzle()  # only a way tells a shove where to go
-				effect.way = way
+				if way is Way:
+					effect.way = way
+				elif way is Heading:
+					effect.heading = way
+					if way.nowhere:
+						effect.things = []  # nowhere to go: nothing is shoved, and nothing is drawn for it
+				else:
+					return _fizzle()  # only a direction or a way tells a shove where to go
 			return effect
+		Runes.FROM, Runes.TO, Runes.ROT:
+			var heading := Heading.new()
+			heading.circling = rune == Runes.ROT
+			if not _point(heading, rune != Runes.TO, args[0]):
+				return _fizzle()  # only one thing gives a place
+			if rune != Runes.TO and _pos < _runes.size() and _runes[_pos] == Runes.TO:
+				var far: Variant = await _eval()  # from the one to the other
+				if _proc.halted:
+					return null
+				heading.to = far.to
+				heading.nowhere = heading.nowhere or far.nowhere
+			return heading
 		Runes.GLOW:
 			if _set_of(args[0]) == null:
 				return _fizzle()  # only a thing can be lit
@@ -533,15 +602,32 @@ func _eval() -> Variant:
 
 
 ## Whether what starts at [param pos] is, by the look of its first rune, a
-## way that the shove before it may take or leave out. An unquote is looked
-## through, and a name always counts.
+## direction or a way that the shove before it may take or leave out. An
+## unquote is looked through, and a name always counts.
 func _starts_way(pos: int) -> bool:
 	if pos >= _runes.size():
 		return false
 	var item := _runes[pos]
 	if item == Runes.UNQUOTE:
 		return _starts_way(pos + 1)
-	return Runes.is_name(item) or item == Runes.WAY or Runes.is_way(item)
+	return (Runes.is_name(item) or item in [Runes.WAY, Runes.FROM, Runes.TO, Runes.ROT] or Runes.is_way(item)
+			or Runes.is_heading(item))
+
+
+## Gives a direction one of its ends: the one thing [param value] stands
+## for. Standing for nothing, it leaves the direction with nowhere to go.
+## Returns false if it is no thing at all, or more than one.
+func _point(heading: Heading, near: bool, value: Variant) -> bool:
+	var things: Variant = _set_of(value)
+	if things == null or things.size() > 1:
+		return false
+	if things.is_empty():
+		heading.nowhere = true
+	elif near:
+		heading.from = Things.host_of(things[0])
+	else:
+		heading.to = Things.host_of(things[0])
+	return true
 
 
 ## The reserves that pay for an act made now: the one in use, and on top of
@@ -578,7 +664,9 @@ func _end_of(pos: int) -> int:
 		if pos < 0:
 			return -1
 	if rune == Runes.PUSH and _starts_way(pos):
-		pos = _end_of(pos)  # the way it goes
+		pos = _end_of(pos)  # where it goes
+	if rune in [Runes.FROM, Runes.ROT] and pos >= 0 and pos < _runes.size() and _runes[pos] == Runes.TO:
+		pos = _end_of(pos)  # from the one to the other
 	return pos
 
 
@@ -604,6 +692,20 @@ func _quote_into(out: Array[StringName]) -> bool:
 			out.append(Runes.mark_all(value.things))  # those particular things, as one mark
 		elif value is Way:
 			out.append(Runes.way_item(value.spin, value.speed))
+		elif value is Heading:
+			# Kept with its things where they are now.
+			var near: Variant = _place(value.from, value.to != null or value.circling)
+			var far: Variant = _place(value.to, true)
+			if value.nowhere or (value.from != null and near == null) or (value.to != null and far == null):
+				return false  # an end of it is gone
+			var places: Array[Vector3] = []
+			for place: Variant in [near, far]:
+				if place != null:
+					places.append(place)
+			var kind := "l" if places.size() == 2 else "f" if far == null else "t"
+			if value.circling:
+				kind = "a" if places.size() == 2 else "r"
+			out.append(Runes.heading_item(kind, places))
 		elif value is Quoted:
 			for inner: StringName in value.runes:
 				out.append(inner)
@@ -645,7 +747,9 @@ func _quote_into(out: Array[StringName]) -> bool:
 		if not await _quote_into(out):
 			return false
 	if rune == Runes.PUSH and _starts_way(_pos):
-		return await _quote_into(out)  # the way it goes goes with it
+		return await _quote_into(out)  # where it goes goes with it
+	if rune in [Runes.FROM, Runes.ROT] and _pos < _runes.size() and _runes[_pos] == Runes.TO:
+		return await _quote_into(out)  # from the one to the other
 	return true
 
 
@@ -981,34 +1085,23 @@ func _record(what: Dictionary) -> void:
 ##
 ## Mana is energy, and a shove turns it into motion: the thing's kinetic
 ## energy along the line of the shove changes by just the mana given. A
-## thing at rest that gets as much mana as it weighs leaves at the speed of
-## an ordinary shove; four times the mana, or a quarter of the weight, is
+## thing at rest that gets a mana for every ten kilograms of it leaves at the
+## speed of an ordinary shove; four times the mana, or a quarter of the mass, is
 ## twice the speed. A thing already going that way gains less speed from
 ## the same mana, since it takes more energy to speed up what is fast. One
 ## coming the other way is slowed first, at the cost of the energy it had
 ## along that line, and only what is left of the mana sends it back. So no
 ## number of shoves gives a thing more energy than the mana they had.
 ##
-## The shove goes straight away from the origin, or the way it was told to
-## go, and the reverse of that if it is negated. A thing the origin itself
-## is carrying goes the way the origin is looking, out of its hand: that is
-## what "straight away" is for something held. A way also scales the speed
+## The shove goes where [method _along] says. A way also scales the speed
 ## that comes of it: that is the way's own, and outside the reckoning.
 static func _push(effect: Effect, thing: Node3D, mana: float, moving: Vector3) -> Vector3:
-	var to := Things.center(thing)
-	var from := Things.point_toward(effect.origin, to)
-	if from.distance_to(to) < TOUCHING:
+	var along := _along(effect, thing)
+	if along == Vector3.ZERO:
 		return Vector3.ZERO  # there is no direction to move it in
-	var along := (to - from).normalized()
-	if thing.get("holder") == effect.origin and effect.origin.has_method("held_way"):
-		along = effect.origin.held_way()  # out of its hand, the way it is looking
-	if effect.way != null:
-		along = (effect.way.spin * along).normalized()
-	if effect.negated:
-		along = -along
 	# Speeds squared stand for energy here, signed by which way along the line.
 	var going := moving.dot(along)
-	var squared := going * absf(going) + PUSH_SPEED * PUSH_SPEED * mana / Things.weight_of(thing)
+	var squared := going * absf(going) + 2.0 * JOULES * mana / Things.mass_of(thing)
 	var change := signf(squared) * sqrt(absf(squared)) - going
 	if effect.way != null:
 		change *= effect.way.speed
@@ -1016,10 +1109,94 @@ static func _push(effect: Effect, thing: Node3D, mana: float, moving: Vector3) -
 	return along * change
 
 
+## Where an end of a direction is: a place is itself, and a thing is where
+## it is now. [param flat] takes a thing's middle; otherwise it is the point
+## a shove out of that thing is measured from, which for something wide and
+## flat is not its middle. Null if there is no such end, or its thing is gone.
+static func _place(end: Variant, flat: bool, toward: Variant = null) -> Variant:
+	if end is Vector3:
+		return end
+	if not (end is Node3D and is_instance_valid(end)):
+		return null
+	if flat:
+		return Things.center(end)
+	return Things.shove_point(end, toward if toward != null else Things.center(end))
+
+
+## The way a shove sends [param thing], as a direction of length one, or
+## nothing if it has nowhere to go. With no direction given that is straight
+## away from the origin, turned by the way if it was given one. A thing that
+## what it is shoved away from is carrying goes the way that one is looking,
+## out of its hand: that is what "away" is for something held. Negated, it
+## is the reverse of all that.
+static func _along(effect: Effect, thing: Node3D) -> Vector3:
+	var at := Things.center(thing)
+	var heading := effect.heading
+	if heading == null:
+		heading = Heading.new()
+		heading.from = effect.origin
+	if heading.nowhere:
+		return Vector3.ZERO
+	var along := Vector3.ZERO
+	if heading.circling:
+		# Round a line through where the spell comes out of: the line of sight
+		# to the one thing, or what the arc from the one to the other turns on.
+		var middle := Things.center(effect.origin)
+		var near: Variant = _place(heading.from, true)
+		if near == null or near.distance_to(middle) < TOUCHING:
+			return Vector3.ZERO  # there is no line of sight
+		var axis: Vector3 = (near - middle).normalized()
+		if heading.to != null:
+			var far: Variant = _place(heading.to, true)
+			if far == null or far.distance_to(middle) < TOUCHING:
+				return Vector3.ZERO
+			axis = axis.cross((far - middle).normalized())
+			if axis.length() < 0.01:
+				return Vector3.ZERO  # the two are in one line with it: there is no arc
+			axis = axis.normalized()
+		var out: Vector3 = (at - middle) - axis * (at - middle).dot(axis)  # its shortest way out from the line
+		if out.length() < TOUCHING:
+			return Vector3.ZERO  # it is on the line
+		along = axis.cross(out).normalized()
+	elif heading.from != null and heading.to != null:
+		var near: Variant = _place(heading.from, true)
+		var far: Variant = _place(heading.to, true)
+		if near == null or far == null or near.distance_to(far) < TOUCHING:
+			return Vector3.ZERO  # there is no line
+		along = (far - near).normalized()
+	elif heading.from != null:
+		var near: Variant = _place(heading.from, false, at)
+		if near == null or near.distance_to(at) < TOUCHING:
+			return Vector3.ZERO
+		along = (at - near).normalized()
+		if heading.from is Node3D and thing.get("holder") == heading.from and heading.from.has_method("held_way"):
+			along = heading.from.held_way()
+	else:
+		var far: Variant = _place(heading.to, true)
+		if far == null or far.distance_to(at) < TOUCHING:
+			return Vector3.ZERO
+		along = (far - at).normalized()
+	if effect.way != null:
+		along = (effect.way.spin * along).normalized()
+	return -along if effect.negated else along
+
+
 ## The line a shove is drawn along, the way it pushes.
 static func _push_path(effect: Effect, thing: Node3D) -> Array[Vector3]:
-	var to := Things.center(thing)
-	var path: Array[Vector3] = [Things.point_toward(effect.origin, to), to]
-	if effect.negated:
-		path.reverse()
+	var at := Things.center(thing)
+	var heading := effect.heading
+	var path: Array[Vector3] = [at, at]
+	if heading == null or (not heading.circling and heading.to == null and not heading.nowhere):
+		var out_of: Variant = effect.origin if heading == null else heading.from
+		path = [Things.point_toward(out_of, at) if out_of is Node3D and is_instance_valid(out_of)
+				else out_of if out_of is Vector3 else at, at]
+		if effect.negated:
+			path.reverse()
+	elif not heading.circling and heading.from == null and not heading.nowhere:
+		var far: Variant = _place(heading.to, true)
+		path = [at, far if far != null else at]
+		if effect.negated:
+			path.reverse()
+	else:
+		path = [at, at + _along(effect, thing) * 1.5]
 	return path

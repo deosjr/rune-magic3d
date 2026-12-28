@@ -12,7 +12,9 @@ extends StaticBody3D
 ## Tapped, the gem is empty and the spell goes on with nothing to offer:
 ## the flame goes out. The gem fills again slowly, since most of what comes
 ## in is offered to the flame and only what the flame hands back stays, and
-## the flame comes back as it does.
+## the flame comes back as it does: fast at first and ever more slowly, two
+## thirds of the way in the time a gem takes to fill, which is thirty-six
+## seconds, or five where gems are quick ones.
 ##
 ## Its front is local +Z: the gem and the spell are on that side.
 
@@ -26,7 +28,7 @@ const STAND := Vector3(0.5, 0.9, 0.5)
 const BOWL := Vector3(0.8, 0.12, 0.8)
 const FLAME_HEIGHT := 1.2  ## Where the flame is, above the floor: what a spell takes for where the brazier is.
 const FULL := 8.0     ## What its gemstone holds unless told otherwise.
-const KEEPS := 0.05   ## The part of what it is offered that the flame uses up.
+const KEEPS_QUICK := 0.05  ## The part of what it is offered that the flame uses up, where gems are quick ones.
 const LASTS := 24     ## Physics frames a flame goes on after it was last offered anything.
 const QUICKNESS := 2.5  ## How fast the flame follows what it is offered (per second).
 const GLOW_COLOR := Color(1.0, 0.72, 0.38)
@@ -37,6 +39,10 @@ var power := FULL  ## How much its gemstone holds: offered that much in a beat, 
 var shadows := false  ## Whether its light throws shadows.
 
 var brightness := 0.0  ## How bright the flame is now, 0 to 1.
+## The part of what it is offered that the flame uses up: what its gem gains
+## in a beat. A gem fills as slowly here as any other, so the flame burns
+## little, and a brazier that was tapped is a good while coming back.
+var keeps := Spell.BEAT / Reserve.FILL_TIME
 
 var _offered := 0.0     ## What it was offered in the frame it was last offered anything.
 var _offered_in := -100  ## That frame.
@@ -79,7 +85,9 @@ func _ready() -> void:
 	reserve.name = "Reserve"
 	reserve.gem = true
 	reserve.limit = power
-	reserve.refill = power * KEEPS / Spell.BEAT  # what the flame keeps of a full gem, each beat
+	if Reserve.quick_by_default:
+		keeps = KEEPS_QUICK
+	reserve.refill = power * keeps / Spell.BEAT  # what the flame keeps of a full gem, each beat
 	reserve.gem_size = 0.09
 	reserve.position = Vector3(0.0, 0.68, STAND.z / 2.0 + 0.03)
 	add_child(reserve)
@@ -119,7 +127,7 @@ func magic_light(mana: float) -> float:
 		_offered = 0.0
 		_offered_in = now
 	_offered += mana
-	return mana * KEEPS
+	return mana * keeps
 
 
 func magic_center() -> Vector3:

@@ -1,6 +1,17 @@
 extends Node3D
-## Builds the whole game in code: a hub with wings leading off it, plus the
-## player and the HUD. A wing is a row of rooms, each closed by a door that
+## Builds the whole game in code, plus the player and the HUD. There are two
+## worlds to build, and [member world] says which.
+##
+## The castle is where the game starts: a courtyard, the reception hall on
+## the ground floor of the big tower, the small tower with the jumping pad
+## against it, and the floor above the hall. It is laid out as planned in
+## design/plan.js, as far as that goes.
+##
+## The rooms are what was built before it, kept for trying things out: a
+## hub with wings leading off it, and a trial of the small tower. Start the
+## game with `--rooms` after a `--` to get them, or set [member world].
+##
+## The rooms: a hub with wings leading off it. A wing is a row of rooms, each closed by a door that
 ## is the goal of that room. Lessons run north of the hub and puzzles east,
 ## so a player who knows the runes can walk straight to the puzzles. West
 ## and south are workshops: each a room for trying one thing out without
@@ -24,6 +35,15 @@ const Brazier := preload("res://things/brazier.gd")
 const Chamber := preload("res://tower/chamber.gd")
 const Shaft := preload("res://tower/shaft.gd")
 const Ring := preload("res://things/ring.gd")
+const Rings := preload("res://magic/rings.gd")
+const Lamp := preload("res://things/lamp.gd")
+const Gem := preload("res://things/gem.gd")
+const Book := preload("res://things/book.gd")
+const Tome := preload("res://things/tome.gd")
+const Cart := preload("res://things/cart.gd")
+const Hall := preload("res://tower/hall.gd")
+const Room := preload("res://tower/room.gd")
+const Yard := preload("res://tower/yard.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 
@@ -33,6 +53,26 @@ const WALL_THICKNESS := 0.5
 const DOORWAY_WIDTH := 1.3
 const HUB := Vector3(0.0, 0.0, ROOM_SIZE)  ## Centre of the hub's floor.
 const TOWER := Vector3(60.0, 0.0, 84.0)    ## Where the small tower stands, clear of every wing.
+
+const BIG_TOWER := Vector3(1.0, 0.0, 0.0)      ## The castle: the middle of the big tower, at the level of the ground outside.
+const SMALL_TOWER := Vector3(0.0, 0.0, 11.25)  ## The middle of the small tower, against the big tower's south side.
+const YARD := Vector3(-17.0, 0.0, 4.0)         ## The middle of the courtyard, west of both towers.
+const PIT := 1.5           ## How far the floor of the reception hall lies below the ground: one cell of the grid.
+const GALLERY := 1.88      ## Where the hall's gallery ends and the hall below begins: south of this is at ground level.
+const HALL_DOOR := 4.0     ## Where along the hall's west wall the door from the courtyard is.
+const FACE := 0.28         ## How far in from the middle of a wall the face of a dressed room's wall stands.
+const UPPER_HEIGHT := 7.5  ## How high the rooms on the floor above the hall are: five cells.
+const CRATE := Vector3(1.4, 2.05, 1.0)  ## The heavy box before the small tower's door.
+const CRATE_MASS := 960.0  ## What the box weighs (kg): so that it takes about twelve mana to get it over a hump, more than the one ring has.
+const CHOCK := Vector3(1.5, 0.3, 1.0)   ## One of the two humps it stands between, as long as it is wide.
+const WOOD_COLOR := Color(0.34, 0.22, 0.13)
+const COLONNADE := 4.0  ## How far from the middle of the castle's brazier floor each of its two rows of pillars stands.
+const COLONNADE_BAYS: Array[float] = [-4.0, 0.0, 4.0]  ## And where along the room the pillars of a row are.
+const LAMP_HEIGHT := 2.1  ## How high the hall's lamps hang above the ground: clear of a head on the stairs.
+## Where the pillars of the workshop's brazier room stand, from its middle:
+## placed by a search, so that one patch of its floor has every brazier in view.
+const BRAZIER_PILLARS: Array[Vector2] = [Vector2(-3.6, -3.4), Vector2(-4.2, -0.8), Vector2(-4.0, 4.0),
+		Vector2(-0.6, -1.4), Vector2(4.2, 1.8), Vector2(3.8, -0.2), Vector2(-2.0, 3.2), Vector2(-1.6, 1.4)]
 
 const AWAY := 1     ## Door swings out of the room: push it from inside.
 const TOWARD := -1  ## Door swings into the room: shove it toward you from inside.
@@ -63,8 +103,23 @@ var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
 var _room_count := 0  ## Rooms in that wing so far.
 
 
+## Which world is built: &"castle", where the game starts, or &"rooms".
+var world := &"castle"
+
+
 func _ready() -> void:
+	if "--rooms" in OS.get_cmdline_user_args():
+		world = &"rooms"
 	_add_lighting()
+	Statue.Reserve.quick_by_default = world == &"rooms"  # the rooms were made for gems that fill in a beat
+	if world == &"rooms":
+		_build_rooms()
+	else:
+		_build_castle()
+
+
+## The hub with its wings, and the trial of the small tower.
+func _build_rooms() -> void:
 	_add_hub()
 
 	_start_wing("Lessons", HUB + Vector3(0.0, 0.0, -ROOM_SIZE), 0.0)
@@ -113,9 +168,305 @@ func _ready() -> void:
 	_add_skip()
 	_room_end()
 
-	_add_tower()
-	_spawn_player(_add_hud())
+	_add_tower(TOWER, false)
+	# These rooms were made for flat plates, which shove straight up wherever on them a thing stands.
+	for plate: Node in find_children("*", "StaticBody3D", true, false):
+		if plate is Plate:
+			plate.depth = 0.0
+	_spawn_player(_add_hud(), HUB + Vector3(0.0, 1.0, 3.2), 0.0)  # facing the orrery's tablet
 	_let_daylight_in()
+
+
+## The castle, as far as it is built. You start in the courtyard with
+## nothing: no spellbook, and no ring on any finger. Every finger is held
+## out, so a ring gives from the moment it is found, and the book's spells
+## hold out all four.
+func _build_castle() -> void:
+	# The sun stands in the south-west here, on the faces the towers show the courtyard.
+	(get_node("Sun") as DirectionalLight3D).rotation_degrees = Vector3(-48.0, -115.0, 0.0)
+	_add_courtyard()
+	_add_reception_hall()
+	_add_tower(SMALL_TOWER, true)
+	_add_brazier_floor()
+	var slate := _add_hud()
+	var player := _spawn_player(slate, Vector3(YARD.x, 1.0, HALL_DOOR), EAST)  # facing the door of the big tower
+	slate.has_book = false
+	slate.retired = [Runes.NEGATE]  # from and to say all it said: the castle's book does not take it
+	slate.presets.fill(15)
+	player.rings.owned.fill(false)
+	player.rings.out.fill(true)
+	_let_daylight_in()
+
+
+## The courtyard: flagged ground west of the two towers, walled in on its
+## other sides by wings that are not built yet. The door of the big tower
+## stands open in its face. A gate in the south wall is shut.
+##
+## Like every room of the castle it is dressed from the tower's pieces on a
+## grid, by a node of its own, and what is added here only makes it solid.
+func _add_courtyard() -> void:
+	_wing = Node3D.new()
+	_wing.name = "Courtyard"
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var thick := WALL_THICKNESS / 2.0
+	var half := 12.0
+	var west := YARD.x - half
+	var east := YARD.x + half  # the middle of the towers' west walls
+	var north := YARD.z - half
+	var south := YARD.z + half
+	var cell: float = Shaft.Pieces.CELL.y
+	var high: float = Yard.WALL * cell
+	_add_block("Ground", Vector3(west - thick, -WALL_THICKNESS, north - thick), Vector3(east + thick, 0.0, south + thick), clear)
+	_add_block("WallWest", Vector3(west - thick, 0.0, north - thick), Vector3(west + thick, high, south + thick), clear)
+	_add_block("WallNorth", Vector3(west, 0.0, north - thick), Vector3(east + thick, high, north + thick), clear)
+	_add_block("WallSouth", Vector3(west, 0.0, south - thick), Vector3(east + thick, high, south + thick), clear)
+	_add_block("WallEast", Vector3(east - thick, 0.0, north), Vector3(east + thick, high, BIG_TOWER.z - ROOM_SIZE / 2.0), clear)
+
+	var yard := Yard.new()
+	yard.name = "Dressing"
+	yard.position = YARD
+	yard.cells = Vector2i(12, 12)
+	# The big tower's face is seven cells high and the small tower's ten.
+	var big_top := roundi((Shaft.STOREY + UPPER_HEIGHT) / cell)
+	yard.towers = [[1, 6, big_top], [7, 11, Shaft.LEVELS]]
+	yard.door = 5
+	# The windows of the room above the hall, and of every other storey of the small tower.
+	yard.tower_windows = [[2, 3, 3], [5, 3, 3], [9, 0, 2], [9, 4, 2], [9, 8, 2]]
+	_wing.add_child(yard)
+
+	# What shows of the buildings behind, over the walls and the big tower's roof.
+	var stone: Color = Shaft.Pieces.STONE
+	_add_trim("SmallTowerFaceNorth", Vector3(east - thick, Shaft.STOREY + UPPER_HEIGHT, SMALL_TOWER.z - Shaft.CELLS - thick - 0.06),
+			Vector3(SMALL_TOWER.x + Shaft.CELLS + thick, Shaft.HEIGHT + 0.1, SMALL_TOWER.z - Shaft.CELLS - thick), stone)
+	_add_trim("NorthWingFace", Vector3(east - thick - 0.06, 0.0, BIG_TOWER.z - ROOM_SIZE * 1.5 - thick),
+			Vector3(east - thick, Shaft.STOREY + UPPER_HEIGHT + 0.1, BIG_TOWER.z - ROOM_SIZE / 2.0), stone)
+	_add_trim("SmallTowerEnd", Vector3(east - thick - 0.06, high, south), Vector3(east + thick, Shaft.HEIGHT + 0.1,
+			SMALL_TOWER.z + Shaft.CELLS + thick + 0.06), stone)
+
+
+## The reception hall: the ground floor of the big tower, where the wizard
+## receives guests. You come in from the courtyard onto a gallery along its
+## south wall, at the level of the ground; the hall itself lies a cell
+## below it, down a flight of stairs. A spellbook, a ring and a tome wait
+## down there, set out as a challenge.
+##
+## The hall lights: a plate inside the door, with a small gem, carved to
+## give light to all the lamps it can see, which is every lamp in the hall:
+## two on the north wall and one on each side wall. A plaque over the plate
+## names the two runes.
+##
+## The door to the small tower is in the south wall, and a heavy box stands
+## before it, on rails along the wall between two humps. It cannot be
+## carried or walked out of the way. The one ring you find slides it up a
+## hump, and it settles back. A gem is mounted on the east wall at the end
+## of the gallery: tapped for the shove, with one hand on it and the other
+## on the box, it sends the box over.
+##
+## The room is dressed by the hall, from the tower's pieces on a grid. Here
+## are only what makes it solid, and the things a spell has to do with.
+func _add_reception_hall() -> void:
+	_wing = Node3D.new()
+	_wing.name = "Hall"
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var thick := WALL_THICKNESS / 2.0
+	var half := ROOM_SIZE / 2.0
+	var west := BIG_TOWER.x - half
+	var east := BIG_TOWER.x + half
+	var north := BIG_TOWER.z - half
+	var south := BIG_TOWER.z + half
+	var low := -PIT
+	var high: float = Shaft.STOREY
+	var jamb: float = Shaft.DOOR_WIDTH / 2.0
+	var door_x := SMALL_TOWER.x + 1.0  # where the small tower's doorways are
+	_add_block("Floor", Vector3(west - thick, low - WALL_THICKNESS, north - thick), Vector3(east + thick, low, south + thick), clear)
+	_add_block("WallNorth", Vector3(west - thick, low, north - thick), Vector3(east + thick, high, north + thick), clear)
+	_add_block("WallEast", Vector3(east - thick, low, north + thick), Vector3(east + thick, high, south + thick), clear)
+	_add_block("WallWestNorth", Vector3(west - thick, low, north + thick), Vector3(west + thick, high, HALL_DOOR - jamb), clear)
+	_add_block("WallWestSouth", Vector3(west - thick, low, HALL_DOOR + jamb), Vector3(west + thick, high, south + thick), clear)
+	_add_block("WallWestSill", Vector3(west - thick, low, HALL_DOOR - jamb), Vector3(west + thick, 0.0, HALL_DOOR + jamb), clear)
+	_add_block("WallWestLintel", Vector3(west - thick, Door.HEIGHT, HALL_DOOR - jamb), Vector3(west + thick, high, HALL_DOOR + jamb), clear)
+	_add_block("WallSouthWest", Vector3(west + thick, low, south - thick), Vector3(door_x - jamb, high, south + thick), clear)
+	_add_block("WallSouthEast", Vector3(door_x + jamb, low, south - thick), Vector3(east - thick, high, south + thick), clear)
+	_add_block("WallSouthSill", Vector3(door_x - jamb, low, south - thick), Vector3(door_x + jamb, 0.0, south + thick), clear)
+	_add_block("WallSouthLintel", Vector3(door_x - jamb, Door.HEIGHT, south - thick), Vector3(door_x + jamb, high, south + thick), clear)
+	_add_block("Gallery", Vector3(west + thick, low, GALLERY), Vector3(east - thick, 0.0, south - thick), clear)
+	var stairs := west + FACE + Hall.STAIR_WIDTH / 2.0
+	_add_ramp("Stairs", Vector3(stairs, 0.0, GALLERY), Vector3(stairs, low, GALLERY - Hall.STEPS * Hall.STEP.x),
+			Hall.STAIR_WIDTH, clear)
+
+	var book_at := Vector3(-0.2, low, -3.2)
+	var ring_at := Vector3(2.2, low, -3.2)
+	var floor_middle := BIG_TOWER + Vector3(0.0, low, 0.0)
+	var hall := Hall.new()
+	hall.name = "Dressing"
+	hall.position = floor_middle
+	hall.stands = [book_at - floor_middle, ring_at - floor_middle]
+	_wing.add_child(hall)
+
+	# The hall lights: two on the north wall, either side of its windows, and one on each side wall, all in view of
+	# the plate inside the door.
+	var lamps: Array[Lamp] = []
+	for spot: Array in [[Vector3(BIG_TOWER.x - 3.0, LAMP_HEIGHT, north + FACE), 0.0],
+			[Vector3(BIG_TOWER.x + 3.0, LAMP_HEIGHT, north + FACE), 0.0],
+			[Vector3(west + FACE, LAMP_HEIGHT, 1.0), PI / 2.0], [Vector3(east - FACE, LAMP_HEIGHT, 1.0), -PI / 2.0]]:
+		var lamp := Lamp.new()
+		lamp.name = "Lamp%d" % (lamps.size() + 1)
+		lamp.position = spot[0]
+		lamp.rotation.y = spot[1]
+		_wing.add_child(lamp)
+		lamps.append(lamp)
+	var plate := Plate.new()
+	plate.name = "LightPlate"
+	plate.position = Vector3(west + FACE + 0.9, 0.0, HALL_DOOR)
+	plate.spell = [Runes.GLOW, Runes.EVERY, Runes.mark(lamps[0])]
+	plate.power = 2.0  # enough to light the lamps, and too little to help with the box
+	_wing.add_child(plate)
+	var plaque := Tablet.new()
+	plaque.name = "Plaque"
+	plaque.runes = [Runes.GLOW, Runes.EVERY]
+	plaque.position = Vector3(plate.position.x, 1.3, south - FACE - Tablet.DEPTH / 2.0)
+	plaque.rotation.y = PI  # on the south wall, facing into the hall
+	_wing.add_child(plaque)
+
+	# The heavy box before the door to the small tower, and the gem.
+	var lane := south - FACE - 0.05 - CRATE.z / 2.0  # the middle of the strip along the wall that the box runs in
+	var reach := CRATE.x / 2.0 + 0.05 + CHOCK.x / 2.0  # from the door to the top of each hump
+	var crate := Cart.new()
+	crate.name = "Crate"
+	crate.position = Vector3(door_x, CRATE.y / 2.0, lane)
+	crate.size = CRATE
+	crate.mass = CRATE_MASS
+	crate.color = WOOD_COLOR
+	crate.humps = [door_x - reach, door_x + reach]
+	crate.hump = Vector2(CHOCK.x, CHOCK.y)
+	crate.ends = Vector2(-2.85 + CRATE.x / 2.0, east - FACE - CRATE.x / 2.0)
+	_wing.add_child(crate)
+	# The box draws its rails, its humps and its buffer: here they are made solid.
+	for side: float in [-1.0, 1.0]:
+		_add_hump("ChockWest" if side < 0.0 else "ChockEast", Vector3(door_x + side * reach, 0.0, lane), CHOCK, clear)
+	_add_block("Stop", Vector3(-3.0, 0.0, lane - CRATE.z / 2.0), Vector3(-2.85, 0.5, south - FACE), clear)
+	var gem := Gem.new()
+	gem.name = "Gem"
+	gem.power = 24.0
+	gem.position = Vector3(east - FACE, 1.6, GALLERY + 1.1)
+	gem.rotation.y = -PI / 2.0  # on the east wall, facing along the gallery
+	_wing.add_child(gem)
+
+	# What waits in the hall below.
+	var book := Book.new()
+	book.name = "Spellbook"
+	book.position = book_at
+	_wing.add_child(book)
+	var tome := Tome.new()
+	tome.name = "Tome"
+	tome.position = Vector3(1.0, low, -3.4)
+	_wing.add_child(tome)
+	var ring := Ring.new()
+	ring.name = "Ring8"
+	ring.ring = 3
+	ring.position = ring_at
+	_wing.add_child(ring)
+	for at: Vector3 in [book_at, ring_at]:
+		_add_block("Stand", at + Vector3(-0.25, 0.0, -0.25), at + Vector3(0.25, 0.8, 0.25), clear)
+	var glow := OmniLight3D.new()
+	glow.name = "Glow"
+	glow.light_color = Color(1.0, 0.86, 0.66)
+	glow.light_energy = 0.8
+	glow.omni_range = 7.0
+	glow.position = Vector3(1.0, low + 2.6, -2.6)
+	_wing.add_child(glow)
+	_shade(_wing)
+
+
+## The floor above the reception hall, a storey up, where the pad's first
+## landing is: the room of the lights and the heavy door. Three pillars
+## stand down each side of it, with a brazier at the foot of each on the
+## side of the room's middle. So between the two rows every brazier is in
+## view, and only from the aisle behind a pillar is the one at its foot
+## hidden. What its iron door opens is an empty room, as far as the castle
+## goes for now.
+##
+## Both rooms are dressed from the tower's pieces on a grid. Here are only
+## what makes them solid, and the things a spell has to do with.
+func _add_brazier_floor() -> void:
+	_wing = Node3D.new()
+	_wing.name = "Braziers"
+	_wing.position = BIG_TOWER + Vector3(0.0, Shaft.STOREY, 0.0)
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var half := ROOM_SIZE / 2.0
+	var thick := WALL_THICKNESS / 2.0
+	var high := UPPER_HEIGHT
+	for index in 2:  # the brazier room, and the room behind its iron door
+		var room := Vector3(0.0, 0.0, -index * ROOM_SIZE)
+		var label := "Room%d" % (index + 1)
+		_add_block(label + "Floor", room + Vector3(-half - thick, -0.3, -half - thick), room + Vector3(half + thick, 0.0, half + thick), clear)
+		_add_block(label + "Ceiling", room + Vector3(-half - thick, high, -half - thick), room + Vector3(half + thick, high + 0.3, half + thick), clear)
+		for side: float in [-1.0, 1.0]:
+			_add_block(label + ("WallWest" if side < 0.0 else "WallEast"), room + Vector3(side * half - thick, 0.0, -half),
+					room + Vector3(side * half + thick, high, half), clear)
+	_add_doorway_block("Entry", half, high)
+	_add_doorway_block("Room1WallNorth", -half, high)
+	_add_block("Room2WallNorth", Vector3(-half - thick, 0.0, -ROOM_SIZE - half - thick), Vector3(half + thick, high, -ROOM_SIZE - half + thick), clear)
+
+	_room_count = 1  # what stands in the brazier room is named as the first room's
+	var pillars: Array[Vector2] = []
+	for side: float in [-1.0, 1.0]:
+		for z: float in COLONNADE_BAYS:
+			pillars.append(Vector2(side * COLONNADE, z))
+	_add_braziers(Vector3.ZERO, high, clear, pillars, COLONNADE - 0.9, COLONNADE_BAYS)
+	var door := Door.new()
+	door.name = "Room1Door"
+	door.opens = AWAY
+	door.mass = 500.0
+	door.position = Vector3(-Door.WIDTH / 2.0, 0.0, -half)
+	_wing.add_child(door)
+
+	var lit := Room.new()
+	lit.name = "Dressing"
+	lit.pillars = pillars
+	lit.doorways = [["south", 2, 0], ["north", 2, 0]]
+	lit.windows = []
+	for side: String in ["west", "east"]:
+		for cell: int in [1, 2, 3, 4]:  # two to each bay of the colonnade
+			lit.windows.append([side, cell, 1, 3])
+	_wing.add_child(lit)
+	var beyond := Room.new()
+	beyond.name = "DressingBeyond"
+	beyond.position = Vector3(0.0, 0.0, -ROOM_SIZE)
+	beyond.doorways = [["south", 2, 0]]
+	beyond.windows = [["west", 2, 1, 3], ["west", 3, 1, 3], ["east", 2, 1, 3], ["east", 3, 1, 3]]
+	_wing.add_child(beyond)
+	var lamp := OmniLight3D.new()
+	lamp.name = "Lamp"
+	lamp.light_color = Color(1.0, 0.72, 0.4)
+	lamp.light_energy = 1.6
+	lamp.omni_range = 11.0
+	lamp.position = Vector3(0.0, 4.0, -ROOM_SIZE)
+	_wing.add_child(lamp)
+	var sign := Label3D.new()
+	sign.name = "Sign"
+	sign.text = "The castle goes on from here.\nNothing past this room is built yet."
+	sign.font_size = 64
+	sign.pixel_size = 0.005
+	sign.modulate = SIGN_COLOR
+	sign.position = Vector3(0.0, 2.4, -ROOM_SIZE - half + FACE + 0.12)  # clear of the stones of the wall
+	_wing.add_child(sign)
+	_shade(_wing)
+
+
+## Adds a wall across what is being built at [param z], invisible and
+## [param high], with a doorway in the middle of it as wide and as high as
+## the doorways of the tower's pieces.
+func _add_doorway_block(label: String, z: float, high: float) -> void:
+	var out := ROOM_SIZE / 2.0 + WALL_THICKNESS / 2.0
+	var thick := WALL_THICKNESS / 2.0
+	var jamb: float = Shaft.DOOR_WIDTH / 2.0
+	_add_block(label + "Left", Vector3(-out, 0.0, z - thick), Vector3(-jamb, high, z + thick), Color.TRANSPARENT)
+	_add_block(label + "Right", Vector3(jamb, 0.0, z - thick), Vector3(out, high, z + thick), Color.TRANSPARENT)
+	_add_block(label + "Lintel", Vector3(-jamb, Door.HEIGHT, z - thick), Vector3(jamb, high, z + thick), Color.TRANSPARENT)
 
 
 ## Room 1: cast. A statue looks at the door and carries a two-rune spell,
@@ -199,7 +550,7 @@ func _room_gaze() -> void:
 ## It comes before the rooms where a statue's spell is cast by hand: from
 ## there on, what such a spell does goes by the fingers of whoever casts it.
 func _room_strength() -> void:
-	var room := _add_room(0.0, AWAY, 3.0)
+	var room := _add_room(0.0, AWAY, 30.0)
 	_add_statue(_label() + "Small", room + Vector3(-5.4, 0.0, 2.2), EAST, -8.0, [Runes.PUSH, Runes.THIS],
 			3, false, true, 1.0)
 	_add_statue(_label() + "Big", room + Vector3(-5.4, 0.0, -0.8), EAST, -8.0, [Runes.PUSH, Runes.THIS])
@@ -210,7 +561,7 @@ func _room_strength() -> void:
 ## shove and a rune not met yet. No tablet: `cast this` at its inscription,
 ## as in the first room, sets its spell off, and it draws you in as hard as
 ## the fingers you hold out. One finger's worth only tugs at you. With a
-## person's weight of mana, eight, it drags you across the room, and from
+## mana for every ten kilograms of you, eight, it drags you across the room, and from
 ## underneath it brings you up. Its own gem has no part in that: it is for
 ## what the statue casts by itself.
 func _room_cast() -> void:
@@ -269,7 +620,7 @@ func _puzzle_clear_the_view() -> void:
 	_add_static_box("Room2Pillar", Vector3(0.6, 5.3, 0.6), room + Vector3(-3.0, 2.65, -1.6),
 			LEDGE_COLOR)
 	_add_cube(room + Vector3(-3.0, 5.7, -1.6), 0.8, Color(0.85, 0.45, 0.2))
-	# Its gem is a little bigger than a person's weight: its pull has to
+	# Its gem is a little bigger than the eight that shoves a person: its pull has to
 	# carry whoever it catches over the pillar.
 	_add_statue_looking_at("Room2Statue", room + HIGH_STATUE, room + FAR_PLATE + OVER_PLATE,
 			DRAW_IN, 3, false, true, OVER_PILLARS)
@@ -429,8 +780,8 @@ func _room_unquote() -> void:
 func _room_two_orders() -> void:
 	# Cast all, on the blank statue, casts every inscription it sees: here
 	# the two statues' with their five cubes as well as the plate's and the
-	# ledge statue's. Its gem is big enough to give each of seven shoves a
-	# person's weight.
+	# ledge statue's. Its gem is big enough to give each of seven shoves the
+	# eight that shoves a person.
 	var room := _room_two_statues(true, 3, 56.0)
 	var first := _add_cube(room + Vector3(1.9, 0.35, 2.4), 0.7, Color(0.25, 0.6, 0.85))
 	var second := _add_cube(room + Vector3(3.2, 0.35, 2.9), 0.7, Color(0.85, 0.45, 0.2))
@@ -529,28 +880,34 @@ func _puzzle_lob() -> void:
 ## placed by searching for a layout that leaves one such patch.
 func _puzzle_braziers() -> void:
 	var first := _wing.get_child_count()
-	var room := _add_room(0.0, AWAY, 50.0)
-	var number := 0
-	for side: float in [-1.0, 1.0]:
-		for z: float in [-3.6, 0.0, 3.6]:
-			number += 1
-			var brazier := Brazier.new()
-			brazier.name = "%sBrazier%d" % [_label(), number]
-			brazier.position = room + Vector3(side * 5.35, 0.0, z)
-			brazier.rotation.y = -side * PI / 2.0  # its front to the room
-			_wing.add_child(brazier)
-	var pillars: Array[Vector2] = [Vector2(-3.6, -3.4), Vector2(-4.2, -0.8), Vector2(-4.0, 4.0),
-			Vector2(-0.6, -1.4), Vector2(4.2, 1.8), Vector2(3.8, -0.2), Vector2(-2.0, 3.2),
-			Vector2(-1.6, 1.4)]
-	for i in pillars.size():
-		_add_static_box("%sPillar%d" % [_label(), i + 1], Vector3(0.8, WALL_HEIGHT, 0.8),
-				room + Vector3(pillars[i].x, WALL_HEIGHT / 2.0, pillars[i].y), LEDGE_COLOR)
+	var room := _add_room(0.0, AWAY, 500.0)
+	_add_braziers(room, WALL_HEIGHT, LEDGE_COLOR)
 	_add_static_box(_label() + "Roof", Vector3(ROOM_SIZE, 0.1, ROOM_SIZE),
 			room + Vector3(0.0, WALL_HEIGHT - 0.05, 0.0), LEDGE_COLOR)
 	# The sun does not reach in here: what the braziers do not light is dim.
 	for i in range(first, _wing.get_child_count()):
 		for mesh: MeshInstance3D in _wing.get_child(i).find_children("*", "MeshInstance3D", true, false):
 			mesh.layers = SHADED
+
+
+## The six braziers of a brazier room, three down each side of it,
+## [param out] from its middle and at each of [param along], with their
+## fronts to the room. And its [param pillars], [param high] and drawn in
+## [param color]. All are named as the room of the wing that was added last.
+func _add_braziers(room: Vector3, high: float, color: Color, pillars := BRAZIER_PILLARS, out := 5.35,
+		along: Array[float] = [-3.6, 0.0, 3.6]) -> void:
+	var number := 0
+	for side: float in [-1.0, 1.0]:
+		for z: float in along:
+			number += 1
+			var brazier := Brazier.new()
+			brazier.name = "%sBrazier%d" % [_label(), number]
+			brazier.position = room + Vector3(side * out, 0.0, z)
+			brazier.rotation.y = -side * PI / 2.0  # its front to the room
+			_wing.add_child(brazier)
+	for i in pillars.size():
+		_add_static_box("%sPillar%d" % [_label(), i + 1], Vector3(0.8, high, 0.8),
+				room + Vector3(pillars[i].x, high / 2.0, pillars[i].y), color)
 
 
 ## The lift: a chamber of the tower, and the end of the workshop wing. It is
@@ -644,10 +1001,15 @@ func _puzzle_lift() -> void:
 ## and the four you start with reach the second. A fifth lies there, round
 ## the far side of the shaft, of sixteen, for the other hand's index
 ## finger, and with it the two above are in reach.
-func _add_tower() -> void:
+##
+## In the castle it stands at [param at] against the big tower's south
+## side, and has no gates. There are doorways through its north wall
+## instead, a metre east of the middle: one at the ground, from the
+## reception hall, and one a storey up, onto the floor above the hall.
+func _add_tower(at: Vector3, in_castle: bool) -> void:
 	_wing = Node3D.new()
-	_wing.name = "Tower"
-	_wing.position = TOWER
+	_wing.name = "SmallTower" if in_castle else "Tower"
+	_wing.position = at
 	add_child(_wing)
 	var half := Shaft.CELLS * 1.0
 	var high: float = Shaft.HEIGHT
@@ -657,8 +1019,19 @@ func _add_tower() -> void:
 	for side: float in [-1.0, 1.0]:
 		_add_static_box("WallWest" if side < 0.0 else "WallEast", Vector3(WALL_THICKNESS, high, half * 2.0),
 				Vector3(side * half, high / 2.0, 0.0), clear)
+		if in_castle and side < 0.0:
+			continue  # the north wall has doorways in it: see below
 		_add_static_box("WallNorth" if side < 0.0 else "WallSouth", Vector3(half * 2.0, high, WALL_THICKNESS),
 				Vector3(0.0, high / 2.0, side * half), clear)
+	if in_castle:
+		var thick := WALL_THICKNESS / 2.0
+		var jamb: float = Shaft.DOOR_WIDTH / 2.0
+		_add_block("WallNorthWest", Vector3(-half, 0.0, -half - thick), Vector3(1.0 - jamb, high, -half + thick), clear)
+		_add_block("WallNorthEast", Vector3(1.0 + jamb, 0.0, -half - thick), Vector3(half, high, -half + thick), clear)
+		_add_block("WallNorthBetween", Vector3(1.0 - jamb, Shaft.DOOR_HEIGHT, -half - thick),
+				Vector3(1.0 + jamb, Shaft.STOREY, -half + thick), clear)
+		_add_block("WallNorthOver", Vector3(1.0 - jamb, Shaft.STOREY + Shaft.DOOR_HEIGHT, -half - thick),
+				Vector3(1.0 + jamb, high, -half + thick), clear)
 	# The upper floors, each with the shaft's hole in the middle of it.
 	for storey in range(1, Shaft.STOREYS):
 		var top: float = storey * Shaft.STOREY
@@ -683,6 +1056,8 @@ func _add_tower() -> void:
 
 	var shaft := Shaft.new()
 	shaft.name = "Dressing"
+	if in_castle:
+		shaft.north_doors = [0, 1]
 	_wing.add_child(shaft)
 
 	var pad := Plate.new()
@@ -696,8 +1071,16 @@ func _add_tower() -> void:
 	ring.name = "Ring16"
 	ring.ring = 4
 	ring.position = Shaft.RING_AT
+	if not in_castle:
+		ring.fill_time = Rings.QUICK  # in the rooms it is a quick one: enough to hold yourself up in the air with
 	_wing.add_child(ring)
 	_add_static_box("RingStandBody", Vector3(0.5, 0.8, 0.5), Shaft.RING_AT + Vector3(0.0, 0.4, 0.0), clear)
+
+	if in_castle:
+		# The side entrance from outside the castle: shut, and it stays shut.
+		_add_block("OuterDoor", Vector3(half - 0.34, 0.0, 1.4), Vector3(half - 0.26, Door.HEIGHT, 2.6), WOOD_COLOR)
+		_shade(_wing)
+		return
 
 	# Out again: a gate on the ground floor and one at the top.
 	var back := HUB + Vector3(-3.9, 1.0, -3.2)
@@ -929,9 +1312,9 @@ func _add_doorway_wall(label: String, z: float, sill_height: float) -> void:
 ## Adds the shell of the next room of the wing and returns its centre at
 ## floor level. The north wall gets a doorway with a door on a ledge of
 ## [param ledge_height] (0 for none); pass 0 for [param door_opens] for a
-## solid wall instead. A door with a [param door_weight] over 1 is a heavy
+## solid wall instead. A door with a [param door_mass] over ten kilograms is a heavy
 ## one, of stone.
-func _add_room(ledge_height: float, door_opens: int, door_weight := 1.0) -> Vector3:
+func _add_room(ledge_height: float, door_opens: int, door_mass := Door.WOOD_MASS) -> Vector3:
 	var index := _room_count
 	_room_count += 1
 	var room := Vector3(0.0, 0.0, -index * ROOM_SIZE)
@@ -962,7 +1345,7 @@ func _add_room(ledge_height: float, door_opens: int, door_weight := 1.0) -> Vect
 	var door := Door.new()
 	door.name = label + "Door"
 	door.opens = door_opens
-	door.weight = door_weight
+	door.mass = door_mass
 	door.position = Vector3(-Door.WIDTH / 2.0, ledge_height, north)
 	_wing.add_child(door)
 	return room
@@ -986,6 +1369,78 @@ func _add_lighting() -> void:
 	add_child(world_env)
 
 
+## Adds an immovable block to what is being built, from one corner to the
+## opposite one.
+func _add_block(node_name: String, from: Vector3, to: Vector3, color: Color) -> void:
+	_add_static_box(node_name, (to - from).abs(), (from + to) / 2.0, color)
+
+
+## Adds a slope to what is being built: a slab [param width] wide whose top
+## runs from the middle of its upper edge, [param top], down to the middle
+## of its lower edge, [param bottom].
+func _add_ramp(node_name: String, top: Vector3, bottom: Vector3, width: float, color: Color) -> void:
+	var thick := 0.3
+	var along := (top - bottom).normalized()
+	var across := Vector3.UP.cross(along).normalized()
+	var out := along.cross(across)
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.basis = Basis(across, out, along)
+	body.position = (top + bottom) / 2.0 - out * thick / 2.0
+	_attach_box(body, Vector3(width, thick, top.distance_to(bottom)), color)
+	_wing.add_child(body)
+
+
+## Adds a hump to what is being built: a ridge across [param size].z that
+## rises to [param size].y in the middle of [param size].x and falls again.
+## [param at] is the middle of its foot. A fully transparent colour makes
+## it solid and unseen.
+func _add_hump(node_name: String, at: Vector3, size: Vector3, color: Color) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = at + Vector3(0.0, size.y / 2.0, 0.0)
+	var half := size / 2.0
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = PackedVector3Array([
+			Vector3(-half.x, -half.y, -half.z), Vector3(half.x, -half.y, -half.z), Vector3(0.0, half.y, -half.z),
+			Vector3(-half.x, -half.y, half.z), Vector3(half.x, -half.y, half.z), Vector3(0.0, half.y, half.z)])
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
+	if color.a > 0.0:
+		var prism := PrismMesh.new()
+		prism.size = size
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		var mesh := MeshInstance3D.new()
+		mesh.name = "Mesh"
+		mesh.mesh = prism
+		mesh.material_override = material
+		body.add_child(mesh)
+	_wing.add_child(body)
+
+
+## Adds something to look at that is not solid: a box with no collider.
+func _add_trim(node_name: String, from: Vector3, to: Vector3, color: Color) -> void:
+	var box := BoxMesh.new()
+	box.size = (to - from).abs()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	var mesh := MeshInstance3D.new()
+	mesh.name = node_name
+	mesh.mesh = box
+	mesh.material_override = material
+	mesh.position = (from + to) / 2.0
+	_wing.add_child(mesh)
+
+
+## Takes everything a wing has drawn so far out of the sun: it is lit only
+## by what is near it.
+func _shade(wing: Node3D) -> void:
+	for mesh: MeshInstance3D in wing.find_children("*", "MeshInstance3D", true, false):
+		mesh.layers = SHADED
+
+
 ## Adds an immovable box to what is being built. A fully transparent colour makes it an invisible wall.
 func _add_static_box(node_name: String, size: Vector3, pos: Vector3, color: Color) -> void:
 	var body := StaticBody3D.new()
@@ -995,12 +1450,12 @@ func _add_static_box(node_name: String, size: Vector3, pos: Vector3, color: Colo
 	_wing.add_child(body)
 
 
-## Adds a cube. It weighs 2, 3 or 5 by its size, unless [param weight] says
-## otherwise.
-func _add_cube(pos: Vector3, edge: float, color: Color, weight := 0.0) -> Pickable:
+## Adds a cube. It weighs 20, 30 or 50 kilograms by its size, unless
+## [param mass] says otherwise.
+func _add_cube(pos: Vector3, edge: float, color: Color, mass := 0.0) -> Pickable:
 	var cube := Pickable.new()
 	cube.position = pos
-	cube.weight = weight if weight > 0.0 else roundf(edge * edge * edge * 10.0)
+	cube.mass = mass if mass > 0.0 else roundf(edge * edge * edge * 10.0) * 10.0
 	cube.color = color
 	_attach_box(cube, Vector3.ONE * edge, color)
 	_wing.add_child(cube, true)
@@ -1057,12 +1512,14 @@ func _add_tablet(pos: Vector3, runes: Array) -> void:
 	_wing.add_child(tablet, true)
 
 
-func _spawn_player(slate: Slate) -> void:
+func _spawn_player(slate: Slate, at: Vector3, yaw: float) -> Player:
 	var player := Player.new()
 	player.name = "Player"
 	player.slate = slate
-	player.position = HUB + Vector3(0.0, 1.0, 3.2)  # facing the orrery's tablet
+	player.position = at
+	player.rotation.y = yaw
 	add_child(player)
+	return player
 
 
 ## Builds the HUD and returns the spellbook.
