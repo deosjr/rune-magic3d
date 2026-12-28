@@ -2,9 +2,11 @@ extends Control
 ## The player's spellbook, and the spell they have ready, which is always
 ## drawn at the bottom of the screen.
 ##
-## The book (Tab) has two pages. The Spells page holds four spells, each a
-## line of text: rune names with spaces between them. Keys Z, X, C and V
-## choose the one that is cast and written while playing. Beside each line the book draws
+## The book (Tab) has two pages. The Spells page holds eight spells, each a
+## line of text: rune names with spaces between them. Keys 1 to 8 choose
+## the one that is cast and written while playing. Before each line are the
+## four rings as that spell sets them: a click on one holds its finger out
+## or curls it for that spell. Readying a spell sets the fingers so. Beside each line the book draws
 ## the runes it recognised. A word that is not the name of a rune in the book
 ## is marked, and so is any rune past the cap; a spell with a mark on it
 ## cannot be cast.
@@ -42,8 +44,8 @@ const Things := preload("res://magic/things.gd")
 
 enum Page { SPELLS, RUNES }
 
-const SLOTS := 4
-const SLOT_KEYS := "ZXCV"  ## The key that readies each spell.
+const SLOTS := 8
+const SLOT_KEYS := "12345678"  ## The key that readies each spell.
 const CAP := 12  ## Most runes one spell can hold: room for a short loop.
 const NAME_LENGTH := 12  ## Most letters a given name can have.
 
@@ -59,7 +61,7 @@ const ENTRY_SIZE := Vector2(260.0, 36.0)
 const FIELD_SIZE := Vector2(430.0, 36.0)  # wide enough to show a full spell
 const NAME_SIZE := Vector2(170.0, 36.0)
 const NUMBER_WIDTH := 30.0
-const ROW_PITCH := 50.0
+const ROW_PITCH := 46.0
 const NAME_PITCH := 44.0
 const READ_CELL := 62.0    ## A rune of a spell being read.
 const READ_ACROSS := 8     ## Runes per row of it.
@@ -72,15 +74,15 @@ const LIT_COLOR := Color(0.4, 0.9, 1.0)
 const FAIL_COLOR := Color(1.0, 0.25, 0.2)
 const NOTHING_COLOR := Color(0.7, 0.7, 0.75)  ## A spell that went through and did nothing.
 const GEM_COLOR := Color(0.55, 0.85, 1.0)
-const FLOW_COLOR := Color(0.5, 1.0, 0.65)
-const BOUND_COLOR := Color(1.0, 0.9, 0.55)
 const RING_PITCH := 26.0  ## From one ring to the next in the row that shows them.
-const RING_GAP := 34.0    ## Between the two hands in that row.
+const RING_SIZE := 7.0    ## Half the width of a ring's gem as drawn.
+const PRESET_PITCH := 22.0  ## From one ring to the next before a line of the book.
 
 var reserve: Node3D                ## The player's rings, shown as a row of gems with no numbers.
 var known: Array[StringName] = []  ## Runes in the book, in the order they were named.
 var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
+var presets: Array[int] = []       ## Per slot, the fingers that spell holds out, as the number they count.
 
 var _open := false
 var _page := Page.SPELLS
@@ -112,6 +114,7 @@ func _ready() -> void:
 		_fields.append(field)
 		_cells.append([])
 		_chants.append("")
+		presets.append(1)  # the index finger alone
 	resized.connect(_place)
 	_place()
 
@@ -155,6 +158,21 @@ func chant_words() -> PackedStringArray:
 ## Makes [param slot] the ready spell.
 func select(slot: int) -> void:
 	active = clampi(slot, 0, SLOTS - 1)
+	queue_redraw()
+
+
+## Sets the fingers as the ready spell has them in the book.
+func apply_preset() -> void:
+	if is_instance_valid(reserve):
+		reserve.count(presets[active])
+
+
+## Sets which fingers a spell holds out, as the number they count. If that
+## spell is the ready one, the fingers follow at once.
+func set_preset(slot: int, fingers: int) -> void:
+	presets[slot] = fingers
+	if slot == active:
+		apply_preset()
 	queue_redraw()
 
 
@@ -234,8 +252,7 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(reserve):
 		var look := ""
 		for ring: int in reserve.COUNT:
-			look += "%d%d%d" % [int(reserve.out[ring]), int(reserve.busy(ring)),
-					roundi(reserve.ring_fullness(ring) * 8.0)]
+			look += "%d%d" % [int(reserve.out[ring]), roundi(reserve.ring_fullness(ring) * 8.0)]
 		if look != _rings:
 			_rings = look
 			queue_redraw()
@@ -295,6 +312,11 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	accept_event()  # the book is open: clicks must not reach the world
 	if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if _page == Page.SPELLS and is_instance_valid(reserve):
+			for slot in SLOTS:
+				for ring: int in reserve.COUNT:
+					if _preset_rect(slot, ring).has_point(event.position):
+						set_preset(slot, presets[slot] ^ (1 << ring))
 		for page in [Page.SPELLS, Page.RUNES]:
 			if _heading_rect(page).has_point(event.position):
 				_turn_to(page)
@@ -341,10 +363,12 @@ func _same(a: String, b: String) -> bool:
 	return a.strip_edges().to_lower() == b.strip_edges().to_lower()
 
 
-## The spell being written becomes the ready one. Moving through the lines
-## does not, or reaching the Runes page would change it.
+## The spell being written becomes the ready one, with its fingers. Moving
+## through the lines does not, or reaching the Runes page would change it.
 func _on_spell_changed(_text: String, slot: int) -> void:
-	select(slot)
+	if slot != active:
+		select(slot)
+		apply_preset()
 	_read(slot)
 
 
@@ -489,7 +513,7 @@ func _draw() -> void:
 
 	_draw_rings(Vector2(size.x / 2.0, size.y - BOTTOM_MARGIN - CELL - 26.0))
 
-	# The ready spell, and which of the four it is.
+	# The ready spell, and which of the eight it is.
 	var shown := mini(_cells[active].size(), CAP + 2)
 	var width := shown * CELL + (shown - 1) * GAP
 	var y := size.y - BOTTOM_MARGIN - CELL
@@ -508,34 +532,32 @@ func _draw() -> void:
 				SLOT_KEYS[slot], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
 
 
-## The rings, as a row of gems centred on [param middle]: the left hand's
-## four, a gap, the right hand's four, each where its key is among the
-## eight. On purpose without numbers: a gem's size is what its ring holds.
-## One on a finger held out is bright, and as full as it glows; one on a
-## curled finger is an outline.
+## The rings, as a row of gems centred on [param middle], index finger
+## first. On purpose without numbers, and all one size: a ring is told by
+## its colour. One on a finger held out is filled, and as full as it glows;
+## one on a curled finger is an outline.
 func _draw_rings(middle: Vector2) -> void:
 	if not is_instance_valid(reserve):
 		return
-	var player := reserve.get_parent()
-	for key: int in reserve.COUNT:
-		var ring: int = player.ring_on_key(key)
-		var left: bool = key < reserve.HAND
-		var at := middle + Vector2((key - reserve.HAND + 0.5) * RING_PITCH
-				+ (-RING_GAP if left else RING_GAP) / 2.0, 0.0)
-		var color := GEM_COLOR
-		if reserve.flows(ring):
-			color = BOUND_COLOR if reserve.busy(ring) else FLOW_COLOR
-		var radius: float = 5.0 * pow(reserve.SIZES[ring], 1.0 / 3.0)
-		var cut := PackedVector2Array([at + Vector2(0.0, -radius * 1.3), at + Vector2(radius, 0.0),
-				at + Vector2(0.0, radius * 1.3), at + Vector2(-radius, 0.0)])
-		if reserve.out[ring]:
-			draw_colored_polygon(cut, color.darkened(0.7 * (1.0 - reserve.ring_fullness(ring))))
-		else:
-			cut.append(cut[0])
-			draw_polyline(cut, Color(color, 0.5), 1.5)
+	for ring: int in reserve.COUNT:
+		var at := middle + Vector2((ring - (reserve.COUNT - 1) / 2.0) * RING_PITCH, 0.0)
+		var color: Color = reserve.COLORS[ring]
+		_draw_gem(at, RING_SIZE, color.darkened(0.7 * (1.0 - reserve.ring_fullness(ring))), reserve.out[ring])
 
 
-## The Spells page: the runes in the book for reference, then the four spells.
+## A ring's gem: filled, or only its outline.
+func _draw_gem(at: Vector2, half: float, color: Color, filled: bool) -> void:
+	var cut := PackedVector2Array([at + Vector2(0.0, -half * 1.3), at + Vector2(half, 0.0),
+			at + Vector2(0.0, half * 1.3), at + Vector2(-half, 0.0)])
+	if filled:
+		draw_colored_polygon(cut, color)
+	else:
+		cut.append(cut[0])
+		draw_polyline(cut, Color(color, 0.55), 1.5)
+
+
+## The Spells page: the runes in the book for reference, then the eight spells,
+## each with its setting of the rings before it.
 func _draw_spells(font: Font) -> void:
 	for i in known.size():
 		var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
@@ -546,6 +568,10 @@ func _draw_spells(font: Font) -> void:
 				SMALL + SMALL_GAP * 4.0, 12, color)
 	for slot in SLOTS:
 		var origin := _row_origin(slot)
+		if is_instance_valid(reserve):
+			for ring: int in reserve.COUNT:
+				_draw_gem(_preset_rect(slot, ring).get_center(), 6.0, reserve.COLORS[ring],
+						presets[slot] & (1 << ring) != 0)
 		draw_string(font, origin + Vector2(0.0, 25.0), SLOT_KEYS[slot],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 				LIT_COLOR if slot == active else DIM_COLOR)
@@ -614,6 +640,14 @@ func _draw_cell(rune: StringName, rect: Rect2, color: Color, width: float) -> vo
 func _heading_rect(page: Page) -> Rect2:
 	var x := size.x / 2.0 + (page - Page.size() / 2.0) * HEADING_SIZE.x
 	return Rect2(Vector2(x, HEADING_TOP), HEADING_SIZE)
+
+
+## Where, before a line of the book, the ring for one finger is drawn and
+## can be clicked.
+func _preset_rect(slot: int, ring: int) -> Rect2:
+	var origin := _row_origin(slot)
+	var count: int = reserve.COUNT if is_instance_valid(reserve) else 4
+	return Rect2(origin.x - 14.0 - (count - ring) * PRESET_PITCH, origin.y + 6.0, PRESET_PITCH, 24.0)
 
 
 func _row_origin(slot: int) -> Vector2:

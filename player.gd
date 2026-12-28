@@ -20,14 +20,19 @@ extends CharacterBody3D
 ## hands. Casting again, or readying another spell, before the end breaks
 ## it off with nothing done.
 ##
-## Your mana is in the rings on your fingers, and a ring gives only while
-## its finger is held out. Keys 1 to 8 are the eight fingers as they lie on
-## the keys, 1 to 4 the left hand and 5 to 8 the right, the index fingers on
-## 4 and 5: each key holds its finger out or curls it. A spell shoves with
-## all that the fingers held out have, so they are how hard it shoves. The
-## dominant hand counts: its rings hold 1, 2, 4 and 8. The other hand's
-## rings keep a lasting spell going for as long as they stay out. You start
-## with one finger out: the index finger of the dominant hand.
+## Your mana is in the rings on the fingers of your dominant hand, and a
+## ring gives only while its finger is held out. Z, X, C and V are that
+## hand's four fingers as they lie in view, each key holding its finger out
+## or curling it, and F opens the whole hand, or clenches it to a fist if it
+## is open already. A spell shoves with all that the fingers held out have,
+## so they are how hard it shoves: the rings hold 1, 2, 4 and 8. The other
+## hand has fingers and no rings; holding Q or E while pressing those keys
+## moves the fingers of the left or the right hand. A tap of Q or E alone
+## fixes that hand, as above.
+##
+## Keys 1 to 8 ready one of eight spells. Each spell has its own setting of
+## the ringed fingers, kept in the book: readying a spell sets the fingers
+## so, and pressing its key again sets them back after you have moved them.
 
 const Pickable := preload("res://pickable.gd")
 const Slate := preload("res://ui/slate.gd")
@@ -60,11 +65,12 @@ const SKIN := Color(0.78, 0.72, 0.64)
 const KNUCKLES := 0.76    ## From the shoulder to where the fingers begin (m).
 const FINGER_PITCH := 0.03  ## From one finger to the next (m).
 const CURL := -2.0        ## How far a curled finger is folded under (rad).
-const FLOW_COLOR := Color(0.5, 1.0, 0.65)   ## The gems of the rings that keep a spell going.
-const BOUND_COLOR := Color(1.0, 0.9, 0.55)  ## One of those while a spell has it.
+const FINGERS := 4  ## On a hand.
+const FINGER_KEYS: Array[Key] = [KEY_Z, KEY_X, KEY_C, KEY_V]  ## One for each finger, as they lie in view from left to right.
 
 var slate: Slate
-var rings: Rings      ## Your mana: a ring on every finger.
+var rings: Rings      ## Your mana: a ring on each finger of the dominant hand.
+var bare: Array[bool] = [true, true, true, true]  ## Which fingers of the other hand are held out. They have no rings.
 var camera: Camera3D
 var target: Node3D    ## The thing the crosshair is on right now, or null.
 var aim: Node3D       ## The inscription on it the crosshair is on, or null.
@@ -82,8 +88,9 @@ var _look_point := Vector3.ZERO  ## Where the crosshair lands, if it lands on a 
 var _lock_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  ## Where on its thing each fixed hand points, in that thing's own space.
 var _arms: Array[Node3D] = []    ## The two hands as drawn, by hand.
 var _beams: Array[MeshInstance3D] = []
-var _fingers: Array[Node3D] = []  ## Each finger where it bends, by ring.
+var _fingers: Array[Array] = [[], []]  ## Each finger where it bends, by hand and finger.
 var _gems: Array[StandardMaterial3D] = []  ## The gem on each ring, by ring.
+var _hand_keys := {}  ## Q or E while it is down -> whether a finger key was pressed meanwhile.
 
 
 func _ready() -> void:
@@ -131,24 +138,28 @@ func _unhandled_input(event: InputEvent) -> void:
 				read()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			cast()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_ESCAPE:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
-				rings.toggle(ring_on_key(event.physical_keycode - KEY_1))
-			KEY_Z:
-				select(0)
-			KEY_X:
-				select(1)
-			KEY_C:
-				select(2)
-			KEY_V:
-				select(3)
-			KEY_Q:
-				point(THAT_HAND if right_handed else THIS_HAND)  # the left hand
-			KEY_E:
-				point(THIS_HAND if right_handed else THAT_HAND)  # the right hand
+	elif event is InputEventKey and not event.echo:
+		var key: Key = event.physical_keycode
+		if key == KEY_Q or key == KEY_E:
+			# Held with a finger key it chooses the hand; tapped alone it
+			# fixes that hand, when it is let go.
+			if event.pressed:
+				_hand_keys[key] = false
+			elif _hand_keys.has(key):
+				if not _hand_keys[key]:
+					point(_hand_on(key))
+				_hand_keys.erase(key)
+		elif not event.pressed:
+			pass
+		elif key == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif key >= KEY_1 and key <= KEY_8:
+			select(key - KEY_1)
+		elif key in FINGER_KEYS:
+			var hand := _chosen_hand()
+			toggle_finger(hand, finger_on_key(hand, FINGER_KEYS.find(key)))
+		elif key == KEY_F:
+			open_or_clench(_chosen_hand())
 
 
 func _physics_process(delta: float) -> void:
@@ -367,10 +378,13 @@ func break_off() -> void:
 	Voice.stop()
 
 
-## Readies another of the four spells, breaking off one being said.
+## Readies another of the eight spells, breaking off one being said, and
+## sets the ringed fingers as that spell has them in the book. Readying the
+## spell that is ready already sets them back so.
 func select(slot: int) -> void:
 	break_off()
 	slate.select(slot)
+	slate.apply_preset()
 
 
 ## Casts the ready spell at once and unspoken, with what your hands point at
@@ -409,14 +423,53 @@ func read() -> void:
 		slate.read(lines)
 
 
-## The ring on the finger that the [param key]th of the eight finger keys
-## moves, counted from the left: four for the left hand, little finger
-## first, then four for the right, index finger first.
-func ring_on_key(key: int) -> int:
-	var left := key < Rings.HAND
-	var finger := Rings.HAND - 1 - key if left else key - Rings.HAND
-	var dominant := left != right_handed
-	return finger if dominant else Rings.HAND + finger
+## The hand Q or E stands for: the left or the right.
+func _hand_on(key: Key) -> int:
+	return (THIS_HAND if right_handed else THAT_HAND) if key == KEY_E else (THAT_HAND if right_handed else THIS_HAND)
+
+
+## The hand the finger keys move just now: the one whose key is held, or
+## else the dominant one, the one with the rings.
+func _chosen_hand() -> int:
+	var chosen := THIS_HAND
+	for key: Key in _hand_keys:
+		_hand_keys[key] = true  # it was held for this, not tapped
+		chosen = _hand_on(key)
+	return chosen
+
+
+## The finger of [param hand] that the [param key]th finger key moves,
+## counted from the left: the fingers as they lie in view, so the index
+## finger is the key nearest the other hand's.
+func finger_on_key(hand: int, key: int) -> int:
+	var right: bool = (hand == THIS_HAND) == right_handed
+	return key if right else FINGERS - 1 - key
+
+
+## Whether a finger is held out: 0 is the index finger.
+func finger_out(hand: int, finger: int) -> bool:
+	return rings.out[finger] if hand == THIS_HAND else bare[finger]
+
+
+## Holds a finger out if it is curled, or curls it.
+func toggle_finger(hand: int, finger: int) -> void:
+	if hand == THIS_HAND:
+		rings.toggle(finger)
+	else:
+		bare[finger] = not bare[finger]
+
+
+## Stretches out every finger of a hand, or clenches it into a fist if they
+## are all out already.
+func open_or_clench(hand: int) -> void:
+	var open := true
+	for finger in FINGERS:
+		open = open and finger_out(hand, finger)
+	for finger in FINGERS:
+		if hand == THIS_HAND:
+			rings.hold_out(finger, not open)
+		else:
+			bare[finger] = not open
 
 
 ## Which way a shove sends what you are carrying: the way you look.
@@ -438,10 +491,9 @@ func indicated_other() -> Node3D:
 	return locks[THAT_HAND] if is_instance_valid(locks[THAT_HAND]) else looked_at()
 
 
-## Builds the two hands: a forearm each, a palm with four fingers and a ring
-## on every one, and a beam for when the hand is fixed.
+## Builds the two hands: a forearm each, a palm with four fingers, a ring on
+## every finger of the dominant one, and a beam for when the hand is fixed.
 func _add_hands() -> void:
-	_fingers.resize(Rings.COUNT)
 	_gems.resize(Rings.COUNT)
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		var right: bool = (hand == THIS_HAND) == right_handed
@@ -462,8 +514,7 @@ func _add_hands() -> void:
 		glow.albedo_color = Color(HAND_COLORS[hand], 0.55)
 		# A band at the wrist, in the hand's colour.
 		_add_box(arm, Vector3(0.078, 0.078, 0.04), Vector3(0.0, 0.0, -(wrist - 0.02)), glow)
-		for finger in Rings.HAND:
-			var ring := finger if hand == THIS_HAND else Rings.HAND + finger
+		for finger in FINGERS:
 			# The index finger is the one nearest the other hand.
 			var across := (finger - 1.5) * FINGER_PITCH * (1.0 if right else -1.0)
 			var knuckle := Node3D.new()
@@ -471,12 +522,14 @@ func _add_hands() -> void:
 			arm.add_child(knuckle)
 			var length := ARM_LENGTH - KNUCKLES
 			_add_box(knuckle, Vector3(0.022, 0.024, length), Vector3(0.0, 0.0, -length / 2.0), skin)
-			_fingers[ring] = knuckle
-			# Its ring: a gem on the knuckle, the bigger the more it holds.
+			_fingers[hand].append(knuckle)
+			if hand != THIS_HAND:
+				continue  # the other hand wears no rings
+			# Its ring: a gem on the knuckle, told from the others by its colour.
 			var stone := StandardMaterial3D.new()
 			stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			var cut := SphereMesh.new()
-			cut.radius = 0.011 * pow(Rings.SIZES[ring], 1.0 / 3.0)
+			cut.radius = 0.015
 			cut.height = cut.radius * 2.0
 			cut.radial_segments = 4
 			cut.rings = 1
@@ -485,7 +538,7 @@ func _add_hands() -> void:
 			gem.material_override = stone
 			gem.position = Vector3(across, 0.018 + cut.radius, -(KNUCKLES - 0.012))
 			arm.add_child(gem)
-			_gems[ring] = stone
+			_gems[finger] = stone
 		var line := BoxMesh.new()
 		line.size = Vector3(0.012, 0.012, 1.0)
 		var beam := MeshInstance3D.new()
@@ -504,13 +557,12 @@ func _add_hands() -> void:
 ## beam from its fingertips to the thing. Each finger is out or curled, and
 ## the gem on its ring glows as full as it is: dark on a curled finger.
 func _draw_hands() -> void:
+	for hand: int in [THIS_HAND, THAT_HAND]:
+		for finger in FINGERS:
+			_fingers[hand][finger].rotation.x = 0.0 if finger_out(hand, finger) else CURL
 	for ring in Rings.COUNT:
-		_fingers[ring].rotation.x = 0.0 if rings.out[ring] else CURL
-		var color := Reserve.GEM_COLOR
-		if Rings.flows(ring):
-			color = BOUND_COLOR if rings.busy(ring) else FLOW_COLOR
-		_gems[ring].albedo_color = color.darkened(
-				0.6 * (1.0 - rings.ring_fullness(ring)) if rings.out[ring] else 0.85)
+		_gems[ring].albedo_color = Rings.COLORS[ring].darkened(
+				0.6 * (1.0 - rings.ring_fullness(ring)) if rings.out[ring] else 0.8)
 	var ahead := camera.global_position - camera.global_basis.z * SIGHT
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		var arm := _arms[hand]

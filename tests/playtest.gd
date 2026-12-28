@@ -210,18 +210,22 @@ func writing(thing: Node3D) -> Vector3:
 	return thing.get_node("Inscription").global_position
 
 
-## Holds out the fingers of the player's counting hand that add up to
-## [param amount], and fills every ring.
+## Holds out the ringed fingers that add up to [param amount], and fills
+## every ring.
 func strength(amount: int) -> void:
 	player.rings.count(amount)
 	for ring in player.rings.COUNT:
 		player.rings.levels[ring] = player.rings.SIZES[ring]
 
 
-## Holds out a finger of the player's other hand, or curls it: 0 is its
-## index finger.
-func flow(finger: int, on: bool) -> void:
-	player.rings.hold_out(player.rings.HAND + finger, on)
+## Presses a key down, or lets it go, and leaves it so.
+func hold(key: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.keycode = key
+	event.pressed = down
+	Input.parse_input_event(event)
+	await frames(2)
 
 
 ## Ends every spell the player's rings are keeping going.
@@ -230,11 +234,9 @@ func snuff() -> void:
 	await frames(20)
 
 
-## The hands as you start out: one finger of the counting hand held out,
-## every ring full.
+## The ringed hand as you start out: its index finger held out, every ring
+## full.
 func rest() -> void:
-	for finger in 4:
-		flow(finger, false)
 	strength(1)
 
 
@@ -271,12 +273,14 @@ func _run() -> void:
 	player = main.get_node("Player")
 	slate = player.slate
 	var rings = player.rings
-	check("you have a ring on every finger, shown on screen, and start with one finger held out",
-			rings == player.get_node("Reserve") and slate.reserve == rings and rings.COUNT == 8
-			and rings.out == [true, false, false, false, false, false, false, false]
-			and rings.strength() == 1.0)
-	check("the counting hand's rings hold 1, 2, 4 and 8, the other hand's one each",
-			rings.SIZES == [1.0, 2.0, 4.0, 8.0, 1.0, 1.0, 1.0, 1.0])
+	check("you have a ring on each finger of one hand, shown on screen, and start with its index finger held out",
+			rings == player.get_node("Reserve") and slate.reserve == rings and rings.COUNT == 4
+			and rings.out == [true, false, false, false] and rings.strength() == 1.0)
+	check("the rings hold 1, 2, 4 and 8, and are told apart by four colours, not by size",
+			rings.SIZES == [1.0, 2.0, 4.0, 8.0] and rings.COLORS.size() == 4
+			and rings.COLORS[0].r > 0.8 and rings.COLORS[1].b > 0.8 and rings.COLORS[3].g > 0.8
+			and rings.COLORS[2].r > 0.8 and rings.COLORS[2].g > 0.8)
+	check("the other hand has four fingers and no rings", player.bare == [true, true, true, true])
 	rest()
 
 	print("Hub")
@@ -393,19 +397,19 @@ func _run() -> void:
 	await look_at_point(tablet.global_position)
 	check("aimed at its tablet, what you indicate is the inscription, and it brightens",
 			player.indicated() == tablet and player.target == orrery and tablet._aimed)
+	strength(0)
 	r = Spell.cast(runes("tap em zu beh"), player, player)
 	await frames(30)
-	check("a copy cast with your rings tapped for it is your spell, not the orrery's: with no ring to keep it, it ends with its first beat",
+	check("a copy cast with your rings tapped for it is your spell, not the orrery's: with your hand a fist nothing keeps it, and it ends with its first beat",
 			not r.running and r.ran_dry and r.ok() and gem.feeding() == 2)
-	for finger in 4:
-		flow(finger, true)
+	strength(15)
 	r = Spell.cast(runes("tap em zu beh"), player, player)
 	was = [third.angle()]
 	await frames(120)
 	var driven: float = third.angle() - was[0]
 	var mine = r
-	check("with the other hand's fingers out, their rings are its own and it goes on",
-			mine.running and rings.busy(4) and rings.busy(7) and gem.feeding() == 2)
+	check("with fingers held out your rings keep it going, and give it what they have every beat",
+			mine.running and rings.feeding() == 1 and gem.feeding() == 2)
 	await snuff()
 	was = [third.angle()]
 	await frames(120)
@@ -413,7 +417,7 @@ func _run() -> void:
 			% [driven, third.angle() - was[0]])
 	check("it makes the orrery turn faster, until your rings are snuffed",
 			driven > slow * 1.2 and not mine.running and mine.stopped and mine.ok()
-			and third.angle() - was[0] < slow * 1.3 and not rings.busy(4))
+			and third.angle() - was[0] < slow * 1.3 and rings.feeding() == 0)
 	rest()
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	r = Spell.cast(runes("stop beh"), player, player)
@@ -479,44 +483,73 @@ func _run() -> void:
 	check("selecting a slot readies its spell", Array(slate.spell()) == [&"negate", &"push", &"this"])
 	slate.select(0)
 	check("and back", Array(slate.spell()) == [&"push", &"this"])
-	check("there are four spells, on the keys Z X C V", slate.SLOTS == 4 and slate.SLOT_KEYS == "ZXCV")
-	await press(KEY_C)
-	check("C readies the third", slate.active == 2 and Array(slate.spell()) == [&"negate", &"push", &"this"])
-	await press(KEY_V)
-	check("V the fourth", slate.active == 3)
-	await press(KEY_X)
-	check("X the second", slate.active == 1)
-	await press(KEY_Z)
-	check("and Z the first", slate.active == 0)
+	check("there are eight spells, on the keys 1 to 8", slate.SLOTS == 8 and slate.SLOT_KEYS == "12345678")
+	await press(KEY_3)
+	check("3 readies the third", slate.active == 2 and Array(slate.spell()) == [&"negate", &"push", &"this"])
+	await press(KEY_8)
+	check("8 the eighth", slate.active == 7)
+	await press(KEY_1)
+	check("and 1 the first", slate.active == 0)
 
 	print("Fingers")
-	await press(KEY_3)
-	check("the number keys no longer ready a spell", slate.active == 0)
-	await press(KEY_3)
 	rest()
-	check("the eight keys are the eight fingers as they lie on them: 5 is the counting hand's index finger, 8 its little finger",
-			player.ring_on_key(4) == 0 and player.ring_on_key(5) == 1 and player.ring_on_key(6) == 2
-			and player.ring_on_key(7) == 3)
-	check("and 4 is the other hand's index finger, 1 its little finger",
-			player.ring_on_key(3) == 4 and player.ring_on_key(2) == 5 and player.ring_on_key(1) == 6
-			and player.ring_on_key(0) == 7)
-	await press(KEY_6)
-	check("6 holds out the middle finger: with the index finger that is three", rings.out[1] and rings.strength() == 3.0)
-	await press(KEY_5)
-	check("5 curls the index finger: two", not rings.out[0] and rings.strength() == 2.0)
-	await press(KEY_7)
-	await press(KEY_8)
-	await press(KEY_5)
-	check("all four out is fifteen", rings.strength() == 15.0)
-	await press(KEY_4)
-	check("4 holds out the other hand's index finger, for one more", rings.out[4] and rings.strength() == 16.0)
+	var this_hand: int = player.THIS_HAND
+	var that_hand: int = player.THAT_HAND
+	check("Z X C V are the ringed hand's fingers as they lie in view: Z its index finger, V its little finger",
+			player.finger_on_key(this_hand, 0) == 0 and player.finger_on_key(this_hand, 3) == 3)
+	check("for the other hand they run the other way: V is its index finger",
+			player.finger_on_key(that_hand, 3) == 0 and player.finger_on_key(that_hand, 0) == 3)
+	await press(KEY_X)
+	check("X holds out the middle finger: with the index finger that is three", rings.out[1] and rings.strength() == 3.0)
+	await press(KEY_Z)
+	check("Z curls the index finger: two", not rings.out[0] and rings.strength() == 2.0)
+	await press(KEY_C)
+	await press(KEY_V)
 	check("the hand in view shows it: a finger held out lies straight, a curled one is folded under",
-			player._fingers[4].rotation.x == 0.0 and player._fingers[5].rotation.x == player.CURL)
-	await press(KEY_4)
-	await press(KEY_6)
-	await press(KEY_7)
-	await press(KEY_8)
-	check("and back to one finger", rings.out == [true, false, false, false, false, false, false, false])
+			player._fingers[this_hand][1].rotation.x == 0.0 and player._fingers[this_hand][0].rotation.x == player.CURL)
+	await press(KEY_Z)
+	check("all four out is fifteen", rings.strength() == 15.0 and rings.counted() == 15)
+	await press(KEY_F)
+	check("F with every finger out clenches the hand into a fist", rings.strength() == 0.0)
+	await press(KEY_F)
+	check("F again opens it", rings.strength() == 15.0)
+	await press(KEY_C)
+	await press(KEY_F)
+	check("F with one finger curled opens the hand too", rings.strength() == 15.0)
+	rest()
+	await press(KEY_5)
+	check("the number keys no longer move fingers: 5 readies the fifth spell", rings.counted() == 1 and slate.active == 4)
+	await press(KEY_1)
+
+	print("Fingers a spell comes with")
+	check("each spell has its own setting of the fingers, the index finger alone to begin with",
+			slate.presets.size() == 8 and slate.presets.all(func(fingers): return fingers == 1))
+	slate.set_preset(2, 5)
+	check("changing it for a spell that is not ready leaves your fingers be", rings.counted() == 1)
+	await press(KEY_3)
+	check("readying that spell sets your fingers as it has them", slate.active == 2 and rings.counted() == 5)
+	await press(KEY_X)
+	check("they can be moved after", rings.counted() == 7)
+	await press(KEY_3)
+	check("and its key again sets them back", rings.counted() == 5)
+	await press(KEY_1)
+	check("another spell, its own fingers", rings.counted() == 1)
+	slate.set_preset(0, 3)
+	check("changing the ready spell's setting moves your fingers at once", rings.counted() == 3)
+	slate.set_preset(0, 1)
+	slate._set_open(true)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = slate._preset_rect(1, 2).get_center()
+	slate._gui_input(click)
+	check("in the book, a click on a ring before a spell holds that finger out for it",
+			slate.presets[1] == 5 and rings.counted() == 1)
+	slate._gui_input(click)
+	check("and a second click curls it again", slate.presets[1] == 1)
+	slate._set_open(false)
+	slate.set_preset(2, 1)
+	await frames(3)
 
 	print("Renaming")
 	check("a rune starts out going by its true name", slate.name_of(&"push") == "SHU")
@@ -583,10 +616,6 @@ func _run() -> void:
 	r = Spell.cast(runes("shu em shu em"), player, player)
 	check("a spell shares what it takes evenly over its shoves",
 			r.ok() and shares(r) == [3.0, 3.0] and r.spent == 6.0)
-	rest()
-	flow(2, true)
-	r = Spell.cast(runes("shu em"), player, player)
-	check("a finger of the other hand adds its ring's one", r.spent == 2.0)
 	rest()
 	r = Spell.cast(runes("em shu"), player, player)
 	check("a fizzle keeps what came before it", r.fizzled and r.shown.size() == 1
@@ -686,14 +715,15 @@ func _run() -> void:
 	check("and the origin", r.fizzled)
 	spell("let again ku begin em zu again end zu again")
 	check("a spell may evaluate thirty-two runes in a beat", Spell.BUDGET == 32)
+	strength(0)
 	r = Spell.cast(slate.spell(), player, player)
 	# Four runes to set up, then four a round: seven rounds fit in the first beat.
-	check("a spell that casts itself runs a beat's worth of runes at once and ends there: no ring of yours keeps it going",
+	check("with your hand a fist, a spell that casts itself runs a beat's worth of runes at once and ends there: nothing keeps it going",
 			not r.running and r.ok() and r.ran_dry and r.shown.size() == 7)
-	flow(0, true)
+	rest()
 	r = Spell.cast(slate.spell(), player, player)
-	check("with a finger of the other hand out, the spell is suspended, and that ring keeps it going",
-			r.running and r.shown.size() == 7 and rings.busy(4) and rings.feeding() == 1)
+	check("with a finger held out, the spell is suspended, and your rings keep it going",
+			r.running and r.shown.size() == 7 and rings.feeding() == 1)
 	await frames(40)
 	print("    rounds in forty frames: %d" % r.shown.size())
 	check("a beat later it goes on where it stopped, eight rounds of four runes to a beat",
@@ -704,7 +734,7 @@ func _run() -> void:
 	var stop = Spell.cast(runes("stop em"), player, player)
 	await frames(60)
 	check("a spell that stops your rings does: they are emptied and the loop ends",
-			stop.ok() and not r.running and r.ok() and r.stopped and not rings.busy(4))
+			stop.ok() and not r.running and r.ok() and r.stopped and rings.feeding() == 0)
 	await snuff()
 	rest()
 
@@ -827,78 +857,62 @@ func _run() -> void:
 	# A loop of your own, and the rings that keep it going. Four runes set it
 	# up and a round is five, so about six rounds fit in a beat.
 	strength(3)
-	flow(0, true)
 	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
 	print("    a loop's shoves in its first beat had: %s" % str(shares(r)))
-	check("a quoted spell can cast itself by its name: a beat's worth of rounds happen at once, sharing all your fingers have",
-			r.running and shares(r).size() == 6 and absf(r.spent - 4.0) < 0.001
-			and about(shares(r), [4.0 / 6, 4.0 / 6, 4.0 / 6, 4.0 / 6, 4.0 / 6, 4.0 / 6]))
+	check("a quoted spell can cast itself by its name: a beat's worth of rounds happen at once, sharing what your fingers have",
+			r.running and shares(r).size() == 6 and absf(r.spent - 3.0) < 0.001
+			and about(shares(r), [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]))
 	var loop_spent: float = r.spent
-	var loop_shoves: int = shares(r).size()
-	await frames(20)
-	print("    and in its second: %s" % str(shares(r).slice(loop_shoves)))
-	check("a beat later it goes on, and from then on only the other hand's ring gives: one a beat, shared over that beat's shoves",
-			r.running and r.ok() and absf(r.spent - loop_spent - 1.0) < 0.05
-			and shares(r).size() - loop_shoves >= 6 and shares(r).size() - loop_shoves <= 7)
-	check("that ring is the loop's own, and the counting hand is free for other spells",
-			rings.busy(4) and not rings.busy(0) and rings.levels[1] == 2.0)
-	strength(3)
+	await frames(60)
+	print("    in the second after: %.1f more" % (r.spent - loop_spent))
+	check("every beat after, it has what your fingers hold again: three a beat",
+			r.running and r.ok() and r.spent - loop_spent > 8.9 and r.spent - loop_spent < 15.1)
 	var aside = Spell.cast(runes("shu em"), player, player)
-	check("a spell cast beside it gets the counting hand and nothing from the loop's ring",
-			aside.ok() and aside.spent == 3.0)
-	flow(1, true)
+	check("a spell cast beside it shares the same rings: it gets what is in them just then", aside.ok() and aside.spent <= 3.0)
 	var nested = Spell.cast(runes("let round ku begin zu round shu em end zu round"), player, player)
-	check("a spell that casts itself before it is done nests, a beat's worth at a time, kept by the free ring",
-			nested.running and not nested.fizzled and rings.busy(5))
+	check("a spell that casts itself before it is done nests, a beat's worth at a time",
+			nested.running and not nested.fizzled)
 	await frames(120)
 	check("until it is nested too deep and fizzles, with nothing shoved",
-			nested.fizzled and not nested.running and pulses(nested) == 0 and not rings.busy(5))
+			nested.fizzled and not nested.running and pulses(nested) == 0)
 	check("and the loop went on beside it", r.running and r.ok())
 	var other_loop = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
 	await frames(20)
-	check("a second loop takes the free ring that is out, not the first one's",
-			other_loop.running and rings.bound[4] != rings.bound[5] and rings.busy(5) and rings.feeding() == 2)
-	flow(1, false)
+	check("a second loop goes on beside the first", other_loop.running and r.running and rings.feeding() == 2)
+	rings.hold_out(1, false)
+	loop_spent = r.spent + other_loop.spent
+	await frames(60)
+	print("    two loops on one finger had %.1f between them in a second" % (r.spent + other_loop.spent - loop_spent))
+	check("with a finger curled they go on, on what is left: one a beat between the two",
+			r.running and other_loop.running and r.spent + other_loop.spent - loop_spent > 2.9
+			and r.spent + other_loop.spent - loop_spent < 5.1)
+	await press(KEY_F)
+	await press(KEY_F)
+	check("F twice makes a fist, by way of the open hand", rings.strength() == 0.0)
 	await frames(20)
-	check("curl its finger and it ends, without a fizzle; the first goes on",
-			not other_loop.running and other_loop.ok() and other_loop.ran_dry and r.running and not rings.busy(5))
-	flow(1, true)
-	await frames(20)
-	check("held out again, that ring is free: the loop it kept is over", not rings.busy(5) and not other_loop.running)
-	flow(1, false)
-	await snuff()
-	check("snuffing your rings ends what is left", not r.running and r.stopped and rings.feeding() == 0)
+	check("clenching your hand into a fist ends every lasting spell of yours, without a fizzle",
+			not r.running and not other_loop.running and r.ok() and other_loop.ok() and r.ran_dry
+			and other_loop.ran_dry and rings.feeding() == 0)
 	rest()
-	flow(0, true)
-	flow(3, true)
 	r = Spell.cast(runes("let round ku begin shu em zu round end zu round"), player, player)
-	await frames(40)
-	loop_spent = r.spent
-	await frames(16)
-	check("a loop begun with two fingers out has two a beat", r.running and absf(r.spent - loop_spent - 2.0) < 0.1)
-	flow(0, false)
-	await frames(40)
-	check("it goes on while either stays out", r.running and rings.busy(7) and not rings.busy(4))
-	loop_spent = r.spent
-	await frames(16)
-	check("on the one ring left it has one a beat", r.running and absf(r.spent - loop_spent - 1.0) < 0.1)
-	flow(3, false)
 	await frames(20)
-	check("and ends when the last is curled", not r.running and r.ran_dry and r.ok())
+	await snuff()
+	check("snuffing your rings ends one too", not r.running and r.stopped and rings.feeding() == 0)
 	rest()
 	# A spell that does not loop but is longer than a beat's worth lasts too.
 	var long_spell: Array[StringName] = []
 	for i in 40:
 		long_spell.append(Runes.CASTER)
+	strength(0)
 	r = Spell.cast(long_spell, player, player)
-	check("a spell of forty runes is cut off after thirty-two if no ring keeps it",
+	check("a spell of forty runes is cut off after thirty-two if your hand is a fist",
 			not r.running and r.ran_dry and r.shown.size() == 32)
-	flow(0, true)
+	rest()
 	r = Spell.cast(long_spell, player, player)
-	check("with a ring to keep it, it is suspended there", r.running and r.shown.size() == 32)
+	check("with a finger out it is suspended there", r.running and r.shown.size() == 32)
 	await frames(20)
-	check("and finishes a beat later, letting go of the ring",
-			not r.running and r.ok() and not r.ran_dry and r.shown.size() == 40 and not rings.busy(4))
+	check("and finishes a beat later",
+			not r.running and r.ok() and not r.ran_dry and r.shown.size() == 40 and rings.feeding() == 0)
 	rest()
 
 	# Many lasting spells on one gem: a statue's, here.
@@ -1058,24 +1072,25 @@ func _run() -> void:
 
 	print("  A trigger of your own")
 	await look_at_point(Vector3(4.0, 3.0, 5.9))  # bare wall
+	strength(0)
 	r = Spell.cast(runes("when shu beh"), player, player)
-	check("with no finger of the other hand out, nothing keeps a trigger: none is left, and that is no fizzle",
+	check("with your hand a fist, nothing keeps a trigger: none is left, and that is no fizzle",
 			r.ok() and not r.acted and player.get_meta(Spell.WATCHING, 0) == 0)
-	flow(0, true)
+	rest()
 	r = Spell.cast(runes("when shu beh"), player, player)
-	check("with one out, when leaves a trigger on you, kept by that ring, and the spell is over at once",
-			r.ok() and not r.running and player.get_meta(Spell.WATCHING, 0) == 1 and rings.busy(4))
+	check("with a finger out, when leaves a trigger on you, kept by your rings, and the spell is over at once",
+			r.ok() and not r.running and player.get_meta(Spell.WATCHING, 0) == 1 and rings.feeding() == 1)
 	await frames(30)
 	var cube_at: Vector3 = cube2.global_position
-	strength(4)  # with the trigger's own ring, as much as the cube weighs
+	strength(5)  # as much as the cube weighs
 	await look_at_point(cube2.global_position)
 	await frames(40)
-	check("after that, the next thing you look at is shoved, with what the counting hand and the trigger's ring have",
+	check("after that, the next thing you look at is shoved, with what your fingers have",
 			cube2.global_position.distance_to(cube_at) > 0.3)
-	flow(0, false)
+	rings.count(0)
 	await frames(3)
-	check("curling that finger removes the trigger", player.get_meta(Spell.WATCHING, 0) == 0)
-	flow(0, true)
+	check("clenching your fist removes the trigger", player.get_meta(Spell.WATCHING, 0) == 0)
+	rest()
 	r = Spell.cast(runes("when shu beh"), player, player)
 	await frames(3)
 	await snuff()
@@ -1255,6 +1270,28 @@ func _run() -> void:
 	check("a renamed rune is said by its new name", Array(player.said) == ["abracadabra", "shu", "em"]
 			and player.last_cast.ok())
 	check("no name is over in no time", Voice.time_of("") >= Voice.SHORTEST and Voice.time_of("a") >= Voice.SHORTEST)
+	# How a name's length is learned, with the voice's reports played by hand:
+	# a name is being said silently while a word said out loud is still sounding.
+	Voice._learning = "zzz"
+	Voice._learning_id = 9001
+	Voice._started = -1
+	Voice._cold = false
+	Voice._aloud[9000] = Time.get_ticks_msec()
+	Voice._on_ended(9000)
+	check("the end of a word said out loud is not taken for the end of a name being learned",
+			not Voice.knows("zzz") and Voice._learning == "zzz" and Voice._aloud.is_empty())
+	Voice._on_started(9001)
+	OS.delay_msec(40)
+	Voice._on_ended(9001)
+	check("the name's own end is, and gives its length",
+			Voice.knows("zzz") and Voice.length_of("zzz") >= 0.03 and Voice.length_of("zzz") < 0.5
+			and Voice._learning == "")
+	Voice._learning = "zzz"
+	Voice._learning_id = 9002
+	Voice._on_cut_off(9002)
+	check("a name cut off while being learned goes back in line", Voice._learning == "" and "zzz" in Voice._waiting)
+	Voice._waiting.erase("zzz")
+	Voice._lengths.erase(Voice._key("zzz"))
 	check("and the rune takes its name back", slate.rename(&"negate", "nu"))
 	spell("shu beh")
 	await frames(30)
@@ -2409,13 +2446,13 @@ func _run() -> void:
 	await say_at(l10_door.magic_center())
 	await frames(90)
 	check("shoving again does not add up", not l10_door.is_open() and l10_door.rotation.y == 0.0)
-	await press(KEY_5)
-	await press(KEY_6)
+	await press(KEY_Z)
+	await press(KEY_X)
 	check("with the middle finger out instead, there is two to shove with", rings.strength() == 2.0)
 	await say_at(l10_door.magic_center())
 	await frames(90)
 	check("two is not enough either", not l10_door.is_open() and l10_door.rotation.y == 0.0)
-	await press(KEY_5)
+	await press(KEY_Z)
 	check("with both out, three", rings.strength() == 3.0)
 	await say_at(l10_door.magic_center())
 	await frames(90)
@@ -2776,6 +2813,28 @@ func _run() -> void:
 	await look_at_point(h_left.global_position)
 	check("a free hand follows your look: this and that are both what you look at",
 			player.indicated() == h_left and player.indicated_other() == h_left)
+	rest()
+	await hold(KEY_Q, true)
+	await press(KEY_V)
+	await hold(KEY_Q, false)
+	check("held while a finger key is pressed, Q makes that key the left hand's: its index finger curls, and no hand is fixed",
+			player.bare == [false, true, true, true] and rings.counted() == 1 and player.locks[h_that] == null
+			and player._fingers[h_that][0].rotation.x == player.CURL)
+	await hold(KEY_Q, true)
+	await press(KEY_F)
+	await press(KEY_F)
+	await hold(KEY_Q, false)
+	check("F with Q held opens that hand and then clenches it, and the rings are not touched",
+			player.bare == [false, false, false, false] and rings.counted() == 1 and player.locks[h_that] == null)
+	await hold(KEY_Q, true)
+	await press(KEY_F)
+	await hold(KEY_Q, false)
+	await hold(KEY_E, true)
+	await press(KEY_X)
+	await hold(KEY_E, false)
+	check("E held makes the keys the right hand's, as they are with neither held",
+			player.bare == [true, true, true, true] and rings.counted() == 3 and player.locks[h_this] == null)
+	rest()
 	await press(KEY_Q)
 	check("Q fixes the left hand, the other hand, on what you look at", player.locks[h_that] == h_left
 			and player.locks[h_this] == null)
@@ -3228,14 +3287,12 @@ func _run() -> void:
 	r = Spell.cast(runes("glow beh"), player, player)
 	check("glow at a thing that cannot burn uses nothing, and all of it comes back",
 			r.ok() and r.spent == 0.0 and not r.did and rings.levels[2] == 4.0)
-	for finger in 4:
-		flow(finger, true)
 	strength(15)
 	spell("shu beh")
 	await say_at(br_door.magic_center())
 	await frames(60)
-	check("every finger of both hands, nineteen, only rattles it",
-			absf(player.last_cast.spent - 19.0) < 0.001 and not br_door.is_open() and br_door.rotation.y == 0.0)
+	check("every ringed finger, fifteen, only rattles it",
+			absf(player.last_cast.spent - 15.0) < 0.001 and not br_door.is_open() and br_door.rotation.y == 0.0)
 	rest()
 	# From the wrong place: the door in view, but not every brazier.
 	var br_wrong: Vector3 = br_at.call(Vector3(0.0, 1.0, -3.6))

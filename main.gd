@@ -881,8 +881,8 @@ func _add_hud() -> Slate:
 	layer.add_child(slate)
 
 	var hint := Label.new()
-	hint.text = ("WASD move · Space jump · Left click grab/drop/read · Q E fix a hand · "
-			+ "1-8 fingers · Tab spellbook · Z X C V choose spell · Right click cast · Esc free mouse")
+	hint.text = ("WASD move · Space jump · Left click grab/drop/read · Tab spellbook · 1-8 choose spell · "
+			+ "Right click cast · Esc free mouse\nQ E fix a hand · Z X C V fingers · F open hand or fist")
 	hint.position = Vector2(12.0, 8.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hint)
