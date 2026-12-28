@@ -51,9 +51,10 @@ const GLOW := &"glow"
 const FROM := &"from"
 const TO := &"to"
 const ROT := &"rot"
+const ALONG := &"along"
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW, FROM, TO, ROT]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW, FROM, TO, ROT, ALONG]
 
 const MARK_PREFIX := "@"
 const NAME_PREFIX := "$"
@@ -307,6 +308,21 @@ const DEFS := {
 			[Vector2(0.1, 0.62), Vector2(0.06, 0.44), Vector2(0.14, 0.28), Vector2(0.26, 0.24), Vector2(0.38, 0.3),
 					Vector2(0.44, 0.46), Vector2(0.38, 0.64), Vector2(0.26, 0.72)],
 			[Vector2(0.36, 0.78), Vector2(0.26, 0.72), Vector2(0.34, 0.62)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Along tells a shove where to go: the way a thing is going. Given
+	# several things, the way they are going between them. Its name is a
+	# placeholder until the user invents a word. Its glyph is one arrow
+	# beside another.
+	ALONG: {
+		"name": "ALONG",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.06, 0.34), Vector2(0.44, 0.34)],
+			[Vector2(0.34, 0.22), Vector2(0.44, 0.34), Vector2(0.34, 0.46)],
+			[Vector2(0.06, 0.68), Vector2(0.3, 0.68)],
+			[Vector2(0.22, 0.58), Vector2(0.3, 0.68), Vector2(0.22, 0.78)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},

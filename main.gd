@@ -36,6 +36,9 @@ const Chamber := preload("res://tower/chamber.gd")
 const Shaft := preload("res://tower/shaft.gd")
 const Ring := preload("res://things/ring.gd")
 const Rings := preload("res://magic/rings.gd")
+const Bird := preload("res://things/bird.gd")
+const Lodestone := preload("res://things/lodestone.gd")
+const Mote := preload("res://things/mote.gd")
 const Lamp := preload("res://things/lamp.gd")
 const Gem := preload("res://things/gem.gd")
 const Book := preload("res://things/book.gd")
@@ -66,6 +69,17 @@ const CRATE := Vector3(1.4, 2.05, 1.0)  ## The heavy box before the small tower'
 const CRATE_MASS := 960.0  ## What the box weighs (kg): so that it takes about twelve mana to get it over a hump, more than the one ring has.
 const CHOCK := Vector3(1.5, 0.3, 1.0)   ## One of the two humps it stands between, as long as it is wide.
 const WOOD_COLOR := Color(0.34, 0.22, 0.13)
+const AVIARY_CELLS := 10   ## How many cells of two metres the aviary is across, and deep.
+const AVIARY_LEVELS := 6   ## And how many of a metre and a half it is high.
+const AVIARY_BIRDS := 24
+const MOTES := 300          ## How many motes hang in the hall beside the aviary.
+const MOTE_STONE := 4.0     ## How high the lodestone of that hall hangs: the cloud gathers round it.
+const MOTE_STIRRER := Vector3(0.0, 0.95, 1.4)  ## Where the stone that stirs the cloud stands: south of under the lodestone, so the whirl leans.
+const MOTE_PILLARS: Array[Vector2] = [Vector2(-1.8, 0.0), Vector2(1.8, 0.0)]  ## Where its two pillars stand, from its middle.
+const MOTE_COLORS: Array[Color] = [Color(0.75, 0.9, 1.0), Color(0.55, 0.8, 1.0), Color(0.8, 0.65, 1.0),
+		Color(1.0, 0.7, 0.75), Color(1.0, 0.8, 0.45)]  ## From the lightest motes to the heaviest.
+const BIRD_COLORS: Array[Color] = [Color(1.0, 0.3, 0.25), Color(1.0, 0.72, 0.15), Color(0.35, 0.9, 0.4),
+		Color(0.25, 0.75, 1.0), Color(0.75, 0.45, 1.0), Color(1.0, 0.45, 0.75)]
 const COLONNADE := 4.0  ## How far from the middle of the castle's brazier floor each of its two rows of pillars stands.
 const COLONNADE_BAYS: Array[float] = [-4.0, 0.0, 4.0]  ## And where along the room the pillars of a row are.
 const LAMP_HEIGHT := 2.1  ## How high the hall's lamps hang above the ground: clear of a head on the stairs.
@@ -103,17 +117,22 @@ var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
 var _room_count := 0  ## Rooms in that wing so far.
 
 
-## Which world is built: &"castle", where the game starts, or &"rooms".
+## Which world is built: &"castle", where the game starts, &"rooms", or
+## &"aviary", one hall with a flock of birds in it.
 var world := &"castle"
 
 
 func _ready() -> void:
 	if "--rooms" in OS.get_cmdline_user_args():
 		world = &"rooms"
+	if "--aviary" in OS.get_cmdline_user_args():
+		world = &"aviary"
 	_add_lighting()
 	Statue.Reserve.quick_by_default = world == &"rooms"  # the rooms were made for gems that fill in a beat
 	if world == &"rooms":
 		_build_rooms()
+	elif world == &"aviary":
+		_build_aviary()
 	else:
 		_build_castle()
 
@@ -175,6 +194,163 @@ func _build_rooms() -> void:
 			plate.depth = 0.0
 	_spawn_player(_add_hud(), HUB + Vector3(0.0, 1.0, 3.2), 0.0)  # facing the orrery's tablet
 	_let_daylight_in()
+
+
+## The aviary: one high hall, twenty metres square, with a flock of birds
+## in it and a lodestone hanging in its middle. A doorway in its east wall
+## leads to a second hall, of motes. Nothing here is a puzzle:
+## it is there to be watched, and altered by whoever wants to try. Every
+## bird flies by the spell on its back, three shoves at itself, and the
+## lodestone draws them all in a little so that the flock keeps to the
+## middle of the hall. You have the book with every rune in it, and the
+## four rings of the dominant hand.
+##
+## The hall is dressed from the tower's pieces on a grid. Here are only
+## what makes it solid, and the things a spell has to do with.
+func _build_aviary() -> void:
+	_wing = Node3D.new()
+	_wing.name = "Aviary"
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var half := AVIARY_CELLS * 1.0  # a cell is two metres
+	var high := AVIARY_LEVELS * 1.5
+	var thick := WALL_THICKNESS / 2.0
+	_add_block("Floor", Vector3(-half - thick, -0.3, -half - thick), Vector3(half + thick, 0.0, half + thick), clear)
+	_add_block("Ceiling", Vector3(-half - thick, high, -half - thick), Vector3(half + thick, high + 0.3, half + thick), clear)
+	_add_block("WallWest", Vector3(-half - thick, 0.0, -half), Vector3(-half + thick, high, half), clear)
+	# The east wall is the one it shares with the hall of motes, and the doorway between them is in its middle.
+	var jamb: float = Shaft.DOOR_WIDTH / 2.0
+	_add_block("WallEastNorth", Vector3(half - thick, 0.0, -half), Vector3(half + thick, high, -jamb), clear)
+	_add_block("WallEastSouth", Vector3(half - thick, 0.0, jamb), Vector3(half + thick, high, half), clear)
+	_add_block("WallEastLintel", Vector3(half - thick, Door.HEIGHT, -jamb), Vector3(half + thick, high, jamb), clear)
+	for side: float in [-1.0, 1.0]:
+		_add_block("WallNorth" if side < 0.0 else "WallSouth", Vector3(-half, 0.0, side * half - thick),
+				Vector3(half, high, side * half + thick), clear)
+	var hall := Room.new()
+	hall.name = "Dressing"
+	hall.cells = Vector2i(AVIARY_CELLS, AVIARY_CELLS)
+	hall.levels = AVIARY_LEVELS
+	hall.floor_piece = "floor"
+	hall.doorways = [["east", AVIARY_CELLS / 2 - 1, 0]]
+	for side: String in ["north", "east", "south", "west"]:
+		for cell: int in ([1, 2, 7, 8] if side == "east" else [2, 4, 5, 7]):
+			hall.windows.append([side, cell, 1, 4])
+	_wing.add_child(hall)
+	for corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		var lamp := OmniLight3D.new()
+		lamp.name = "Lamp"
+		lamp.light_color = Color(1.0, 0.86, 0.66)
+		lamp.light_energy = 1.4
+		lamp.omni_range = 16.0
+		lamp.position = Vector3(corner.x * half * 0.55, high * 0.6, corner.y * half * 0.55)
+		_wing.add_child(lamp, true)
+
+	var middle := Vector3(0.0, high / 2.0, 0.0)
+	var placed := RandomNumberGenerator.new()
+	placed.seed = 7
+	var birds: Array[Bird] = []
+	for i in AVIARY_BIRDS:
+		var bird := Bird.new()
+		bird.name = "Bird%d" % (i + 1)
+		bird.color = BIRD_COLORS[i % BIRD_COLORS.size()]
+		bird.position = middle + Vector3(placed.randf_range(-5.0, 5.0), placed.randf_range(-2.5, 2.5), placed.randf_range(-5.0, 5.0))
+		bird.linear_velocity = Vector3(placed.randf_range(-1.0, 1.0), placed.randf_range(-0.3, 0.3), placed.randf_range(-1.0, 1.0)).normalized() * 3.0
+		_wing.add_child(bird)
+		birds.append(bird)
+	var lodestone := Lodestone.new()
+	lodestone.name = "Lodestone"
+	lodestone.kin = birds[0]
+	lodestone.position = middle
+	_wing.add_child(lodestone)
+	_shade(_wing)
+	_add_mote_hall(Vector3(2.0 * half, 0.0, 0.0))
+
+	var slate := _add_hud()
+	_spawn_player(slate, Vector3(0.0, 1.0, half - 2.5), 0.0)
+	slate.retired = [Runes.NEGATE]
+	for rune: StringName in Runes.ALL:
+		slate.unlock(Runes.name_of(rune))
+	_let_daylight_in()
+
+
+## The hall of motes, through the doorway in the aviary's east wall: as big
+## as the aviary, with a few hundred motes hanging in it. A mote has no
+## spell of its own. Two stones drive them all, each with one spell and a
+## small quick gem. A lodestone hangs in the middle and draws every mote in.
+## A second stone stands on the floor, a little south of under it, and sends
+## every mote round its line of sight to the lodestone. Between them the
+## cloud gathers into a whirl round the lodestone, leaning the way that line
+## leans, the lighter motes further out. Two pillars stand beside the
+## lodestone: a mote behind one is out of a stone's sight and gets nothing
+## from it, so each pillar casts a shadow in the cloud, one for each stone.
+## The second stone is not straight under the first because then the two
+## shadows of a pillar would be one, and a mote that drifted into it would
+## get nothing from either and stay there.
+func _add_mote_hall(at: Vector3) -> void:
+	_wing = Node3D.new()
+	_wing.name = "Motes"
+	_wing.position = at
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var half := AVIARY_CELLS * 1.0
+	var high := AVIARY_LEVELS * 1.5
+	var thick := WALL_THICKNESS / 2.0
+	_add_block("Floor", Vector3(-half - thick, -0.3, -half - thick), Vector3(half + thick, 0.0, half + thick), clear)
+	_add_block("Ceiling", Vector3(-half - thick, high, -half - thick), Vector3(half + thick, high + 0.3, half + thick), clear)
+	_add_block("WallEast", Vector3(half - thick, 0.0, -half), Vector3(half + thick, high, half), clear)  # the west one is the aviary's
+	for side: float in [-1.0, 1.0]:
+		_add_block("WallNorth" if side < 0.0 else "WallSouth", Vector3(-half, 0.0, side * half - thick),
+				Vector3(half, high, side * half + thick), clear)
+	for i in MOTE_PILLARS.size():
+		_add_static_box("Pillar%d" % (i + 1), Vector3(0.8, high, 0.8), Vector3(MOTE_PILLARS[i].x, high / 2.0, MOTE_PILLARS[i].y), clear)
+	var hall := Room.new()
+	hall.name = "Dressing"
+	hall.cells = Vector2i(AVIARY_CELLS, AVIARY_CELLS)
+	hall.levels = AVIARY_LEVELS
+	hall.floor_piece = "floor"
+	hall.pillars = MOTE_PILLARS
+	hall.doorways = [["west", AVIARY_CELLS / 2 - 1, 0]]
+	for side: String in ["north", "east", "south", "west"]:
+		for cell: int in ([1, 2, 7, 8] if side == "west" else [2, 4, 5, 7]):
+			hall.windows.append([side, cell, 1, 4])
+	_wing.add_child(hall)
+	for end: float in [-1.0, 1.0]:  # dim: the motes are what is bright here
+		var lamp := OmniLight3D.new()
+		lamp.name = "Lamp"
+		lamp.light_color = Color(0.7, 0.8, 1.0)
+		lamp.light_energy = 0.8
+		lamp.omni_range = 16.0
+		lamp.position = Vector3(0.0, high * 0.7, end * half * 0.55)
+		_wing.add_child(lamp, true)
+
+	var scattered := RandomNumberGenerator.new()
+	scattered.seed = 11
+	var motes: Array[Mote] = []
+	for i in MOTES:
+		var mote := Mote.new()
+		mote.name = "Mote%d" % (i + 1)
+		var heavy := float(i % MOTE_COLORS.size()) / (MOTE_COLORS.size() - 1)  # 0 for the lightest sort, 1 for the heaviest
+		mote.mass = lerpf(0.005, 0.02, heavy)
+		mote.color = MOTE_COLORS[i % MOTE_COLORS.size()]
+		mote.position = Vector3(scattered.randf_range(-7.0, 7.0), scattered.randf_range(0.6, 7.5), scattered.randf_range(-7.0, 7.0))
+		_wing.add_child(mote)
+		motes.append(mote)
+	var again := Runes.name_item("again")
+	var lodestone := Lodestone.new()
+	lodestone.name = "Lodestone"
+	lodestone.kin = motes[0]
+	lodestone.power = MOTES * 0.000002  # a pull,
+	lodestone.position = Vector3(0.0, MOTE_STONE, 0.0)
+	_wing.add_child(lodestone)
+	var stirrer := Lodestone.new()
+	stirrer.name = "Stirrer"
+	stirrer.footed = true
+	stirrer.power = MOTES * 0.0000063  # and three times that to stir with: the whirl is some ten metres across
+	stirrer.spell = [Runes.LET, again, Runes.QUOTE, Runes.BEGIN, Runes.PUSH, Runes.EVERY, Runes.mark(motes[0]), Runes.ROT,
+			Runes.mark(lodestone), Runes.CAST, again, Runes.END, Runes.CAST, again]
+	stirrer.position = MOTE_STIRRER
+	_wing.add_child(stirrer)
+	_shade(_wing)
 
 
 ## The castle, as far as it is built. You start in the courtyard with

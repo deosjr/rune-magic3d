@@ -147,7 +147,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if held:
 				drop()
-			elif target is Pickable and _distance_to(target) <= REACH:
+			elif target is Pickable and target.liftable and _distance_to(target) <= REACH:
 				grab(target)
 			else:
 				read()

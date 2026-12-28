@@ -4,7 +4,13 @@ extends RigidBody3D
 const Things := preload("res://magic/things.gd")
 
 var holder: Node3D  ## Whoever is carrying this, or null.
+var liftable := true  ## Whether a hand can pick it up. If not, a click on it reads what is written on it.
 var color := Color(0.9, 0.9, 0.95)  ## What it looks like; a mark that stands for it is drawn in this.
+
+## How hard the air holds it back: what it loses in speed each second, at a
+## metre a second, and four times that at two. Nothing for a thing as dense
+## as a cube of stone; something that flies has it.
+var drag := 0.0
 
 var _shoved := Vector3.ZERO  ## The velocity spells have given it in this physics frame, which its body does not show yet.
 var _shoved_in := -1         ## That frame.
@@ -18,6 +24,11 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group(Things.GROUP)
 	continuous_cd = true  # a light one, shoved hard, must not pass through a wall
+
+
+func _physics_process(_delta: float) -> void:
+	if drag > 0.0 and holder == null:
+		apply_central_force(-linear_velocity * linear_velocity.length() * drag * mass)
 
 
 func magic_mass() -> float:

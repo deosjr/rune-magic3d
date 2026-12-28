@@ -147,8 +147,30 @@ func _run() -> void:
 	check("to nothing is nowhere to go: the shove does nothing, takes nothing, and is no fizzle",
 			moved.length() < 0.3 and last.ok() and last.spent == 0.0 and pulses(last) == 0)
 	player.camera.rotation.x = 0.0
+	var heavy: Array = Things.all_like([near] as Array[Node3D], player)
+	var between := Vector3.ZERO
+	for one: Node3D in heavy:
+		between += Things.center(one) / heavy.size()
 	moved = await shoved([Runes.PUSH, a, Runes.FROM, Runes.EVERY, p], cube, up)
-	check("from several things at once fizzles: only one thing gives a place", last.fizzled and moved.length() < 0.3)
+	check("from several things at once is from the middle of them", heavy.size() >= 2 and last.ok() and goes(moved, up - between))
+	moved = await shoved([Runes.PUSH, a, Runes.TO, Runes.EVERY, p], cube, up)
+	check("and to several is to their middle", goes(moved, between - up))
+
+	print("The way a thing is going")
+	near.linear_velocity = Vector3(0.0, 0.0, -3.0)
+	moved = await shoved([Runes.PUSH, a, Runes.ALONG, p], cube, up)
+	check("along a thing is the way that thing is going, wherever the cube is", last.ok() and goes(moved, Vector3.FORWARD))
+	near.linear_velocity = Vector3(0.0, 0.0, -3.0)
+	far.linear_velocity = Vector3(3.0, 0.0, 0.0)
+	moved = await shoved([Runes.PUSH, a, Runes.ALONG, Runes.EVERY, p], cube, up)
+	check("along several is the way they are going between them", last.ok() and moved.length() > 2.0
+			and moved.normalized().dot(Vector3(1.0, 0.0, -1.0).normalized()) > 0.9)
+	await frames(180)
+	moved = await shoved([Runes.PUSH, a, Runes.ALONG, p], cube, up)
+	check("along a thing that is standing still is nowhere", last.ok() and moved.length() < 0.3)
+	here = Things.center(near)
+	there = Things.center(far)
+	line = (there - here).normalized()
 	moved = await shoved([Runes.PUSH, a, Runes.FROM, Runes.QUOTE, Runes.PUSH, a], cube, up)
 	check("and so does from a spell", last.fizzled)
 	moved = await shoved([Runes.PUSH, a, p], cube, up)
@@ -229,7 +251,7 @@ func _run() -> void:
 	print("The book")
 	check("the castle's book does not take nu: from and to say all it said",
 			not slate.unlock("nu") and not Runes.NEGATE in slate.known)
-	for word: String in ["shu", "beh", "that", "em", "from", "to", "rot"]:
+	for word: String in ["shu", "beh", "that", "em", "from", "to", "rot", "along"]:
 		slate.unlock(word)
 	check("from, to and rot are runes in it once their names are written there",
 			Runes.FROM in slate.known and Runes.TO in slate.known and Runes.ROT in slate.known)
@@ -239,6 +261,8 @@ func _run() -> void:
 	check("shove this along the arc from this to that: six", not slate.misspelled() and slate.spell().size() == 6)
 	spell("shu that rot beh")
 	check("shove that round my line of sight to this: four", not slate.misspelled() and slate.spell().size() == 4)
+	spell("shu em along that")
+	check("shove me the way that is going: four", not slate.misspelled() and slate.spell().size() == 4)
 	spell("nu shu beh")
 	check("a spell with nu in it is not one the book can read", slate.misspelled())
 

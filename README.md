@@ -136,6 +136,15 @@ godot --path . -- --rooms
 From the editor, put `-- --rooms` in Project Settings > Editor > Run > Main Run
 Args, or change `world` to `&"rooms"` near the top of `main.gd`.
 
+A third world is the aviary: a hall with a flock of birds in it, each flying by
+the spell on its back, and through a doorway a second hall where two carved
+stones drive a cloud of three hundred motes. Both are there to watch and to
+alter:
+
+```bash
+godot --path . -- --aviary
+```
+
 The rooms keep two things the castle has dropped. Their book still takes NU,
 which reverses a shove; in the castle FROM and TO say where a shove goes, and
 the book does not take NU. And their plates are flat, shoving straight up
@@ -144,9 +153,9 @@ under its middle, so it leans the launch outward the nearer its edge you stand.
 
 ## Checking changes
 
-Three scripted runs count failed checks: a playthrough of each world, and one
-of where a shove goes when it is told (FROM, TO, ROT). The rooms' takes about
-20 seconds and the other two a few:
+Four scripted runs count failed checks: a playthrough of the castle and of the
+rooms, one of where a shove goes when it is told (FROM, TO, ROT, ALONG), and
+one of the aviary. The rooms' takes about 20 seconds and the others a few:
 
 ```bash
 godot --headless --fixed-fps 60 --path . -s res://tests/castle.gd
@@ -154,6 +163,10 @@ godot --headless --fixed-fps 60 --path . -s res://tests/castle.gd
 
 ```bash
 godot --headless --fixed-fps 60 --path . -s res://tests/directions.gd
+```
+
+```bash
+godot --headless --fixed-fps 60 --path . -s res://tests/aviary.gd
 ```
 
 ```bash

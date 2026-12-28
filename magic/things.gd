@@ -15,6 +15,8 @@ extends RefCounted
 ##   magic_color() -> Color               the colour a mark for it is drawn in
 ##   magic_velocity() -> Vector3          how it is moving, if a body would not say
 ##   magic_kind() -> StringName           what sort of thing it is, if not just its script
+##   magic_sight() -> float               how far it sees (m), if not as far as the eye reaches
+##   magic_quiet()                        having this, the shoves of its lasting spells are not drawn one by one
 ## and optionally a child node named "Inscription" that holds a spell, and
 ## one named "Reserve" that holds mana.
 ##
@@ -29,6 +31,12 @@ extends RefCounted
 const GROUP := &"things"
 const FLASH_TIME := 0.35
 const FLASH_COLOR := Color(0.4, 0.9, 1.0)
+static var _bodies: Array[RID] = []  ## What _bodies_of_things last worked out,
+static var _bodies_in := -1         ## and the physics frame it did that in.
+static var _seen := {}              ## What all_like has answered in this physics frame, by who asked for which kinds,
+static var _seen_in := -1           ## and that frame.
+
+const SOLID := 1  ## The layer what is solid is on: walls, floors, and every thing that bumps into things. Only that hides a thing from sight.
 const SLOT_DEPTH := 0.3  ## How far in front of what a gaze hits an inscription can lie and still be what it lands on (m).
 
 
@@ -93,7 +101,7 @@ static func impulse(thing: Node3D, velocity: Vector3) -> void:
 static func mass_of(thing: Node3D) -> float:
 	thing = host_of(thing)
 	if thing.has_method("magic_mass"):
-		return maxf(thing.magic_mass(), 0.1)
+		return maxf(thing.magic_mass(), 0.001)
 	return 10.0
 
 
@@ -170,13 +178,20 @@ static func all_like(examples: Array[Node3D], origin: Node3D) -> Array[Node3D]:
 	var found: Array[Node3D] = []
 	if kinds.is_empty() or not is_instance_valid(origin) or not origin.is_inside_tree():
 		return found
+	# Asked again in the same moment, the answer is the same: a spell that goes round several times in a beat asks
+	# every time.
+	var now := Engine.get_physics_frames()
+	if now != _seen_in:
+		_seen_in = now
+		_seen.clear()
+	var asked := [origin.get_instance_id(), kinds.keys()]
+	if _seen.has(asked):
+		found.assign(_seen[asked])
+		return found
+	var reach: float = host_of(origin).magic_sight() if host_of(origin).has_method("magic_sight") else INF
+	var eye := center(origin)
 	var away := {}
-	var bodies: Array[RID] = []  # of every thing: none of them hides another
-	for node in origin.get_tree().get_nodes_in_group(GROUP):
-		if node is CollisionObject3D:
-			bodies.append(node.get_rid())
-		for part in node.find_children("*", "CollisionObject3D", true, false):
-			bodies.append(part.get_rid())
+	var bodies := _bodies_of_things(origin.get_tree())  # none of them hides another
 	for node in origin.get_tree().get_nodes_in_group(GROUP):
 		var thing := node as Node3D
 		if thing == null:
@@ -189,21 +204,44 @@ static func all_like(examples: Array[Node3D], origin: Node3D) -> Array[Node3D]:
 			if (not kinds.has(kind_of(candidate)) or candidate == origin
 					or origin.is_ancestor_of(candidate)):
 				continue
+			if reach < INF and center(host_of(candidate)).distance_to(eye) > reach:
+				continue  # too far off for it to see
 			var distance := _seen_at(origin, candidate, bodies)
 			if distance >= 0.0:
 				found.append(candidate)
 				away[candidate] = distance
 	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return away[a] < away[b])
+	_seen[asked] = found.duplicate()
 	return found
 
 
 ## How far [param target] is from [param origin] if no scenery stands
 ## between them, or -1 if some does. [param bodies] are the things' own
 ## bodies, which do not count.
+## The body of every thing, and of every part of it. Worked out once in a
+## physics frame: a hall full of things asks for it many times in one.
+static func _bodies_of_things(tree: SceneTree) -> Array[RID]:
+	var now := Engine.get_physics_frames()
+	if now == _bodies_in:
+		return _bodies
+	_bodies_in = now
+	_bodies = []
+	for node in tree.get_nodes_in_group(GROUP):
+		if node is CollisionObject3D:
+			if node.collision_layer & SOLID == 0:
+				continue  # a mote: sight passes it by without being told to
+			_bodies.append(node.get_rid())
+		if node.get_child_count() > 0:
+			for part in node.find_children("*", "CollisionObject3D", true, false):
+				_bodies.append(part.get_rid())
+	return _bodies
+
+
 static func _seen_at(origin: Node3D, target: Node3D, bodies: Array[RID]) -> float:
 	var to := center(host_of(target))
 	var from := point_toward(origin, to)
 	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = SOLID
 	query.exclude = bodies
 	if not origin.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 		return -1.0

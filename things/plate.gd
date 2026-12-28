@@ -7,6 +7,10 @@ extends StaticBody3D
 ## carved one, as it does when the world begins, leaves the trigger that
 ## makes it cast its slot when something lands.
 ##
+## To revisit: what a plate indicates is a rule of its own, as a bird's is.
+## Neither of them points, and each has something special standing in for
+## pointing. See also things/bird.gd.
+##
 ## It is wide and flat, so what it sees, writes on or lights is reckoned
 ## from the point of the plate right under that thing. A shove is not: what
 ## shows is the top of a block sunk in the floor, as deep as it is wide,

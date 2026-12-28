@@ -605,7 +605,7 @@ func _run() -> void:
 			and slate.unlock("end") and slate.unlock("let") and slate.unlock("way")
 			and slate.unlock("stop") and slate.unlock("when") and slate.unlock("all")
 			and slate.unlock("that") and slate.unlock("tap") and slate.unlock("glow")
-			and slate.unlock("from") and slate.unlock("to") and slate.unlock("rot")
+			and slate.unlock("from") and slate.unlock("to") and slate.unlock("rot") and slate.unlock("along")
 			and slate.known.size() == Runes.ALL.size())
 	spell("let loop ku begin shu beh zu loop end zu loop")
 	check("a word that let introduces is a name of your own",

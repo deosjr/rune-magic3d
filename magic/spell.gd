@@ -70,7 +70,7 @@ extends RefCounted
 ##
 ## One rune can take one more argument or leave it out. A shove can be told
 ## where to go: if what comes right after its thing is a direction (from,
-## to or rot, or a kept one) or a way (the way rune, or a captured way),
+## to, rot or along, or a kept one) or a way (the way rune, or a captured way),
 ## it goes there instead of straight away. It is decided by that next rune
 ## alone, and a name there is always taken as the argument.
 ##
@@ -93,7 +93,10 @@ extends RefCounted
 ## of those things as they were at that moment. A thing can be shoved by a
 ## spell that comes out of it, when the direction gives it somewhere to go.
 ## An end that stands for nothing leaves the shove with nowhere to go, and
-## it does nothing; one that stands for several things is a fizzle.
+## it does nothing; one that stands for several things is the middle of
+## them. Along a thing is the way that thing is going, and along several is
+## the way they are going between them; along what is standing still is
+## nowhere.
 ##
 ## A way is how something is moving, measured against "straight away from
 ## the origin": a turn and a speed. Given to a shove it turns and scales the
@@ -201,6 +204,7 @@ class Heading:
 	var from: Variant  ## A thing or a place (a Vector3); null if it has no such end.
 	var to: Variant
 	var circling := false  ## Round: the line of sight to the one end, or with two ends the arc from the one to the other.
+	var going: Variant  ## Things whose own way it goes, and not a line at all: null if it is one.
 	var nowhere := false  ## An end of it stood for nothing: there is nowhere to go.
 
 
@@ -542,6 +546,16 @@ func _eval() -> Variant:
 				heading.to = far.to
 				heading.nowhere = heading.nowhere or far.nowhere
 			return heading
+		Runes.ALONG:
+			var movers: Variant = _set_of(args[0])
+			if movers == null:
+				return _fizzle()  # only things are going anywhere
+			var heading := Heading.new()
+			if movers.is_empty():
+				heading.nowhere = true
+			else:
+				heading.going = _hosts(movers)
+			return heading
 		Runes.GLOW:
 			if _set_of(args[0]) == null:
 				return _fizzle()  # only a thing can be lit
@@ -610,23 +624,28 @@ func _starts_way(pos: int) -> bool:
 	var item := _runes[pos]
 	if item == Runes.UNQUOTE:
 		return _starts_way(pos + 1)
-	return (Runes.is_name(item) or item in [Runes.WAY, Runes.FROM, Runes.TO, Runes.ROT] or Runes.is_way(item)
+	return (Runes.is_name(item) or item in [Runes.WAY, Runes.FROM, Runes.TO, Runes.ROT, Runes.ALONG] or Runes.is_way(item)
 			or Runes.is_heading(item))
 
 
-## Gives a direction one of its ends: the one thing [param value] stands
-## for. Standing for nothing, it leaves the direction with nowhere to go.
-## Returns false if it is no thing at all, or more than one.
+## Gives a direction one of its ends: the thing [param value] stands for,
+## or the several, whose middle it then is. Standing for nothing, it leaves
+## the direction with nowhere to go. Returns false if it is no thing at all.
 func _point(heading: Heading, near: bool, value: Variant) -> bool:
 	var things: Variant = _set_of(value)
-	if things == null or things.size() > 1:
+	if things == null:
 		return false
+	var end: Variant = null
 	if things.is_empty():
 		heading.nowhere = true
-	elif near:
-		heading.from = Things.host_of(things[0])
+	elif things.size() == 1:
+		end = Things.host_of(things[0])
 	else:
-		heading.to = Things.host_of(things[0])
+		end = _hosts(things)
+	if near:
+		heading.from = end
+	else:
+		heading.to = end
 	return true
 
 
@@ -692,6 +711,13 @@ func _quote_into(out: Array[StringName]) -> bool:
 			out.append(Runes.mark_all(value.things))  # those particular things, as one mark
 		elif value is Way:
 			out.append(Runes.way_item(value.spin, value.speed))
+		elif value is Heading and value.going != null:
+			# Kept as the way they are going now.
+			var now := _going(value.going)
+			if now == Vector3.ZERO:
+				return false  # they are standing still
+			var line: Array[Vector3] = [Vector3.ZERO, now]
+			out.append(Runes.heading_item("l", line))
 		elif value is Heading:
 			# Kept with its things where they are now.
 			var near: Variant = _place(value.from, value.to != null or value.circling)
@@ -881,7 +907,9 @@ static func _settle(proc: Process) -> void:
 		proc.result.did = true
 		if proc.result.shown.size() < SHOWN_KEPT:
 			proc.result.shown.append({"pulse": path, "mana": used})
-		Effects.pulse(proc.result.stage, path[0], path[1])
+		# A thing that goes on shoving beat after beat may say it does so quietly: a flock is not drawn shove by shove.
+		if not (proc.waited and effect.origin.has_method("magic_quiet")):
+			Effects.pulse(proc.result.stage, path[0], path[1])
 
 
 ## Takes all that [param reserve] has for the cast. Nothing, if there is no
@@ -1116,6 +1144,14 @@ static func _push(effect: Effect, thing: Node3D, mana: float, moving: Vector3) -
 static func _place(end: Variant, flat: bool, toward: Variant = null) -> Variant:
 	if end is Vector3:
 		return end
+	if end is Array:  # several things: the middle of those still there
+		var sum := Vector3.ZERO
+		var count := 0
+		for thing: Variant in end:
+			if is_instance_valid(thing):
+				sum += Things.center(thing)
+				count += 1
+		return sum / count if count > 0 else null
 	if not (end is Node3D and is_instance_valid(end)):
 		return null
 	if flat:
@@ -1138,7 +1174,11 @@ static func _along(effect: Effect, thing: Node3D) -> Vector3:
 	if heading.nowhere:
 		return Vector3.ZERO
 	var along := Vector3.ZERO
-	if heading.circling:
+	if heading.going != null:
+		along = _going(heading.going)
+		if along == Vector3.ZERO:
+			return Vector3.ZERO  # they are standing still
+	elif heading.circling:
 		# Round a line through where the spell comes out of: the line of sight
 		# to the one thing, or what the arc from the one to the other turns on.
 		var middle := Things.center(effect.origin)
@@ -1181,18 +1221,34 @@ static func _along(effect: Effect, thing: Node3D) -> Vector3:
 	return -along if effect.negated else along
 
 
+## The way [param movers] are going between them, as a direction of length
+## one: nothing if, between them, they are as good as standing still.
+static func _going(movers: Array) -> Vector3:
+	var sum := Vector3.ZERO
+	var count := 0
+	for mover: Variant in movers:
+		if is_instance_valid(mover):
+			sum += Things.velocity_of(mover)
+			count += 1
+	if count == 0 or sum.length() / count < STILL:
+		return Vector3.ZERO
+	return sum.normalized()
+
+
 ## The line a shove is drawn along, the way it pushes.
 static func _push_path(effect: Effect, thing: Node3D) -> Array[Vector3]:
 	var at := Things.center(thing)
 	var heading := effect.heading
 	var path: Array[Vector3] = [at, at]
-	if heading == null or (not heading.circling and heading.to == null and not heading.nowhere):
+	if heading == null or (not heading.circling and heading.to == null and heading.going == null and not heading.nowhere):
 		var out_of: Variant = effect.origin if heading == null else heading.from
-		path = [Things.point_toward(out_of, at) if out_of is Node3D and is_instance_valid(out_of)
-				else out_of if out_of is Vector3 else at, at]
+		var start: Variant = _place(out_of, true)
+		if out_of is Node3D and is_instance_valid(out_of):
+			start = Things.point_toward(out_of, at)
+		path = [start if start != null else at, at]
 		if effect.negated:
 			path.reverse()
-	elif not heading.circling and heading.from == null and not heading.nowhere:
+	elif not heading.circling and heading.from == null and heading.going == null and not heading.nowhere:
 		var far: Variant = _place(heading.to, true)
 		path = [at, far if far != null else at]
 		if effect.negated:
