@@ -72,6 +72,7 @@ var held: Pickable    ## What we are carrying, or null.
 var right_handed := true  ## Which hand is the dominant one.
 var locks: Array[Node3D] = [null, null]  ## What each hand is fixed on, or null while it follows your look.
 var knock := Vector3.ZERO  ## Sideways velocity from spells, on top of walking.
+var _knock_moved := Vector3.ZERO  ## What that was when you last moved: the part of it your velocity already shows.
 var saying := -1           ## Which rune of the spell being spoken is being said; -1 when silent.
 var last_cast: Spell.Result  ## What came of the last spell spoken to its end.
 var said := PackedStringArray()  ## The names said so far in the spell being spoken, or the last one.
@@ -175,6 +176,7 @@ func _move(delta: float) -> void:
 	var direction := (global_basis * Vector3(input.x, 0.0, input.y)).normalized()
 	velocity.x = direction.x * SPEED + knock.x
 	velocity.z = direction.z * SPEED + knock.z
+	_knock_moved = knock
 	move_and_slide()
 
 	if is_on_floor():
@@ -553,6 +555,12 @@ func magic_impulse(shove: Vector3) -> void:
 
 func magic_weight() -> float:
 	return WEIGHT
+
+
+## How you are moving right now, what spells have given you since you last
+## moved counted in: a second shove in the same moment goes by this.
+func magic_velocity() -> Vector3:
+	return velocity + Vector3(knock.x - _knock_moved.x, 0.0, knock.z - _knock_moved.z)
 
 
 func _add_box(to: Node3D, size: Vector3, at: Vector3, material: Material) -> void:

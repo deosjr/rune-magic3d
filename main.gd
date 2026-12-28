@@ -45,6 +45,7 @@ const HIGH_STATUE := Vector3(-3.0, HIGH_LEDGE, -2.95)
 const FAR_PLATE := Vector3(-3.0, 0.0, 4.9)     ## Against the far wall: nothing but a launch reaches a gaze over it.
 const OVER_PLATE := Vector3(0.0, 3.2, 0.0)     ## Where a gaze should pass to catch a launch.
 const DRAW_IN := [Runes.NEGATE, Runes.PUSH, Runes.THIS]
+const OVER_PILLARS := 10.0  ## The gem of a ledge statue whose pull has to lift a person over a pillar in its gaze.
 const PEN_SPELL := [Runes.INSCRIBE, Runes.THIS, Runes.QUOTE, Runes.NEGATE, Runes.PUSH, Runes.THIS]
 
 const FLOOR_COLOR := Color(0.35, 0.35, 0.38)
@@ -221,9 +222,10 @@ func _room_incantation() -> void:
 
 ## Room 10: strength. Two statues stand along the west wall, carved with
 ## the same two runes and without a trigger line, each staring at a big cube
-## on a stand in front of it. They differ only in the gem on their heads:
-## one is as big as every gem so far, the other tiny. Cast, the first sends
-## its cube flying across the room and the second barely moves its own. The door
+## of stone on a stand in front of it, four times as heavy as a cube that
+## size. They differ only in the gem on their heads: one is as big as every
+## gem so far, the other tiny. Cast, the first knocks its block off the
+## stand and across the room, and the second barely moves its own. The door
 ## is stone, and one finger's worth only rattles it: the gem on that
 ## finger's ring is as small as the tiny one. With more fingers held out, it
 ## opens. Nothing explains the fingers but the line of keys on screen and
@@ -242,7 +244,7 @@ func _room_strength() -> void:
 		var top := Statue.EYE_HEIGHT - 0.4
 		_add_static_box("%sStand%s" % [_label(), names[i]], Vector3(0.6, top, 0.6),
 				room + Vector3(-2.4, top / 2.0, z), LEDGE_COLOR)
-		_add_cube(room + Vector3(-2.4, top + 0.4, z), 0.8, Color(0.85, 0.45, 0.2))
+		_add_cube(room + Vector3(-2.4, top + 0.4, z), 0.8, Color(0.42, 0.4, 0.44), 20.0)  # a block of stone
 		_add_statue_looking_at(_label() + names[i], room + Vector3(-4.8, 0.0, z),
 				room + Vector3(-2.4, top + 0.4, z), [Runes.PUSH, Runes.THIS], 3, false, false, powers[i])
 
@@ -268,8 +270,10 @@ func _puzzle_clear_the_view() -> void:
 	_add_static_box("Room2Pillar", Vector3(0.6, 5.3, 0.6), room + Vector3(-3.0, 2.65, -1.6),
 			LEDGE_COLOR)
 	_add_cube(room + Vector3(-3.0, 5.7, -1.6), 0.8, Color(0.85, 0.45, 0.2))
+	# Its gem is a little bigger than a person's weight: its pull has to
+	# carry whoever it catches over the pillar.
 	_add_statue_looking_at("Room2Statue", room + HIGH_STATUE, room + FAR_PLATE + OVER_PLATE,
-			DRAW_IN)
+			DRAW_IN, 3, false, true, OVER_PILLARS)
 
 
 ## Puzzles 3 and 4: writing at a distance. A blank statue stands on a pier in
@@ -337,7 +341,7 @@ func _room_all() -> void:
 	var room := _add_room(HIGH_LEDGE, AWAY)
 	_add_plate(_label() + "Plate", room + FAR_PLATE, [Runes.PUSH, Runes.THIS])
 	_add_statue_looking_at(_label() + "Statue", room + HIGH_STATUE, room + FAR_PLATE + OVER_PLATE,
-			DRAW_IN)
+			DRAW_IN, 3, false, true, OVER_PILLARS)  # as in the second puzzle: over the pillars
 	var eye := HIGH_STATUE + Vector3(0.0, Statue.EYE_HEIGHT, Statue.DEPTH / 2.0)
 	var falls := (eye.y - OVER_PLATE.y) / (FAR_PLATE.z - eye.z)  # how fast that gaze comes down
 	var colors := [Color(0.85, 0.45, 0.2), Color(0.25, 0.6, 0.85)]
@@ -791,10 +795,12 @@ func _add_static_box(node_name: String, size: Vector3, pos: Vector3, color: Colo
 	_wing.add_child(body)
 
 
-func _add_cube(pos: Vector3, edge: float, color: Color) -> Pickable:
+## Adds a cube. It weighs 2, 3 or 5 by its size, unless [param weight] says
+## otherwise.
+func _add_cube(pos: Vector3, edge: float, color: Color, weight := 0.0) -> Pickable:
 	var cube := Pickable.new()
 	cube.position = pos
-	cube.weight = roundf(edge * edge * edge * 10.0)  # 2, 3 and 5 for the three sizes of cube
+	cube.weight = weight if weight > 0.0 else roundf(edge * edge * edge * 10.0)
 	cube.color = color
 	_attach_box(cube, Vector3.ONE * edge, color)
 	_wing.add_child(cube, true)

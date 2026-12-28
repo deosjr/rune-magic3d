@@ -746,7 +746,7 @@ func _run() -> void:
 	await frames(60)
 	var nudged: float = cube2.global_position.distance_to(player.global_position) - apart
 	print("    one finger moves the big cube %.2f m" % nudged)
-	check("one finger's worth barely moves it", r.ok() and pulses(r) == 1 and nudged < 0.3)
+	check("one finger's worth moves it a little", r.ok() and pulses(r) == 1 and nudged > 0.05 and nudged < 0.7)
 	cube2.global_position = room(2) + Vector3(-2.5, 0.4, -2.5)
 	cube2.linear_velocity = Vector3.ZERO
 	await look_at_point(cube2.global_position)
@@ -755,7 +755,8 @@ func _run() -> void:
 	r = Spell.cast(runes("nu nu shu beh"), player, player)
 	await frames(60)
 	var further: float = cube2.global_position.distance_to(player.global_position)
-	check("negated twice, a shove is a plain shove again", r.ok() and further > apart + 0.3)
+	check("negated twice, a shove is a plain shove again, and five moves it much further than one did",
+			r.ok() and further > apart + 0.3 and further - apart > nudged * 2.0)
 	await look_at_point(cube2.global_position)
 	strength(5)
 	r = Spell.cast(runes("nu shu beh"), player, player)
@@ -943,6 +944,48 @@ func _run() -> void:
 	gem2.level = 3.0
 	r = Spell.cast(runes("shu mu"), player, statue2)
 	check("a gem that is part full gives what it has", r.ok() and r.spent > 2.9 and r.spent < 3.6)
+	await frames(30)
+
+	print("  Mana is energy")
+	# A statue's shove at you, read off before you have moved: how fast it
+	# sends you, from rest, already going its way, and coming against it.
+	await teleport(room(2) + Vector3(0.0, 1.0, -2.5))
+	var shove_way: Vector3 = (player.global_position - statue2.magic_center()).normalized()
+	var shoved_by := func(mana: float, already: float, spell_text: String) -> float:
+		player.velocity = Vector3.ZERO
+		player.knock = shove_way * already
+		player._knock_moved = Vector3.ZERO
+		player.velocity.y = shove_way.y * already
+		player.knock.y = 0.0
+		gem2.level = mana
+		Spell.cast(runes(spell_text), player, statue2)
+		var now: Vector3 = Vector3(player.knock.x, player.velocity.y, player.knock.z)
+		player.knock = Vector3.ZERO
+		player.velocity = Vector3.ZERO
+		return now.dot(shove_way)
+	var e_full: float = shoved_by.call(8.0, 0.0, "shu em")
+	var e_quarter: float = shoved_by.call(2.0, 0.0, "shu em")
+	var e_double: float = shoved_by.call(8.0, 0.0, "shu em shu em")
+	var e_going: float = shoved_by.call(8.0, 6.0, "shu em")
+	var e_against: float = shoved_by.call(8.0, -8.0, "shu em")
+	var e_against_fast: float = shoved_by.call(8.0, -10.0, "shu em")
+	var e_against_slow: float = shoved_by.call(8.0, -4.0, "shu em")
+	print("    from rest with 8: %.2f m/s; with 2: %.2f; with 8 over two shoves: %.2f" % [e_full, e_quarter, e_double])
+	print("    already going 6 its way: %.2f; coming at 8: %.2f; at 10: %.2f; at 4: %.2f"
+			% [e_going, e_against, e_against_fast, e_against_slow])
+	check("as much mana as you weigh sends you off at the speed of an ordinary shove", absf(e_full - 8.0) < 0.01)
+	check("a quarter of the mana gives half the speed: mana is energy, and energy goes by the square of speed",
+			absf(e_quarter - 4.0) < 0.01)
+	check("two shoves at one thing in one spell add up in energy, not in speed: splitting a shove gains nothing",
+			absf(e_double - 8.0) < 0.01)
+	check("a thing already going that way gains less speed from the same mana: from 6 to 10, not to 14",
+			absf(e_going - 10.0) < 0.01)
+	check("a shove against a thing's motion spends itself stopping it: coming at 8, the same 8 mana brings it to rest",
+			absf(e_against) < 0.01)
+	check("coming faster it is only slowed, and coming slower it is sent back with what is left",
+			absf(e_against_fast + 6.0) < 0.01 and absf(e_against_slow - sqrt(48.0)) < 0.01)
+	gem2.level = gem2.limit
+	await teleport(room(2) + Vector3(0.0, 1.0, -2.5))
 	await frames(30)
 
 	print("  Tap")
@@ -1291,6 +1334,20 @@ func _run() -> void:
 		top = maxf(top, cube5.global_position.y)
 	print("    cube peak %.2f" % top)
 	check("the plate launches a cube that lands on it", top > 2.0)
+	# Jumping as the plate launches you: energies add, so the heights do.
+	cube5.global_position = room(5) + Vector3(-3.0, 0.5, 2.0)  # off the plate
+	cube5.linear_velocity = Vector3.ZERO
+	await teleport(room(5) + Vector3(3.0, 1.0, 3.0))
+	await frames(40)
+	player.global_position = plate.global_position + Vector3(0.0, 1.0, 0.0)
+	player.velocity = Vector3(0.0, 4.5, 0.0)
+	var jump_peak := 0.0
+	for i in 150:
+		await physics_frame
+		jump_peak = maxf(jump_peak, player.global_position.y)
+	print("    jumping as the plate launches you: feet reach %.2f m%s" % [jump_peak - 0.9, capped(jump_peak)])
+	check("a jump and a launch together reach about the height of the one on top of the other, not far beyond",
+			jump_peak - 0.9 > 3.6 and jump_peak - 0.9 < 4.8)
 	var door5 = main.get_node("Lessons/Room5Door")
 	await teleport(room(5) + Vector3(0.0, 3.5, -3.0))
 	await look_at_point(door5.magic_center())
@@ -1771,9 +1828,10 @@ func _run() -> void:
 		p2_nudges += 1
 		if p2_nudges == 1:
 			print("    one finger's shove moves it %.2f m" % p2_cube.global_position.distance_to(p2_cube_was))
-			check("one finger's shove does not take it off its pillar", p2_statue.indicated() == p2_cube)
 	print("    shoved again and again with one finger: %s" % ("still on its pillar after twelve"
 			if p2_statue.indicated() == p2_cube else "off its pillar after %d" % p2_nudges))
+	check("one finger is enough to get it off its pillar, in a shove or two", p2_nudges <= 2
+			and p2_statue.indicated() != p2_cube)
 	# Put back for the shove that does it in one. The statue is disarmed
 	# meanwhile: a cube that comes into its gaze is new to it, and drawn in.
 	p2_statue.get_node("Reserve").snuff()
@@ -1832,6 +1890,24 @@ func _run() -> void:
 		peak = maxf(peak, player.global_position.y)
 	print("    peak %.2f" % peak)
 	check("the plate launches you, but not as high as the pier", peak > 3.0 and not on_ledge(pen_high))
+	# A known gap, measured and not checked: a jump as the plate launches
+	# you adds its height to the launch, and the pier is lower than the two
+	# together. Steering toward the pier in the air.
+	await teleport(puzzle(3, Vector3(4.0, 1.0, 4.4)))
+	await frames(40)
+	player.global_position = puzzle(3, pen_plate)
+	player.velocity = Vector3(0.0, 4.5, 0.0)
+	player.rotation.y = main.get_node("Puzzles").rotation.y
+	player.camera.rotation.x = 0.0
+	peak = 0.0
+	hold_forward(true)
+	for i in 70:
+		await physics_frame
+		peak = maxf(peak, player.global_position.y)
+	hold_forward(false)
+	await frames(120)
+	print("    known gap, jumping as the pen room's plate launches you and steering for the pier: feet reach %.2f m, ending %s the pier"
+			% [peak - 0.9, "on" if on_ledge(pen_high) else "below"])
 	await teleport(puzzle(3, by_pen))
 	await look_at_point(writing(p3_pen))
 	check("the pen's writing can be pointed at from behind it", player.indicated() == p3_pen.get_node("Inscription"))
@@ -1936,9 +2012,8 @@ func _run() -> void:
 	await frames(90)
 	check("the last puzzle door opens", main.get_node("Puzzles/Room4Door").is_open())
 
-	# A known gap in every plate room, measured, not checked: a shove adds
-	# to a jump, so jumping onto a launching plate goes far higher than
-	# walking onto it.
+	# Measured, not checked: jumping onto a launching plate with a statue
+	# above that then draws you in. The jump adds its energy to the launch.
 	await teleport(puzzle(2, Vector3(-1.8, 1.0, 4.9)))
 	await frames(30)
 	hold_forward(true)
@@ -1953,10 +2028,7 @@ func _run() -> void:
 
 	print("Two pointings")
 	var plate_w = main.get_node("Lessons/Room5Plate")
-	var cubes_w: Array = main.get_node("Lessons").find_children("*", "RigidBody3D", true, false).filter(
-			func(c): return c.global_position.distance_to(room(5)) < 5.5)
-	check("the plate room has a cube to point at", cubes_w.size() > 0)
-	var cube_w = cubes_w[0]
+	var cube_w = cube5  # the plate room's cube, wherever the plate has sent it
 	cube_w.global_position = room(5) + Vector3(-3.0, 0.5, 2.0)  # off the plate, wherever it was left
 	cube_w.linear_velocity = Vector3.ZERO
 	await teleport(room(5) + Vector3(1.5, 1.0, 2.0))
@@ -2296,9 +2368,9 @@ func _run() -> void:
 	check("they differ in their gems: one holds eight like every statue before, the other one, and it shows",
 			l10_big.get_node("Reserve").limit == 8.0 and l10_small.get_node("Reserve").limit == 1.0
 			and l10_big.get_node("Reserve").gem_size > l10_small.get_node("Reserve").gem_size * 1.9)
-	check("each looks at a big cube on a stand in front of it", l10_cubes.size() == 2
+	check("each looks at a block of stone on a stand in front of it, four times the weight of a cube that size", l10_cubes.size() == 2
 			and l10_big.indicated() in l10_cubes and l10_small.indicated() in l10_cubes
-			and l10_big.indicated() != l10_small.indicated() and Things.weight_of(l10_cubes[0]) == 5.0)
+			and l10_big.indicated() != l10_small.indicated() and Things.weight_of(l10_cubes[0]) == 20.0)
 	var l10_big_cube: Node3D = l10_big.indicated()
 	var l10_small_cube: Node3D = l10_small.indicated()
 	var l10_small_was: Vector3 = l10_small_cube.global_position
@@ -2311,7 +2383,7 @@ func _run() -> void:
 	await say_at(writing(l10_small))
 	await frames(120)
 	print("    the statue with the small gem moved its cube %.2f m" % l10_small_cube.global_position.distance_to(l10_small_was))
-	check("cast, it shoves its cube with one mana: the cube barely moves and stays on its stand",
+	check("cast, it shoves its block with one mana: the block barely moves and stays on its stand",
 			player.last_cast.ok() and about(shares(player.last_cast), [1.0])
 			and l10_small_cube.global_position.distance_to(l10_small_was) < 0.3
 			and l10_small_cube.global_position.y > 1.5)
@@ -2320,9 +2392,9 @@ func _run() -> void:
 	await say_at(writing(l10_big))
 	await frames(120)
 	print("    the statue with the big gem moved its cube %.2f m" % l10_big_cube.global_position.distance_to(l10_big_was))
-	check("cast, the statue with the big gem shoves the same spell with eight: its cube flies off its stand and across the room",
+	check("cast, the statue with the big gem shoves the same spell with eight: its block is knocked off its stand and well out into the room",
 			player.last_cast.ok() and about(shares(player.last_cast), [8.0])
-			and l10_big_cube.global_position.distance_to(l10_big_was) > 4.0
+			and l10_big_cube.global_position.distance_to(l10_big_was) > 2.0
 			and l10_big_cube.global_position.y < 1.0
 			and player.global_position.distance_to(room(10) + Vector3(0.0, 1.0, -0.5)) < 0.3)
 	check("the door is stone, and weighs three", l10_door.weight == 3.0)
@@ -3065,9 +3137,8 @@ func _run() -> void:
 		await physics_frame
 		lob_top = maxf(lob_top, lob_cube.global_position.y)
 	print("    thrown with one finger, the cube rose to %.1f m" % lob_top)
-	check("with one finger it leaves your hand and drops to the floor, well short of the ledge",
-			player.held == null and lob_top < 4.2 and lob_cube.global_position.y < 1.0
-			and lob_slot.runes.is_empty())
+	check("with one finger it leaves your hand and drops to the floor, short of the ledge",
+			player.held == null and lob_cube.global_position.y < 1.0 and lob_slot.runes.is_empty())
 	lob_cube.global_position = lob_stand - shop.global_basis.z * 1.5 + Vector3(0.0, -0.6, 0.0)
 	lob_cube.linear_velocity = Vector3.ZERO
 	await teleport(lob_stand)

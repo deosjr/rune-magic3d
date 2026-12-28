@@ -28,8 +28,9 @@ extends RefCounted
 ## thing it is cast from. It does not ask for an amount. It takes all the
 ## reserve has and shares that evenly over everything it shoves, so the
 ## reserve says how hard a spell shoves, and the same spell is stronger from
-## a bigger gem or with more fingers held out. A shove is a force: what it
-## gets moves a thing the faster the lighter that thing is. With nothing to
+## a bigger gem or with more fingers held out. Mana is energy: a shove turns
+## what it gets into the motion of a thing, so the same mana moves a light
+## thing faster than a heavy one, and four times the mana twice as fast. With nothing to
 ## draw on a shove does nothing at all. That is no fizzle, and the rest of
 ## the spell goes on: evaluating, casting, writing and stopping are free.
 ##
@@ -146,7 +147,7 @@ const BEAT := 0.25             ## How long a suspended spell waits before it goe
 const BUDGET := 32             ## Runes a spell may evaluate in one beat.
 const MAX_DEPTH := 32          ## Casts nested inside one another before it fizzles.
 const INSCRIBE_RANGE := 4.0    ## How far from its origin a spell can be written (m).
-const PUSH_SPEED := 8.0        ## m/s a shove gives a thing for each mana it gets, over the thing's weight.
+const PUSH_SPEED := 8.0        ## m/s a shove gives a thing at rest when it gets as much mana as the thing weighs.
 const TOUCHING := 0.05         ## Closer than this, there is no direction to move in.
 const SHOWN_KEPT := 256        ## How much of what a cast did is kept in its result.
 const STILL := 0.2             ## Slower than this (m/s), a thing has no way to capture.
@@ -759,6 +760,8 @@ static func _settle(proc: Process) -> void:
 			if proc.result.shown.size() < SHOWN_KEPT:
 				proc.result.shown.append({"tap": [from, to], "drawn": had})
 			Effects.pulse(proc.result.stage, from, to)
+	var before := {}  # thing -> how it was moving before any shove of this moment
+	var given := {}   # thing -> the velocity this moment's shoves have given it so far
 	for shove in waiting:
 		var effect: Effect = shove[0]
 		var thing: Node3D = shove[1]
@@ -784,7 +787,11 @@ static func _settle(proc: Process) -> void:
 			var to := Things.center(thing)
 			path = [Things.point_toward(effect.origin, to), to]
 		else:
-			path = _push(effect, thing, share)
+			if not before.has(thing):
+				before[thing] = Things.velocity_of(thing)
+				given[thing] = Vector3.ZERO
+			given[thing] += _push(effect, thing, share, before[thing] + given[thing])
+			path = _push_path(effect, thing)
 		proc.result.spent += used
 		proc.result.acted = true
 		proc.result.did = true
@@ -992,27 +999,51 @@ func _record(what: Dictionary) -> void:
 		_proc.result.shown.append(what)
 
 
-## A thing the origin itself is carrying goes the way the origin is looking,
-## out of its hand: that is what "straight away" is for something held.
+## Shoves one thing with [param mana] and returns the change it made to
+## the thing's velocity. [param moving] is how the thing is moving already,
+## other shoves of this moment counted in.
 ##
-## Shoves one thing with [param mana]: straight away from the origin, or the
-## way it was told to go, and the reverse of that if the shove is negated.
-## The heavier the thing, the less speed the same mana gives it. Returns the
-## path of the shove, the way it pushes.
-static func _push(effect: Effect, thing: Node3D, mana: float) -> Array[Vector3]:
+## Mana is energy, and a shove turns it into motion: the thing's kinetic
+## energy along the line of the shove changes by just the mana given. A
+## thing at rest that gets as much mana as it weighs leaves at the speed of
+## an ordinary shove; four times the mana, or a quarter of the weight, is
+## twice the speed. A thing already going that way gains less speed from
+## the same mana, since it takes more energy to speed up what is fast. One
+## coming the other way is slowed first, at the cost of the energy it had
+## along that line, and only what is left of the mana sends it back. So no
+## number of shoves gives a thing more energy than the mana they had.
+##
+## The shove goes straight away from the origin, or the way it was told to
+## go, and the reverse of that if it is negated. A thing the origin itself
+## is carrying goes the way the origin is looking, out of its hand: that is
+## what "straight away" is for something held. A way also scales the speed
+## that comes of it: that is the way's own, and outside the reckoning.
+static func _push(effect: Effect, thing: Node3D, mana: float, moving: Vector3) -> Vector3:
 	var to := Things.center(thing)
 	var from := Things.point_toward(effect.origin, to)
-	if from.distance_to(to) >= TOUCHING:
-		var away := (to - from).normalized()
-		if thing.get("holder") == effect.origin and effect.origin.has_method("held_way"):
-			away = effect.origin.held_way()  # out of its hand, the way it is looking
-		var velocity := away * PUSH_SPEED * mana / Things.weight_of(thing)
-		if effect.way != null:
-			velocity = effect.way.spin * velocity * effect.way.speed
-		if effect.negated:
-			velocity = -velocity
-		Things.impulse(thing, velocity)
-	var path: Array[Vector3] = [from, to]
+	if from.distance_to(to) < TOUCHING:
+		return Vector3.ZERO  # there is no direction to move it in
+	var along := (to - from).normalized()
+	if thing.get("holder") == effect.origin and effect.origin.has_method("held_way"):
+		along = effect.origin.held_way()  # out of its hand, the way it is looking
+	if effect.way != null:
+		along = (effect.way.spin * along).normalized()
+	if effect.negated:
+		along = -along
+	# Speeds squared stand for energy here, signed by which way along the line.
+	var going := moving.dot(along)
+	var squared := going * absf(going) + PUSH_SPEED * PUSH_SPEED * mana / Things.weight_of(thing)
+	var change := signf(squared) * sqrt(absf(squared)) - going
+	if effect.way != null:
+		change *= effect.way.speed
+	Things.impulse(thing, along * change)
+	return along * change
+
+
+## The line a shove is drawn along, the way it pushes.
+static func _push_path(effect: Effect, thing: Node3D) -> Array[Vector3]:
+	var to := Things.center(thing)
+	var path: Array[Vector3] = [Things.point_toward(effect.origin, to), to]
 	if effect.negated:
 		path.reverse()
 	return path

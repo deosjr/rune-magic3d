@@ -32,7 +32,7 @@ const PEDESTAL := Vector3(0.9, 1.0, 0.9)
 const SUN_HEIGHT := 4.6  ## Above the floor: the tilted rings clear a head, and the ceiling.
 ## How fast a ball on a ring goes round (rad/s, times its distance in m)
 ## when it is given an ordinary shove every beat. Measured, not derived.
-const SPEED_OF_A_SHOVE := 0.94
+const SPEED_OF_A_SHOVE := 0.77
 const SUN_RADIUS := 0.3
 const TABLET := Vector2(0.84, 0.5)
 const TABLET_TILT := deg_to_rad(-55.0)

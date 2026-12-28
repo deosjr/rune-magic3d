@@ -9,9 +9,10 @@ extends AnimatableBody3D
 ## shoved out of its brackets in the same moment; otherwise the door rattles
 ## and stays shut.
 ##
-## A door can be heavy: stone where the others are wood, or iron. It takes that much
-## more mana to swing as far, and it sits in a catch: a shove too weak to
-## swing it open in one go only rattles it, the harder the nearer it came.
+## A door can be heavy: stone where the others are wood, or iron. It takes
+## that much more mana to swing as far, and it sits in a catch: a shove with
+## less than about five sixths of its weight in mana only rattles it, the
+## harder the nearer it came.
 
 const Things := preload("res://magic/things.gd")
 
@@ -22,7 +23,7 @@ const MAX_ANGLE := deg_to_rad(100.0)
 const RESPONSE := 0.25  ## How much of a spell's shove turns into swing.
 const DAMPING := 2.5
 const TOP_SPEED := 8.0  ## However hard it is shoved, it swings no faster (rad/s).
-const CATCH := 2.8  ## How fast a shove has to set a heavy door swinging to get it out of its catch (rad/s).
+const CATCH := 3.04  ## How fast a shove has to set a heavy door swinging to get it out of its catch (rad/s): what five sixths of its weight in mana does, from straight in front.
 const STONE := Color(0.42, 0.42, 0.46)
 const IRON := Color(0.2, 0.21, 0.25)
 const IRON_WEIGHT := 10.0  ## From this weight up a door is iron.
