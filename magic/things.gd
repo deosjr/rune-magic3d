@@ -201,7 +201,7 @@ static func _seen_at(origin: Node3D, target: Node3D, bodies: Array[RID]) -> floa
 
 
 ## Whether a node is a slot that holds a spell, and not a thing.
-static func is_slot(node: Node3D) -> bool:
+static func is_slot(node: Node) -> bool:
 	return is_instance_valid(node) and node.has_method("inscribe")
 
 

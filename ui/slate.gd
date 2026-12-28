@@ -67,6 +67,8 @@ const READ_CELL := 62.0    ## A rune of a spell being read.
 const READ_ACROSS := 8     ## Runes per row of it.
 const LINE_BREAK := &"\n"  ## In what is being read: the next inscription starts here.
 const FLASH_TIME := 0.4
+const HEARD_TIME := 6.0  ## How long a spell you said stays up as it was heard (s).
+const HEARD_ABOVE := 112.0  ## How far above the ready spell it is shown.
 
 const IDLE_COLOR := Color(0.95, 0.9, 0.7)
 const DIM_COLOR := Color(0.95, 0.9, 0.7, 0.35)
@@ -79,6 +81,7 @@ const RING_SIZE := 7.0    ## Half the width of a ring's gem as drawn.
 const PRESET_PITCH := 22.0  ## From one ring to the next before a line of the book.
 
 var reserve: Node3D                ## The player's rings, shown as a row of gems with no numbers.
+var hearing: Node                  ## What hears spells said out loud, if anything does: see magic/hearing.gd.
 var known: Array[StringName] = []  ## Runes in the book, in the order they were named.
 var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
@@ -99,6 +102,11 @@ var _cast_color := IDLE_COLOR  ## Colour of the ready spell; changes briefly aft
 var _saying := -1          ## Which rune of the ready spell is being said; -1 when none is.
 var _rings := ""           ## What the rings looked like when last drawn.
 var _casts := 0
+var _heard: Array[StringName] = []  ## A spell said out loud, as heard: the runes, &"" for a sound that was none.
+var _heard_as := PackedStringArray()  ## Under each, the word it was heard as and how sure, once that is known.
+var _heard_color := IDLE_COLOR
+var _heard_note := ""  ## What is said beside it: that it is listening, or why it cannot.
+var _hears := 0
 
 
 func _ready() -> void:
@@ -249,6 +257,11 @@ func show_saying(index: int) -> void:
 
 func _process(_delta: float) -> void:
 	Voice.tick(_saying >= 0)
+	if is_instance_valid(hearing) and hearing.busy() and _heard_note == "listening":
+		var made_out: Array[StringName] = hearing.so_far()
+		if made_out != _heard:
+			_heard = made_out
+			queue_redraw()
 	if is_instance_valid(reserve):
 		var look := ""
 		for ring: int in reserve.COUNT:
@@ -256,6 +269,76 @@ func _process(_delta: float) -> void:
 		if look != _rings:
 			_rings = look
 			queue_redraw()
+
+
+## The words that can be said in a spell, each with what it stands for:
+## the names you give the runes in the book, and the names the book's
+## spells give things with let. A word is left out if the recogniser cannot
+## hear it; see Hearing.heard_as.
+func vocabulary() -> Dictionary:
+	var words := {}
+	if not is_instance_valid(hearing):
+		return words
+	for rune in known:
+		for word: String in hearing.heard_as(names[rune]):
+			if not words.has(word):
+				words[word] = rune
+	for slot in SLOTS:
+		for item: StringName in _cells[slot]:
+			if Runes.is_name(item):
+				for word: String in hearing.heard_as(Runes.name_of(item)):
+					if not words.has(word):
+						words[word] = item
+	return words
+
+
+## Shows that a spell is being listened for. The runes appear as they are
+## made out.
+func show_listening() -> void:
+	_hears += 1
+	_heard.clear()
+	_heard_as.clear()
+	_heard_color = Color.WHITE
+	_heard_note = "listening"
+	queue_redraw()
+
+
+## Shows that nothing can be heard, and why.
+func show_deaf() -> void:
+	_heard.clear()
+	_heard_as.clear()
+	_heard_color = FAIL_COLOR
+	_heard_note = "cannot hear: " + (hearing.why_not if hearing.why_not != "" else "not ready yet")
+	queue_redraw()
+	_forget_heard(3.0)
+
+
+## Shows a spell that was said as it was heard, each rune over the word it
+## was heard as and how sure the recogniser was (out of 100): lit if
+## something came of it, pale if nothing did, red if it fizzled or was not
+## cast.
+func show_heard(words: Array[Dictionary], ok: bool, acted: bool) -> void:
+	_heard.clear()
+	_heard_as.clear()
+	for word in words:
+		_heard.append(word["item"])
+		_heard_as.append("%s %d" % [word["word"], roundi(word["conf"] * 100.0)])
+	_heard_color = FAIL_COLOR if not ok else (LIT_COLOR if acted else NOTHING_COLOR)
+	_heard_note = "nothing heard" if words.is_empty() else ""
+	queue_redraw()
+	_forget_heard(HEARD_TIME)
+
+
+func _forget_heard(after: float) -> void:
+	_hears += 1
+	var ticket := _hears
+	await get_tree().create_timer(after).timeout
+	if ticket != _hears:
+		return
+	_heard.clear()
+	_heard_as.clear()
+	_heard_note = ""
+	queue_redraw()
 
 
 ## Lights the ready spell to show that it was cast: lit if something came
@@ -512,6 +595,7 @@ func _draw() -> void:
 		return
 
 	_draw_rings(Vector2(size.x / 2.0, size.y - BOTTOM_MARGIN - CELL - 26.0))
+	_draw_heard(font)
 
 	# The ready spell, and which of the eight it is.
 	var shown := mini(_cells[active].size(), CAP + 2)
@@ -530,6 +614,26 @@ func _draw() -> void:
 		var color := IDLE_COLOR if slot == active else DIM_COLOR
 		draw_string(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),
 				SLOT_KEYS[slot], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
+
+
+## A spell said out loud, as it was heard, above the ready spell: so the
+## two can be compared when it is the ready spell you said.
+func _draw_heard(font: Font) -> void:
+	if _open or (_heard.is_empty() and _heard_note == ""):
+		return
+	var top := size.y - BOTTOM_MARGIN - CELL - HEARD_ABOVE - CELL
+	var count := maxi(_heard.size(), 1)
+	var width := count * CELL + (count - 1) * GAP
+	var left := (size.x - width) / 2.0
+	for i in _heard.size():
+		var rect := Rect2(left + i * (CELL + GAP), top, CELL, CELL)
+		_draw_cell(_heard[i], rect, _heard_color, 3.0)
+		if i < _heard_as.size():
+			draw_string(font, rect.position + Vector2(-GAP / 2.0, CELL + 13.0), _heard_as[i],
+					HORIZONTAL_ALIGNMENT_CENTER, CELL + GAP, 12, Color(IDLE_COLOR, 0.75))
+	if _heard_note != "":
+		draw_string(font, Vector2(0.0, top - 8.0), _heard_note, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14,
+				_heard_color)
 
 
 ## The rings you have, as a row of gems centred on [param middle], as the
@@ -592,6 +696,14 @@ func _draw_runes(font: Font) -> void:
 		_draw_cell(known[i], Rect2(origin + Vector2(0.0, 1.0), Vector2(SMALL, SMALL)), color, 2.0)
 		draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0, 24.0),
 				Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM_COLOR)
+		# How the name is listened for when a spell is said out loud.
+		if is_instance_valid(hearing) and hearing.can_hear():
+			var words: PackedStringArray = hearing.heard_as(names[known[i]])
+			var note := "cannot be said: not a word the ear knows"
+			if not words.is_empty():
+				note = "" if words == PackedStringArray([names[known[i]].to_lower()]) else "heard as " + " or ".join(words)
+			draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0 + 90.0, 24.0),
+					note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FAIL_COLOR if words.is_empty() else DIM_COLOR)
 
 
 ## A written spell, large. Runes in the book have their given names under

@@ -43,6 +43,7 @@ const Voice := preload("res://magic/voice.gd")
 const Runes := preload("res://magic/runes.gd")
 const Reserve := preload("res://magic/reserve.gd")
 const Rings := preload("res://magic/rings.gd")
+const Hearing := preload("res://magic/hearing.gd")
 
 const SPEED := 5.0
 const JUMP_VELOCITY := 4.5
@@ -68,6 +69,7 @@ const FINGER_PITCH := 0.03  ## From one finger to the next (m).
 const CURL := -2.0        ## How far a curled finger is folded under (rad).
 const FINGERS := 4  ## On a hand.
 const FINGER_KEYS: Array[Key] = [KEY_Z, KEY_X, KEY_C, KEY_V]  ## One for each finger, as they lie in view from left to right.
+const TALK_KEY := KEY_R  ## Held while a spell is said into the microphone.
 
 var slate: Slate
 var rings: Rings      ## Your mana: a ring on each finger of the dominant hand, and places for four more on the other.
@@ -82,6 +84,10 @@ var _knock_moved := Vector3.ZERO  ## What that was when you last moved: the part
 var saying := -1           ## Which rune of the spell being spoken is being said; -1 when silent.
 var last_cast: Spell.Result  ## What came of the last spell spoken to its end.
 var said := PackedStringArray()  ## The names said so far in the spell being spoken, or the last one.
+var hearing: Hearing  ## What hears a spell you say yourself.
+var heard: Array[Dictionary] = []  ## The last spell you said, as it was heard: see Hearing.heard.
+var heard_right := 0  ## How many spells you said were heard as the ready spell is written,
+var heard_in_all := 0  ## and how many you said in all: for finding out how well names are told apart.
 
 var _speech := 0  ## Counts spells begun, so one broken off knows it was.
 var _look_point := Vector3.ZERO  ## Where the crosshair lands, if it lands on a thing.
@@ -102,6 +108,12 @@ func _ready() -> void:
 	add_child(rings)
 	slate.reserve = rings
 
+	hearing = Hearing.new()
+	hearing.name = "Hearing"
+	add_child(hearing)
+	hearing.heard.connect(_on_heard)
+	slate.hearing = hearing
+
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.4
 	capsule.height = 1.8
@@ -119,6 +131,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.physical_keycode == TALK_KEY and not event.pressed:
+		stop_listening()  # even with the book open: the key must not stick
 	if slate.is_open():
 		return  # the keyboard is busy writing spells
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -152,6 +166,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hand_keys.erase(key)
 		elif not event.pressed:
 			pass
+		elif key == TALK_KEY:
+			listen()
 		elif key == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		elif key >= KEY_1 and key <= KEY_8:
@@ -379,6 +395,58 @@ func break_off() -> void:
 	saying = -1
 	slate.show_saying(-1)
 	Voice.stop()
+
+
+## Starts listening for a spell you say yourself, for as long as the talk
+## key is held. What you say is the spell: the book's ready spell has no
+## part in it. Only the names of runes in the book are listened for, and the
+## names its spells give things with let.
+func listen() -> void:
+	break_off()
+	if not hearing.can_hear():
+		slate.show_deaf()
+		return
+	hearing.begin(slate.vocabulary())
+	slate.show_listening()
+
+
+## Stops listening. The spell is cast once the last of it has been made out.
+func stop_listening() -> void:
+	hearing.end()
+
+
+## Casts what was heard, with what your hands point at now. A sound that
+## was no rune's name spoils the spell, and nothing is cast.
+func _on_heard(words: Array[Dictionary]) -> void:
+	heard = words
+	var runes: Array[StringName] = []
+	for word in words:
+		runes.append(word["item"])
+	var outcome := ""
+	if runes.is_empty():
+		slate.show_heard(words, false, false)
+	elif &"" in runes:
+		outcome = "not cast, part of it was no rune"
+		slate.show_heard(words, false, false)
+	else:
+		last_cast = Spell.cast(runes, self, self)
+		outcome = "cast" if last_cast.ok() else "fizzled"
+		slate.show_heard(words, last_cast.ok(), _came_of(last_cast))
+	# For finding out how well names are told apart: say the ready spell
+	# and this keeps count of how often it was heard as written.
+	var line := PackedStringArray()
+	for word in words:
+		var item: StringName = word["item"]
+		var given: String = "?" if item == &"" else (slate.names[item] if slate.names.has(item) else Runes.name_of(item))
+		var as_word: String = "" if given.to_lower() == word["word"] else " (as %s)" % word["word"]
+		line.append("%s%s %d%%" % [given, as_word, roundi(word["conf"] * 100.0)])
+	if runes.is_empty():
+		print("Heard nothing.")
+		return
+	heard_in_all += 1
+	heard_right += int(runes == slate.spell())
+	print("Heard: %s. It was %s. As the ready spell is written: %s (%d of %d so far)" % [", ".join(line), outcome,
+			"yes" if runes == slate.spell() else "no", heard_right, heard_in_all])
 
 
 ## Readies another of the eight spells, breaking off one being said, and

@@ -1,0 +1,11 @@
+<Project Sdk="Godot.NET.Sdk/4.7.1">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>RoomPrototype</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Speech recognition, offline. Apache-2.0. Brings its native library for Windows, macOS and Linux. -->
+    <PackageReference Include="Vosk" Version="0.3.38" />
+  </ItemGroup>
+</Project>

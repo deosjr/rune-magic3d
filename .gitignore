@@ -1,1 +1,6 @@
 .godot/
+
+# The speech recogniser's model (about 70 MB) is fetched on each machine: see README.md.
+# The .gdignore beside it is kept, so that Godot does not try to import the model.
+voice/model/*
+!voice/model/.gdignore

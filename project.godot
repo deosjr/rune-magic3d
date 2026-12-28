@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.7")
 [audio]
 
 general/text_to_speech=true
+driver/enable_input=true
 
 [dotnet]
 

@@ -1,1 +1,130 @@
 # rune-magic3d
+
+A first-person puzzle game prototype in which magic is a programming language:
+spells are rows of runes, and the world is what runs them.
+
+## What you need
+
+| | |
+|---|---|
+| **Godot 4.7.1, .NET version** | The download called "Godot Engine - .NET" from [godotengine.org](https://godotengine.org/download). The game has not been tried with the standard version. |
+| **.NET 8 SDK** | Only for voice casting. |
+| **A microphone** | Only for voice casting. |
+
+The game itself needs nothing else: open the folder in Godot and press Play.
+Everything below is for casting spells by saying them (hold R).
+
+## Setting up voice casting
+
+Voice casting uses the [Vosk](https://alphacephei.com/vosk/) speech recogniser
+(Apache 2.0), offline. It comes in two parts, and neither is in this repository:
+
+- the library, which the .NET build downloads by itself the first time (about 25 MB, from nuget.org);
+- the model it listens with, which you fetch once per machine (a 40 MB download, about 70 MB unpacked).
+
+All commands are run from the repository's folder.
+
+### macOS
+
+1. Install the .NET 8 SDK, from [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/8.0) or with Homebrew:
+
+   ```bash
+   brew install dotnet@8
+   ```
+
+2. Fetch the model:
+
+   ```bash
+   curl -L -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+   unzip -q model.zip -d voice/model
+   rm model.zip
+   ```
+
+3. Open the project in Godot and press Play. Godot builds the C# part first; the first build needs the internet.
+4. macOS asks whether Godot may use the microphone. If you said no, switch it on under
+   System Settings → Privacy & Security → Microphone.
+
+Vosk's library covers both Apple silicon and Intel.
+
+### Windows
+
+1. Install the .NET 8 SDK, from [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/8.0) or with winget:
+
+   ```powershell
+   winget install Microsoft.DotNet.SDK.8
+   ```
+
+2. Fetch the model (PowerShell):
+
+   ```powershell
+   Invoke-WebRequest https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip -OutFile model.zip
+   Expand-Archive model.zip -DestinationPath voice\model
+   Remove-Item model.zip
+   ```
+
+3. Open the project in Godot and press Play. Godot builds the C# part first; the first build needs the internet.
+4. If nothing is heard, check Settings → Privacy & security → Microphone:
+   "Let desktop apps access your microphone" has to be on.
+
+64-bit Intel/AMD only: Vosk has no build for Windows on ARM.
+
+### Linux
+
+1. Install the .NET 8 SDK with your package manager, for example on Debian or Ubuntu:
+
+   ```bash
+   sudo apt install dotnet-sdk-8.0
+   ```
+
+2. Fetch the model:
+
+   ```bash
+   curl -L -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+   unzip -q model.zip -d voice/model
+   rm model.zip
+   ```
+
+3. Open the project in Godot and press Play. Godot builds the C# part first; the first build needs the internet.
+
+64-bit Intel/AMD only: Vosk has no build for Linux on ARM.
+
+### Checking that it worked
+
+The model should end up here, with these folders in it:
+
+```
+voice/model/vosk-model-small-en-us-0.15/
+    am/  conf/  graph/  ivector/  README
+```
+
+In the game, hold R: "listening" appears above the ready spell. If voice casting
+is not set up, it says why instead, and the same line is printed when the game starts:
+
+| It says | What is missing |
+|---|---|
+| `no model at res://voice/model/...` | The model is not where it should be (step 2). |
+| `the C# part has not been built` | The .NET SDK is missing, or this is the standard Godot and not the .NET version, or the game was started from the command line before it was ever built (see below). |
+| `listening`, but no runes ever appear | The microphone is not reaching the game: check the permission (step 4) and which input device the system uses. |
+
+### Running without the editor
+
+From the command line the C# part has to be built by hand, once and again after any change to a `.cs` file:
+
+```bash
+dotnet build "Room Prototype.csproj"
+```
+
+```bash
+godot --path .
+```
+
+## Checking changes
+
+A scripted playthrough walks every room and counts failed checks (about 20 seconds):
+
+```bash
+godot --headless --fixed-fps 60 --path . -s res://tests/playtest.gd
+```
+
+It tries voice casting too where that is set up, with a system voice standing in
+for yours on a Mac, and skips it where it is not.

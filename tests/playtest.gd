@@ -1332,6 +1332,7 @@ func _run() -> void:
 		Voice._lengths.erase(Voice._key(learned))
 	Voice._leads.erase(Voice._key(Voice.PROBE))
 	check("and the rune takes its name back", slate.rename(&"negate", "nu"))
+	await said_yourself()
 	spell("shu beh")
 	await frames(30)
 
@@ -3650,3 +3651,75 @@ func _run() -> void:
 
 	print("FAILURES: %d" % failures)
 	quit(failures)
+
+
+## Casting by saying a spell into the microphone. What the recogniser makes
+## of a voice is only tried where it has been built, and with a voice of the
+## machine's own standing in for yours where there is one (a Mac).
+func said_yourself() -> void:
+	print("Saying a spell yourself")
+	var hearing: Node = player.hearing
+	spell("ku shu em")
+	var before: Spell.Result = player.last_cast
+	var whole: Array[Dictionary] = []
+	for rune: StringName in [Runes.QUOTE, Runes.PUSH, Runes.CASTER]:
+		whole.append({"word": slate.names[rune].to_lower(), "item": rune, "conf": 1.0, "start": 0.0, "end": 0.0})
+	var spoiled := whole.duplicate()
+	spoiled.insert(1, {"word": "[unk]", "item": &"", "conf": 1.0, "start": 0.0, "end": 0.0})
+	player._on_heard(spoiled)
+	check("a spell with a sound in it that was no rune is not cast",
+			player.last_cast == before and slate._heard == [Runes.QUOTE, &"", Runes.PUSH, Runes.CASTER]
+			and player.heard_in_all == 1 and player.heard_right == 0)
+	player._on_heard(whole)
+	check("a spell heard whole is cast as it was heard, and shown over the words it was heard as",
+			player.last_cast != before and player.last_cast.ok() and not player.last_cast.acted
+			and slate._heard == [Runes.QUOTE, Runes.PUSH, Runes.CASTER]
+			and Array(slate._heard_as) == ["ku 100", "shu 100", "em 100"])
+	check("and counted as heard the way the ready spell is written", player.heard_in_all == 2 and player.heard_right == 1)
+	var none: Array[Dictionary] = []
+	player._on_heard(none)
+	check("nothing heard is nothing cast, and not counted", slate._heard_note == "nothing heard" and player.heard_in_all == 2)
+	if not hearing.can_hear():
+		await hold(player.TALK_KEY, true)
+		check("where nothing can be heard the talk key says why",
+				not hearing.listening and slate._heard_note.begins_with("cannot hear"))
+		await hold(player.TALK_KEY, false)
+		print("  (the recogniser is not here, so hearing a voice was not tried: %s)" % hearing.why_not)
+		return
+	var words: Dictionary = slate.vocabulary()
+	check("the names of the runes in the book are what is listened for, or words that sound like them",
+			words.get("shu") == Runes.PUSH and words.get("ku") == Runes.QUOTE and words.get("bear") == Runes.THIS
+			and not words.has("beh") and Array(hearing.heard_as("beh")) == ["bear", "bay", "bet"])
+	check("a name that is no word the recogniser knows cannot be said", hearing.heard_as("zzyzx").is_empty())
+	await hold(player.TALK_KEY, true)
+	check("holding the talk key listens", hearing.listening and slate._heard_note == "listening")
+	var recorded := OS.get_cache_dir().path_join("rune_said.wav")
+	if OS.get_name() == "macOS":
+		OS.execute("say", ["-v", "Samantha", "-o", recorded, "--data-format=LEI16@16000", "ku shu em"])
+		var bytes := FileAccess.get_file_as_bytes(recorded)
+		var at := 12
+		while at + 8 <= bytes.size():  # find the sound in the file
+			var size := bytes.decode_u32(at + 4)
+			if bytes.slice(at, at + 4).get_string_from_ascii() == "data":
+				hearing.hear_pcm(bytes.slice(at + 8, at + 8 + size))
+				break
+			at += 8 + size + (size & 1)
+		DirAccess.remove_absolute(recorded)
+	before = player.last_cast
+	await hold(player.TALK_KEY, false)
+	check("letting it go stops listening", not hearing.listening and hearing.busy())
+	var waited := 0
+	while hearing.busy() and waited < 600:
+		await physics_frame
+		waited += 1
+	check("and what was said is made out soon after", not hearing.busy())
+	if OS.get_name() == "macOS":
+		var said_runes: Array[StringName] = []
+		for word in player.heard:
+			said_runes.append(word["item"])
+		print("    heard: ", said_runes, " as ", Array(slate._heard_as))
+		check("a voice saying ku shu em is heard as that, and it is cast",
+				said_runes == [Runes.QUOTE, Runes.PUSH, Runes.CASTER] and player.last_cast != before
+				and player.last_cast.ok())
+	else:
+		check("with nothing said, nothing is cast", player.last_cast == before)
