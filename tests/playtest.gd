@@ -298,7 +298,7 @@ func _run() -> void:
 			marks += 1
 	check("its spell names the four planets by marks, one of them twice",
 			marks == 5 and Runes.marked(tablet.runes[5]) == inner
-			and Runes.marked(tablet.runes[17]) == third_slot)
+			and Runes.marked(tablet.runes[19]) == third_slot)
 	check("it gives one round a name and ends by casting it",
 			tablet.runes[0] == &"let" and Runes.is_name(tablet.runes[1])
 			and tablet.runes[-2] == &"cast" and tablet.runes[-1] == tablet.runes[1])
@@ -347,12 +347,12 @@ func _run() -> void:
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	check("you start facing the orrery", player.indicated() == orrery)
 	var r = Spell.cast(runes("rit beh ku shu beh"), player, player)
-	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 24)
-	check("it has a gemstone, and its moon's planet is cast on the orrery's mana",
-			orrery.get_node("Reserve").gem and Array(tablet.runes.slice(16, 19))
-			== [&"cast", Runes.mark(third_slot), &"origin"])
+	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 25)
+	check("it has a gemstone, and its own gem is tapped for casting its moon's planet",
+			orrery.get_node("Reserve").gem and Array(tablet.runes.slice(16, 20))
+			== [&"tap", &"origin", &"cast", Runes.mark(third_slot)])
 	player.read()
-	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 24)
+	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 25)
 	for pressed in [true, false]:
 		var any_key := InputEventKey.new()
 		any_key.physical_keycode = KEY_Q
@@ -387,29 +387,29 @@ func _run() -> void:
 	check("set off again, a second copy of its spell shares the gem and it turns no faster",
 			again > slow * 0.7 and again < slow * 1.3 and gem.feeding() == 2)
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("zu beh"), player, player)
 	check("cast this at the orrery itself fizzles: a thing is not a spell",
 			r.fizzled and gem.feeding() == 2)
 	await look_at_point(tablet.global_position)
 	check("aimed at its tablet, what you indicate is the inscription, and it brightens",
 			player.indicated() == tablet and player.target == orrery and tablet._aimed)
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("tap em zu beh"), player, player)
 	await frames(30)
-	check("a copy told to draw on you goes on for a beat's worth of runes and ends: no ring of yours keeps it going",
-			not r.running and r.ran_dry and r.ok())
+	check("a copy cast with your rings tapped for it is your spell, not the orrery's: with no ring to keep it, it ends with its first beat",
+			not r.running and r.ran_dry and r.ok() and gem.feeding() == 2)
 	for finger in 4:
 		flow(finger, true)
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("tap em zu beh"), player, player)
 	was = [third.angle()]
 	await frames(120)
 	var driven: float = third.angle() - was[0]
 	var mine = r
 	check("with the other hand's fingers out, their rings are its own and it goes on",
-			mine.running and rings.busy(4) and rings.busy(7))
+			mine.running and rings.busy(4) and rings.busy(7) and gem.feeding() == 2)
 	await snuff()
 	was = [third.angle()]
 	await frames(120)
-	print("    with a copy drawing on you: %.2f rad; after your rings are snuffed: %.2f rad"
+	print("    with a copy that taps your rings: %.2f rad; after your rings are snuffed: %.2f rad"
 			% [driven, third.angle() - was[0]])
 	check("it makes the orrery turn faster, until your rings are snuffed",
 			driven > slow * 1.2 and not mine.running and mine.stopped and mine.ok()
@@ -544,7 +544,7 @@ func _run() -> void:
 			and slate.unlock("unk") and slate.unlock("begin")
 			and slate.unlock("end") and slate.unlock("let") and slate.unlock("way")
 			and slate.unlock("stop") and slate.unlock("when") and slate.unlock("all")
-			and slate.unlock("that")
+			and slate.unlock("that") and slate.unlock("tap") and slate.unlock("glow")
 			and slate.known.size() == Runes.ALL.size())
 	spell("let loop ku begin shu beh zu loop end zu loop")
 	check("a word that let introduces is a name of your own",
@@ -928,20 +928,7 @@ func _run() -> void:
 			r.ok() and pulses(r) == 0 and r.ran_dry and r.spent == 0.0)
 	r = Spell.cast(runes("let again ku zu again zu again"), player, door2)
 	check("and nothing keeps a loop from it going past its first beat", not r.running and r.ran_dry and r.ok())
-	strength(1)
-	r = Spell.cast(runes("zu ku shu em em"), player, player)
-	check("cast can be told what to draw on", r.ok() and pulses(r) == 1)
-	strength(2)
-	r = Spell.cast(runes("begin zu ku shu em em shu em end"), player, player)
-	check("in the middle of a spell as well as at its end", r.ok() and pulses(r) == 2)
-	strength(1)
-	r = Spell.cast(runes("zu ku zu ku shu em em"), player, player)
-	check("a quoted cast keeps what it draws on", r.ok() and pulses(r) == 1)
 	await look_at_point(door2.magic_center())
-	strength(1)
-	r = Spell.cast(runes("zu ku shu em beh"), player, player)
-	check("told to draw on a thing with no reserve, a shove comes to nothing",
-			r.ok() and pulses(r) == 0 and r.ran_dry and rings.levels[0] == 1.0)
 	r = Spell.cast(runes("stop beh"), player, player)
 	check("stopping a thing with no reserve fizzles", r.fizzled)
 	var gem2 = statue2.get_node("Reserve")
@@ -957,6 +944,74 @@ func _run() -> void:
 	r = Spell.cast(runes("shu mu"), player, statue2)
 	check("a gem that is part full gives what it has", r.ok() and r.spent > 2.9 and r.spent < 3.6)
 	await frames(30)
+
+	print("  Tap")
+	# Aimed at yourself a shove changes nothing, so what it had can be counted.
+	await teleport(room(2) + Vector3(0.0, 1.0, -2.5))
+	await look_at_point(statue2.magic_center())
+	check("the statue can be pointed at from out of its gaze", player.indicated() == statue2
+			and statue2.indicated() != player)
+	strength(1)
+	r = Spell.cast(runes("tap beh shu em"), player, player)
+	var taps: Array = r.shown.filter(func(what): return what.has("tap"))
+	check("tap adds a thing's gem to what you shove with: one finger and the statue's eight",
+			r.ok() and r.spent == 9.0 and gem2.level == 0.0 and rings.levels[0] == 0.0)
+	check("the gem that gave shows it, and how much", taps.size() == 1 and taps[0]["drawn"] == 8.0
+			and taps[0]["tap"][0].distance_to(gem2.global_position) < 0.01)
+	check("tapping ends nothing: the statue's trigger is still on it",
+			statue2.get_meta(Spell.WATCHING, 0) == 1 and gem2.feeding() == 1)
+	r = Spell.cast(runes("tap beh shu em"), player, player)
+	check("tapped again at once, there is nothing in it yet", r.ok() and r.ran_dry and r.spent == 0.0)
+	await frames(20)
+	check("a beat later the gem is full again", gem2.level == gem2.limit)
+	strength(2)
+	r = Spell.cast(runes("tap beh shu em shu em"), player, player)
+	check("tap covers the one expression after it: the second shove has only its share of your fingers",
+			r.ok() and shares(r) == [9.0, 1.0])
+	await frames(20)
+	strength(2)
+	r = Spell.cast(runes("tap beh begin shu em shu em end"), player, player)
+	check("with begin it covers several, and each reserve is shared over them", r.ok() and shares(r) == [5.0, 5.0])
+	await frames(20)
+	strength(1)
+	r = Spell.cast(runes("nu tap beh shu em"), player, player)
+	check("what tap gives back is the shove, to be negated like any other", r.ok() and r.spent == 9.0)
+	await frames(20)
+	strength(1)
+	r = Spell.cast(runes("zu ku tap beh shu em"), player, player)
+	check("a tap can be quoted and cast", r.ok() and r.spent == 9.0)
+	await frames(20)
+	await look_at_point(writing(statue2))
+	strength(1)
+	r = Spell.cast(runes("tap beh shu em"), player, player)
+	check("pointed at an inscription, it is the gem of the thing that inscription is on",
+			player.indicated() == statue2.get_node("Inscription") and r.ok() and r.spent == 9.0)
+	await frames(20)
+	strength(3)
+	r = Spell.cast(runes("tap em shu em"), player, player)
+	check("tapping your own rings adds nothing: they pay already", r.ok() and r.spent == 3.0)
+	await look_at_point(door2.magic_center())
+	strength(1)
+	r = Spell.cast(runes("tap beh shu em"), player, player)
+	check("a thing with no reserve adds nothing either, and that is no fizzle",
+			player.indicated() == door2 and r.ok() and r.spent == 1.0)
+	r = Spell.cast(runes("tap ku em shu em"), player, player)
+	check("a spell has no reserve to tap: that fizzles", r.fizzled)
+	r = Spell.cast(runes("tap beh"), player, player)
+	check("tap with nothing to do fizzles", r.fizzled)
+	await frames(20)
+	var two_statues: Array[Node3D] = [statue1, statue2]
+	var tap_both: Array[StringName] = [Runes.TAP, Runes.mark_all(two_statues), Runes.PUSH, Runes.CASTER]
+	strength(1)
+	r = Spell.cast(tap_both, player, player)
+	taps = r.shown.filter(func(what): return what.has("tap"))
+	check("a set of things is tapped all at once: two statues' gems and your finger make seventeen",
+			r.ok() and r.spent == 17.0 and taps.size() == 2)
+	r = Spell.cast(runes("zu beh em"), player, player)
+	check("cast no longer takes a thing to draw on: what follows it is a clause of its own",
+			r.fizzled and r.shown.size() == 1 and r.shown[0].get("flash") == door2)
+	await frames(30)
+	rest()
 
 	print("  A trigger of your own")
 	await look_at_point(Vector3(4.0, 3.0, 5.9))  # bare wall
@@ -1398,14 +1453,14 @@ func _run() -> void:
 	check("with its gem empty, its spell goes through and its shove comes to nothing, without a fizzle",
 			not r.running and r.ok() and r.ran_dry and not on_ledge(low))
 	rest()
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("tap em zu beh"), player, player)
 	await frames(150)
-	check("told to draw on you instead, one finger's worth does not lift you",
+	check("with your rings tapped for it, one finger's worth does not lift you",
 			r.ok() and not r.running and r.spent == 1.0 and not on_ledge(low))
 	await teleport(room(7) + under)
 	await look_at_point(chest(statue7))
 	strength(8)
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("tap em zu beh"), player, player)
 	await frames(150)
 	check("with the little finger out, eight, it brings you up as its own gem would",
 			r.ok() and not r.running and r.spent == 8.0 and on_ledge(low))
@@ -1414,12 +1469,12 @@ func _run() -> void:
 	await teleport(room(7) + under)
 	await look_at_point(chest(statue7))
 	strength(15)
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("tap em zu beh"), player, player)
 	peak = 0.0
 	for i in 150:
 		await physics_frame
 		peak = maxf(peak, player.global_position.y)
-	print("    the statue's pull drawn on all four counting fingers, fifteen: feet reach %.2f m%s"
+	print("    the statue's pull, its own gem empty, on all four counting fingers, fifteen: feet reach %.2f m%s"
 			% [peak - 0.9, capped(peak)])
 	rest()
 	gem7.refill = gem7.limit / gem7.FILL_TIME
@@ -1598,7 +1653,7 @@ func _run() -> void:
 	print("The way back")
 	for wing_name in ["Lessons", "Puzzles", "Workshop", "Workshop II"]:
 		var wing: Node3D = main.get_node(wing_name)
-		var last: int = {"Lessons": 15, "Puzzles": 5, "Workshop": 5, "Workshop II": 2}[wing_name]
+		var last: int = {"Lessons": 15, "Puzzles": 5, "Workshop": 6, "Workshop II": 2}[wing_name]
 		var gate = wing.get_node("Room%dGate" % last)
 		var out: Vector3 = wing.to_global(Vector3(0.0, 1.0, ROOM / 2.0 + 2.5))
 		var end_room: Vector3 = wing.to_global(Vector3(0.0, 1.0, -(last - 1) * ROOM))
@@ -1839,17 +1894,17 @@ func _run() -> void:
 			print("    drawn to the pen from %s%s: feet reach %.2f m, upper statue %.2f m away at nearest (inscribe reaches %.1f)"
 					% [spot, ", jumping first" if jump else "", peak - 0.9, nearest, Spell.INSCRIBE_RANGE])
 	check("the pen carries the spell that draws its caster in", Array(p4_pen_insc.runes) == draw_caster)
-	# The same way round with the pen's pull paid for by your own rings, all
-	# four counting fingers out. Measured, not checked.
+	# The same way round with your own rings tapped for the pen's pull on top
+	# of its gem, all four counting fingers out. Measured, not checked.
 	await teleport(puzzle(4, Vector3(-1.4, 1.0, -0.5)))
 	await look_at_point(writing(p4_pen))
 	strength(15)
-	r = Spell.cast(runes("zu beh em"), player, player)
+	r = Spell.cast(runes("tap em zu beh"), player, player)
 	peak = 0.0
 	for i in 200:
 		await physics_frame
 		peak = maxf(peak, player.global_position.y)
-	print("    drawn to the pen on fifteen of your own: feet reach %.2f m%s, ending %s the pier"
+	print("    drawn to the pen on its gem and fifteen of your own: feet reach %.2f m%s, ending %s the pier"
 			% [peak - 0.9, capped(peak), "on" if on_ledge(pen_high) else "below"])
 	rest()
 	await teleport(puzzle(4, Vector3(2.5, 1.0, 4.5)))
@@ -3042,6 +3097,124 @@ func _run() -> void:
 	r = Spell.cast(runes("shu beh"), player, player)
 	await frames(90)
 	check("the door of the fourth workshop room opens", shop.get_node("Room4Door").is_open())
+
+	print("Workshop, fifth room: braziers")
+	var br_at := func(local: Vector3) -> Vector3:
+		return shop.to_global(Vector3(0.0, 0.0, -4.0 * ROOM) + local)
+	var braziers: Array = [1, 2, 3, 4, 5, 6].map(func(n): return shop.get_node("Room5Brazier%d" % n))
+	var br_gems: Array = braziers.map(func(b): return b.get_node("Reserve"))
+	var br_door = shop.get_node("Room5Door")
+	var br_spot: Vector3 = br_at.call(Vector3(1.36, 1.0, 1.18))  # the one patch of floor with every brazier in view
+	var br_example: Array[Node3D] = [braziers[0]]
+	var br_lit := func() -> float:  # the dimmest of the six
+		var dimmest := 1.0
+		for b in braziers:
+			dimmest = minf(dimmest, b.brightness)
+		return dimmest
+	var br_full := func() -> float:  # the emptiest gem
+		var emptiest := INF
+		for g in br_gems:
+			emptiest = minf(emptiest, g.level)
+		return emptiest
+	free_hands()
+	rest()
+	var br_spell: Array = Array(braziers[0].get_node("Inscription").runes)
+	check("six braziers, each carved with a spell that gives its own flame light round after round",
+			br_spell.size() == 11 and br_spell[0] == &"let" and Array(br_spell.slice(4, 6)) == [&"glow", &"origin"]
+			and braziers[0].get_node("Inscription").sealed)
+	print("    dimmest flame %.2f, emptiest gem %.2f of %.0f" % [br_lit.call(), br_full.call(), br_gems[0].limit])
+	check("all six burn bright, each kept going by its gem, and the gems are nearly full all the while",
+			br_lit.call() > 0.9 and br_full.call() > 7.5 and br_gems.all(func(g): return g.feeding() == 1))
+	check("the door is iron and weighs fifty", br_door.weight == 50.0)
+	await teleport(br_at.call(Vector3(0.0, 1.0, 5.0)))
+	var br_seen: int = Things.all_like(br_example, player).size()
+	print("    braziers in view from the entrance: %d" % br_seen)
+	check("from the entrance the pillars hide most of them", br_seen < 4)
+	var br_most := 0
+	for spot in [Vector3(-3.0, 1.0, 0.2), Vector3(3.0, 1.0, -3.0), Vector3(0.0, 1.0, -4.0), Vector3(0.5, 1.0, 3.5),
+			Vector3(-2.5, 1.0, -2.0), Vector3(2.5, 1.0, 3.5)]:
+		player.global_position = br_at.call(spot)
+		br_most = maxi(br_most, Things.all_like(br_example, player).size())
+	check("from six other places about the room at most five are in view", br_most < 6)
+	await teleport(br_spot)
+	check("from one patch of floor all six are", Things.all_like(br_example, player).size() == 6)
+	await look_at_point(braziers[4].magic_center())
+	check("a brazier can be pointed at from there", player.indicated() == braziers[4])
+	player.read()
+	check("and its spell read", slate._reading.size() == 11)
+	slate._reading.clear()
+	slate.queue_redraw()
+	strength(4)
+	r = Spell.cast(runes("glow beh"), player, player)
+	print("    glow with four at a brazier used %.2f; your rings then held %.2f" % [r.spent, rings.levels[2]])
+	check("glow offers a thing mana to burn: it uses a little, and the rest comes back to your rings",
+			r.ok() and absf(r.spent - 0.2) < 0.001 and absf(rings.levels[2] - 3.8) < 0.001)
+	r = Spell.cast(runes("nu glow beh"), player, player)
+	check("a light has no direction to reverse: negated, it fizzles", r.fizzled)
+	await look_at_point(br_door.magic_center())
+	check("the door is in view from that patch too", player.indicated() == br_door)
+	strength(4)
+	r = Spell.cast(runes("glow beh"), player, player)
+	check("glow at a thing that cannot burn uses nothing, and all of it comes back",
+			r.ok() and r.spent == 0.0 and not r.did and rings.levels[2] == 4.0)
+	for finger in 4:
+		flow(finger, true)
+	strength(15)
+	spell("shu beh")
+	await say_at(br_door.magic_center())
+	await frames(60)
+	check("every finger of both hands, nineteen, only rattles it",
+			absf(player.last_cast.spent - 19.0) < 0.001 and not br_door.is_open() and br_door.rotation.y == 0.0)
+	rest()
+	# From the wrong place: the door in view, but not every brazier.
+	var br_wrong: Vector3 = br_at.call(Vector3(0.0, 1.0, -3.6))
+	await teleport(br_wrong)
+	var br_some: Array = Things.all_like(br_example, player)
+	await look_at_point(br_door.magic_center())
+	await press(KEY_Q)
+	check("the other hand is fixed on the door", player.locks[player.THAT_HAND] == br_door)
+	await look_at_point(br_some[0].magic_center())
+	check("and this is a brazier", Things.host_of(player.indicated()) == br_some[0])
+	spell("tap all beh shu that")
+	check("tap all this, shove that: five runes", not slate.misspelled() and slate.spell().size() == 5)
+	await say_at(br_some[0].magic_center())
+	var br_taps: Array = player.last_cast.shown.filter(func(what): return what.has("tap"))
+	print("    from near the door %d braziers are in view; tapping them gave the shove %.1f" % [br_some.size(), player.last_cast.spent])
+	check("from a place with only some of them in view, only those are tapped",
+			br_some.size() < 6 and br_taps.size() == br_some.size() and player.last_cast.ok())
+	await frames(60)
+	check("and the door only rattles", not br_door.is_open() and br_door.rotation.y == 0.0)
+	check("the tapped braziers have gone out, the others burn on",
+			br_some.all(func(b): return b.brightness < 0.3)
+			and braziers.filter(func(b): return not b in br_some).all(func(b): return b.brightness > 0.9))
+	await frames(300)
+	print("    five seconds on, the dimmest is at %.2f and its gem at %.2f" % [br_lit.call(), br_full.call()])
+	check("five seconds on they are coming back, and not yet bright", br_lit.call() > 0.3 and br_lit.call() < 0.9)
+	await frames(900)
+	check("twenty seconds on they burn as before, gems full", br_lit.call() > 0.9 and br_full.call() > 7.5)
+	free_hands()
+	# From the patch where all six are in view.
+	await teleport(br_spot)
+	await look_at_point(br_door.magic_center())
+	await press(KEY_Q)
+	await look_at_point(braziers[4].magic_center())
+	check("from the patch: that is the door, this a brazier",
+			player.indicated_other() == br_door and player.indicated() == braziers[4])
+	rest()
+	await say_at(braziers[4].magic_center())
+	br_taps = player.last_cast.shown.filter(func(what): return what.has("tap"))
+	print("    six braziers and one finger gave the shove %.1f" % player.last_cast.spent)
+	check("with one finger out, all six gems are tapped for the one shove",
+			player.last_cast.ok() and br_taps.size() == 6 and player.last_cast.spent > 45.0
+			and shares(player.last_cast).size() == 1)
+	await frames(40)
+	check("every light in the room goes out", braziers.all(func(b): return b.brightness < 0.3))
+	await frames(60)
+	check("and the iron door swings open", br_door.is_open())
+	check("tapping ended nothing: each brazier's spell is still going", br_gems.all(func(g): return g.feeding() == 1))
+	await frames(1200)
+	check("in time the lights are back", br_lit.call() > 0.9)
+	free_hands()
 
 	print("FAILURES: %d" % failures)
 	quit(failures)

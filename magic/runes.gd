@@ -42,9 +42,11 @@ const WAY := &"way"
 const STOP := &"stop"
 const WHEN := &"when"
 const EVERY := &"every"  ## The rune the player calls ALL; ALL below is the list of runes.
+const TAP := &"tap"
+const GLOW := &"glow"
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW]
 
 const MARK_PREFIX := "@"
 const NAME_PREFIX := "$"
@@ -230,6 +232,32 @@ const DEFS := {
 					Vector2(0.26, 0.14)],
 			[Vector2(0.26, 0.54), Vector2(0.42, 0.7), Vector2(0.26, 0.86), Vector2(0.1, 0.7),
 					Vector2(0.26, 0.54)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Tap takes things and then an expression: while that is evaluated, the
+	# reserves of those things pay for its acts too. TAP is the word the
+	# user wrote for it. Its glyph is a gem with a drop running out of it.
+	TAP: {
+		"name": "TAP",
+		"arity": 2,
+		"strokes": [
+			[Vector2(0.24, 0.12), Vector2(0.42, 0.34), Vector2(0.24, 0.56), Vector2(0.06, 0.34),
+					Vector2(0.24, 0.12)],
+			[Vector2(0.24, 0.56), Vector2(0.24, 0.88)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
+	# Glow gives a thing light, as much as the mana it is offered. Its name
+	# is a placeholder until the user invents a word. Its glyph is a flame.
+	GLOW: {
+		"name": "GLOW",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.26, 0.1), Vector2(0.44, 0.5), Vector2(0.4, 0.78), Vector2(0.26, 0.9),
+					Vector2(0.12, 0.78), Vector2(0.08, 0.5), Vector2(0.26, 0.1)],
+			[Vector2(0.26, 0.5), Vector2(0.26, 0.78)],
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},

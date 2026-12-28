@@ -9,7 +9,7 @@ extends AnimatableBody3D
 ## shoved out of its brackets in the same moment; otherwise the door rattles
 ## and stays shut.
 ##
-## A door can be heavy: stone where the others are wood. It takes that much
+## A door can be heavy: stone where the others are wood, or iron. It takes that much
 ## more mana to swing as far, and it sits in a catch: a shove too weak to
 ## swing it open in one go only rattles it, the harder the nearer it came.
 
@@ -24,6 +24,8 @@ const DAMPING := 2.5
 const TOP_SPEED := 8.0  ## However hard it is shoved, it swings no faster (rad/s).
 const CATCH := 2.8  ## How fast a shove has to set a heavy door swinging to get it out of its catch (rad/s).
 const STONE := Color(0.42, 0.42, 0.46)
+const IRON := Color(0.2, 0.21, 0.25)
+const IRON_WEIGHT := 10.0  ## From this weight up a door is iron.
 
 const RATTLE_TIME := 0.3   ## How long a barred door shakes when shoved (s).
 const RATTLE := deg_to_rad(4.0)
@@ -53,7 +55,11 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.5, 0.3, 0.15) if weight <= 1.0 else STONE  # a heavy one is stone
+	# A heavy one is stone, a very heavy one iron.
+	material.albedo_color = Color(0.5, 0.3, 0.15) if weight <= 1.0 else (STONE if weight < IRON_WEIGHT else IRON)
+	if weight >= IRON_WEIGHT:
+		material.metallic = 0.7
+		material.roughness = 0.45
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box
 	mesh.material_override = material

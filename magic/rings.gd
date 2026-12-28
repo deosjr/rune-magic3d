@@ -142,6 +142,15 @@ func draw(id: int, kin := 0) -> float:
 	return total
 
 
+## Takes back mana that was drawn and not used, into the rings held out.
+func put(mana: float) -> void:
+	for ring in COUNT:
+		if out[ring] and mana > 0.0:
+			var room := SIZES[ring] - levels[ring]
+			levels[ring] += minf(room, mana)
+			mana -= minf(room, mana)
+
+
 ## Empties every ring and ends every spell they were keeping going.
 func snuff() -> void:
 	snuffed += 1

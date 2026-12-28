@@ -23,7 +23,7 @@ extends RefCounted
 ## bound for as long as the body is running, however deep, so a quoted spell
 ## can cast itself by the name it was given: that is the loop.
 ##
-## Mana pays for acts, and the only act that costs is a shove. A spell
+## Mana pays for acts, and the acts that cost are a shove and a light. A spell
 ## draws on one reserve at a time: by default the gem, or the rings, of the
 ## thing it is cast from. It does not ask for an amount. It takes all the
 ## reserve has and shares that evenly over everything it shoves, so the
@@ -32,6 +32,13 @@ extends RefCounted
 ## gets moves a thing the faster the lighter that thing is. With nothing to
 ## draw on a shove does nothing at all. That is no fizzle, and the rest of
 ## the spell goes on: evaluating, casting, writing and stopping are free.
+##
+## An act takes what it can use. A shove can use anything it gets. A light
+## cannot: glow offers a thing its share to give light with, the thing is
+## as bright as what it was offered and keeps only a little of it, and the
+## rest goes back to the reserves it came from. So a gem that keeps a light
+## going stays nearly full, the light is as bright as that gem is full, and
+## emptying the gem puts the light out until it has filled again.
 ##
 ## Time comes from a budget. A spell may evaluate so many runes in a beat,
 ## quoted ones not counted until they are cast. When it has used them up it
@@ -51,13 +58,20 @@ extends RefCounted
 ## its first beat, a charge that is spent ends it, and rings keep it going
 ## only while its finger is held out.
 ##
-## Two runes can take one more argument or leave it out. Cast can be told
-## what to draw on: if what comes right after its spell names a thing (this,
-## caster, origin, a mark), that thing's reserve pays for the spell being
-## cast. A shove can be told which way to go: if what comes right after its
-## thing is a way (the way rune, or a captured way), it goes that way
-## instead of straight away. It is decided by that next rune alone, and a
-## name there is always taken as the argument.
+## Tap adds reserves to draw on. It takes things and then an expression,
+## and while that expression is evaluated the reserves of those things pay
+## for its acts as well, on top of the reserve already in use: a statue's
+## gem, a set of gems, the caster's rings. Every reserve an act draws on
+## shares what it has over the acts that draw on it, and an act gets the sum
+## of its shares. Tapping takes mana and ends nothing: what the tapped
+## reserve was keeping going goes on, with nothing to shove with until the
+## reserve has filled again. A thing with no reserve adds nothing.
+##
+## One rune can take one more argument or leave it out. A shove can be told
+## which way to go: if what comes right after its thing is a way (the way
+## rune, or a captured way), it goes that way instead of straight away. It
+## is decided by that next rune alone, and a name there is always taken as
+## the argument.
 ##
 ## A way is how something is moving, measured against "straight away from
 ## the origin": a turn and a speed. Given to a shove it turns and scales the
@@ -138,7 +152,6 @@ const SHOWN_KEPT := 256        ## How much of what a cast did is kept in its res
 const STILL := 0.2             ## Slower than this (m/s), a thing has no way to capture.
 const WATCHING := &"triggers"  ## On a thing: how many triggers are left on it.
 
-enum { A_THING, A_WAY }  ## The kinds of argument a rune can take or leave out.
 
 
 ## A spell held back from being evaluated.
@@ -163,6 +176,7 @@ class Effect:
 	var verb: StringName
 	var things: Array[Node3D] = []  ## What it acts on, in this order. None: it does nothing.
 	var origin: Node3D
+	var reserves: Array = []  ## What pays for it: the reserve in use when it was made, and those tapped.
 	var spell: Array[StringName] = []  ## What inscribe will write.
 	var way: Way    ## The way a shove was told to go, if it was told.
 	var negated := false  ## Whether the shove is reversed: toward the origin.
@@ -191,10 +205,12 @@ class Process:
 	var id := 0
 	var owner: Node3D  ## The thing it was cast from.
 	var reserve: Node3D  ## What it is drawing mana from at the moment.
+	var keeper: Node3D   ## What keeps it going if it lasts: the reserve of the thing whose spell it is, whatever it is in the middle of casting.
 	var kin := 0         ## The trigger it was set off by, if any: what that one's reserve keeps for it is this one's too.
 	var fed_by := {}     ## Every reserve it has drawn on or been kept going by -> how often that had been snuffed then.
 	var lasting := {}    ## The reserves that are keeping it going.
-	var pending: Array[Array] = []  ## Shoves held back to be shared out: the effect, the thing and the reserve of each.
+	var taps: Array = []  ## Reserves tapped for what is being evaluated now, on top of the one in use.
+	var pending: Array[Array] = []  ## Shoves held back to be shared out: the effect and the thing of each.
 	var names := {}    ## What let has bound, for as long as its body runs.
 	var depth := 0
 	var steps := BUDGET  ## Runes it may still evaluate in this beat.
@@ -225,6 +241,7 @@ static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
 	proc.kin = kin
 	proc.owner = origin
 	proc.reserve = reserve if reserve != null else Things.reserve_of(origin)
+	proc.keeper = proc.reserve
 	proc.result = Result.new()
 	proc.result.stage = origin.get_parent()
 	proc.result.running = true
@@ -290,11 +307,10 @@ func _statements() -> Variant:
 		if last and rune == Runes.CAST:
 			_pos += 1
 			var spell: Variant = await _eval()
-			var source: Variant = await _source()
 			if _proc.halted:
 				break
 			if spell is Group or _blank(spell):
-				await _cast(spell, source)  # several, or nothing: there is no one spell to go on as
+				await _cast(spell)  # several, or nothing: there is no one spell to go on as
 				value = null
 				continue
 			var next_runes: Array[StringName] = []
@@ -307,7 +323,7 @@ func _statements() -> Variant:
 			else:
 				_fizzle()  # not a spell
 				break
-			var reserve := _reserve_for(spell, source)
+			var reserve := _reserve_for(spell)
 			if _proc.depth == 0 and reserve != _proc.reserve and is_instance_valid(_proc.reserve):
 				# Nothing is left that will draw on the old reserve again, once
 				# what was to be shoved on it has been.
@@ -316,6 +332,8 @@ func _statements() -> Variant:
 				_proc.fed_by.erase(_proc.reserve)
 				_proc.lasting.erase(_proc.reserve)
 			_proc.reserve = reserve
+			if _proc.depth == 0:
+				_proc.keeper = reserve  # it has become that thing's spell
 			if spell is Node3D:
 				Things.show_cast(spell, true)
 				if next_origin != _origin:
@@ -388,6 +406,25 @@ func _eval() -> Variant:
 		Runes.END:
 			return _fizzle()  # nothing to end
 
+		Runes.TAP:
+			_quiet = true  # what is tapped is drawn on, not acted on: it shows when it gives
+			var tapped: Variant = await _eval()
+			_quiet = false
+			if _proc.halted:
+				return null
+			if _set_of(tapped) == null:
+				return _fizzle()  # only a thing has a reserve
+			var added: Array = []
+			for thing: Node3D in _hosts(_set_of(tapped)):
+				var reserve := Things.reserve_of(thing)
+				if reserve != null and not reserve in added:
+					added.append(reserve)
+			_proc.taps.append_array(added)
+			var value: Variant = await _eval()  # its acts are paid for by those as well
+			for reserve: Variant in added:
+				_proc.taps.erase(reserve)
+			return value
+
 		Runes.LET:
 			if _pos >= _runes.size() or not Runes.is_name(_runes[_pos]):
 				return _fizzle()  # let wants a name first
@@ -435,13 +472,23 @@ func _eval() -> Variant:
 			effect.verb = rune
 			effect.things = _hosts(_set_of(args[0]))
 			effect.origin = _origin
-			if _starts(_pos, A_WAY):
+			effect.reserves = _paying()
+			if _starts_way(_pos):
 				var way: Variant = await _eval()
 				if _proc.halted:
 					return null
 				if not way is Way:
 					return _fizzle()  # only a way tells a shove where to go
 				effect.way = way
+			return effect
+		Runes.GLOW:
+			if _set_of(args[0]) == null:
+				return _fizzle()  # only a thing can be lit
+			var effect := Effect.new()
+			effect.verb = rune
+			effect.things = _hosts(_set_of(args[0]))
+			effect.origin = _origin
+			effect.reserves = _paying()
 			return effect
 		Runes.WAY:
 			if not args[0] is Node3D:
@@ -489,49 +536,39 @@ func _eval() -> Variant:
 			args[0].negated = not args[0].negated
 			return args[0]
 		Runes.CAST:
-			var source: Variant = await _source()
-			return null if _proc.halted else await _cast(args[0], source)
+			return await _cast(args[0])
 	return null
 
 
-## Whether what starts at [param pos] is, by the look of its first rune, an
-## argument of [param kind] that the rune before may take or leave out. An
-## unquote is looked through, and a name always counts.
-func _starts(pos: int, kind: int) -> bool:
+## Whether what starts at [param pos] is, by the look of its first rune, a
+## way that the shove before it may take or leave out. An unquote is looked
+## through, and a name always counts.
+func _starts_way(pos: int) -> bool:
 	if pos >= _runes.size():
 		return false
 	var item := _runes[pos]
 	if item == Runes.UNQUOTE:
-		return _starts(pos + 1, kind)
-	if Runes.is_name(item):
-		return true
-	if kind == A_THING:
-		return item in [Runes.THIS, Runes.THAT, Runes.CASTER, Runes.ORIGIN] or Runes.is_mark(item)
-	return item == Runes.WAY or Runes.is_way(item)
+		return _starts_way(pos + 1)
+	return Runes.is_name(item) or item == Runes.WAY or Runes.is_way(item)
 
 
-## Evaluates what a cast is told to draw on, if what comes next says so.
-## Returns null if it does not.
-func _source() -> Variant:
-	if _proc.halted or not _starts(_pos, A_THING):
-		return null
-	_quiet = true  # it is drawn on, not acted on: nothing to show
-	var source: Variant = await _eval()
-	_quiet = false
-	if not _proc.halted and not source is Node3D:
-		_fizzle()  # only a thing has a reserve
-	return source
-
-
-## The reserve [param spell] draws on when it is cast: the one it was told
-## to draw on, or else a thing's own, or else the one already in use. Null
-## if there is none: its shoves will then come to nothing.
-func _reserve_for(spell: Variant, source: Variant) -> Node3D:
-	if source != null:
-		return Things.reserve_of(source) if source is Node3D else null
+## The reserve [param spell] draws on when it is cast: a thing's own for the
+## spell in one of its slots, or else the one already in use. Null if there
+## is none: its shoves will then have only what is tapped for them.
+func _reserve_for(spell: Variant) -> Node3D:
 	if spell is Node3D:
 		return Things.reserve_of(spell)
 	return _proc.reserve
+
+
+## The reserves that pay for an act made now: the one in use, and on top of
+## it those that are tapped, each once.
+func _paying() -> Array:
+	var paying: Array = [_proc.reserve]
+	for reserve: Variant in _proc.taps:
+		if not reserve in paying:
+			paying.append(reserve)
+	return paying
 
 
 ## The index just past the expression that starts at [param pos], or -1 if
@@ -557,8 +594,8 @@ func _end_of(pos: int) -> int:
 		pos = _end_of(pos)
 		if pos < 0:
 			return -1
-	if (rune == Runes.CAST and _starts(pos, A_THING)) or (rune == Runes.PUSH and _starts(pos, A_WAY)):
-		pos = _end_of(pos)  # what it draws on, or the way it goes
+	if rune == Runes.PUSH and _starts_way(pos):
+		pos = _end_of(pos)  # the way it goes
 	return pos
 
 
@@ -624,9 +661,8 @@ func _quote_into(out: Array[StringName]) -> bool:
 	for i in parts:
 		if not await _quote_into(out):
 			return false
-	if ((rune == Runes.CAST and _starts(_pos, A_THING))
-			or (rune == Runes.PUSH and _starts(_pos, A_WAY))):
-		return await _quote_into(out)  # what it draws on, or the way it goes, goes with it
+	if rune == Runes.PUSH and _starts_way(_pos):
+		return await _quote_into(out)  # the way it goes goes with it
 	return true
 
 
@@ -645,8 +681,10 @@ func _step() -> bool:
 
 
 ## Suspends the cast for a beat: what was to be shoved is shoved first, and
-## from here on the cast is a lasting one, kept going by the reserve in
-## use. Returns false if the cast came to an end instead: there is no
+## from here on the cast is a lasting one, kept going by the reserve of the
+## thing whose spell it is: the one it was cast from, or the one whose slot
+## it went on as by casting it in its last place. A slot cast from the
+## middle of a spell does not change that. Returns false if the cast came to an end instead: there is no
 ## reserve to keep it going, or that one is keeping all it can, or it has
 ## nothing more to keep it going with, or a reserve the cast drew on was
 ## snuffed.
@@ -654,7 +692,7 @@ func _beat() -> bool:
 	_settle(_proc)
 	if _proc.halted:
 		return false
-	var reserve := _proc.reserve
+	var reserve := _proc.keeper
 	if not is_instance_valid(reserve) or not _alive(_proc):
 		_run_dry()  # nothing to keep it going
 		return false
@@ -691,36 +729,67 @@ func _run_dry() -> void:
 	_proc.halted = true
 
 
-## Shoves everything the cast has come to shove since it last did, each
-## reserve's mana shared evenly over the shoves that draw on it. A shove
-## with nothing to draw on comes to nothing.
+## Carries out every shove and light the cast has come to since it last
+## did. Each reserve that pays shares what it has evenly over the acts that
+## draw on it, and an act gets the sum of its shares. One with nothing to draw on
+## comes to nothing. A tapped reserve that gave shows it: its mana runs to
+## the thing the shove comes out of.
 static func _settle(proc: Process) -> void:
 	if proc.pending.is_empty():
 		return
 	var waiting := proc.pending
 	proc.pending = []
-	var shoves := {}  # reserve -> how many shoves draw on it
+	var drawing := {}  # reserve -> how many shoves draw on it
+	var tapped := {}   # reserve -> the thing a shove it was tapped for comes out of
 	for shove in waiting:
 		if is_instance_valid(shove[1]) and is_instance_valid(shove[0].origin):
-			shoves[shove[2]] = shoves.get(shove[2], 0) + 1
+			var paying: Array = shove[0].reserves
+			for i in paying.size():
+				if is_instance_valid(paying[i]):
+					drawing[paying[i]] = drawing.get(paying[i], 0) + 1
+					if i > 0:  # the first is the reserve in use, the rest were tapped
+						tapped[paying[i]] = shove[0].origin
 	var shares := {}
-	for reserve: Variant in shoves:
-		shares[reserve] = _draw(proc, reserve) / shoves[reserve]
+	for reserve: Variant in drawing:
+		var had := _draw(proc, reserve)
+		shares[reserve] = had / drawing[reserve]
+		if had > 0.0 and tapped.has(reserve):
+			var from: Vector3 = reserve.global_position
+			var to := Things.point_toward(tapped[reserve], from)
+			if proc.result.shown.size() < SHOWN_KEPT:
+				proc.result.shown.append({"tap": [from, to], "drawn": had})
+			Effects.pulse(proc.result.stage, from, to)
 	for shove in waiting:
 		var effect: Effect = shove[0]
 		var thing: Node3D = shove[1]
 		if not is_instance_valid(thing) or not is_instance_valid(effect.origin):
 			continue
-		var share: float = shares[shove[2]]
+		var share := 0.0
+		for reserve: Variant in effect.reserves:
+			if is_instance_valid(reserve):
+				share += shares[reserve]
 		if share <= 0.0:
 			proc.result.ran_dry = true
 			continue
-		var path := _push(effect, thing, share)
-		proc.result.spent += share
+		var used := share
+		var path: Array[Vector3]
+		if effect.verb == Runes.GLOW:
+			used = Things.light(thing, share)
+			# What it could not use goes back where it came from.
+			for reserve: Variant in effect.reserves:
+				if is_instance_valid(reserve):
+					reserve.put(shares[reserve] * (share - used) / share)
+			if used <= 0.0:
+				continue  # nothing there to light
+			var to := Things.center(thing)
+			path = [Things.point_toward(effect.origin, to), to]
+		else:
+			path = _push(effect, thing, share)
+		proc.result.spent += used
 		proc.result.acted = true
 		proc.result.did = true
 		if proc.result.shown.size() < SHOWN_KEPT:
-			proc.result.shown.append({"pulse": path, "mana": share})
+			proc.result.shown.append({"pulse": path, "mana": used})
 		Effects.pulse(proc.result.stage, path[0], path[1])
 
 
@@ -801,7 +870,8 @@ func _noun(thing: Node3D) -> Variant:
 		return Group.new()  # it stands for nothing: an empty set
 	if not _quiet:
 		_record({"flash": thing})
-		Things.flash(thing)
+		if not _proc.waited:
+			Things.flash(thing)  # a spell that goes on beat after beat stops lighting up what it names
 		_proc.result.acted = true
 	return thing
 
@@ -842,14 +912,14 @@ static func _blank(value: Variant) -> bool:
 
 ## Runs a spell from the middle of another: a quoted one right here, or the
 ## one written in a slot from the thing the slot is on, with whatever this
-## cast comes out of as its cause. It draws on [param source] if that is given.
-func _cast(spell: Variant, source: Variant) -> Variant:
+## cast comes out of as its cause.
+func _cast(spell: Variant) -> Variant:
 	if spell is Group:
 		var last: Variant = null
 		for slot in spell.things:  # each in turn, nearest first
 			if _proc.halted:
 				break
-			last = await _cast(slot, source)
+			last = await _cast(slot)
 		return null if _proc.halted else last
 	if _blank(spell):
 		return null  # nothing is written there: there is nothing to cast
@@ -866,7 +936,7 @@ func _cast(spell: Variant, source: Variant) -> Variant:
 		return _fizzle()  # a thing, an effect or nothing at all is not a spell
 	var value: Variant = null
 	var before := _proc.reserve
-	_proc.reserve = _reserve_for(spell, source)
+	_proc.reserve = _reserve_for(spell)
 	_proc.depth += 1
 	# A thing casting its own slot passes its caster on.
 	value = await _run(_proc, runes, _caster if origin == _origin else _origin, origin)
@@ -877,8 +947,9 @@ func _cast(spell: Variant, source: Variant) -> Variant:
 	return value
 
 
-## Carries an effect out on each thing it acts on. A shove is not carried
-## out here: it is held back to be shared out with the cast's other shoves.
+## Carries an effect out on each thing it acts on. An act that costs mana,
+## a shove or a light, is not carried out here: it is held back to be shared
+## out with the cast's other such acts.
 func _perform(effect: Effect) -> void:
 	for thing in effect.things:
 		if _proc.halted or not is_instance_valid(effect.origin):
@@ -887,8 +958,8 @@ func _perform(effect: Effect) -> void:
 			continue
 		var path: Array[Vector3]
 		match effect.verb:
-			Runes.PUSH:
-				_proc.pending.append([effect, thing, _proc.reserve])
+			Runes.PUSH, Runes.GLOW:
+				_proc.pending.append([effect, thing])
 				continue
 			Runes.INSCRIBE:
 				var to := Things.center(thing)

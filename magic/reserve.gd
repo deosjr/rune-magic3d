@@ -108,6 +108,11 @@ func draw(_id: int, _kin := 0) -> float:
 	return had
 
 
+## Takes back mana that was drawn and not used.
+func put(mana: float) -> void:
+	level = minf(limit, level + mana)
+
+
 ## Empties it and ends every spell it is keeping going.
 func snuff() -> void:
 	snuffed += 1

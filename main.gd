@@ -20,6 +20,7 @@ const Tablet := preload("res://things/tablet.gd")
 const Orrery := preload("res://things/orrery.gd")
 const Gate := preload("res://things/gate.gd")
 const Bar := preload("res://things/bar.gd")
+const Brazier := preload("res://things/brazier.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 
@@ -50,6 +51,8 @@ const FLOOR_COLOR := Color(0.35, 0.35, 0.38)
 const WALL_COLOR := Color(0.75, 0.72, 0.65)
 const LEDGE_COLOR := Color(0.5, 0.48, 0.45)
 const SIGN_COLOR := Color(1.0, 0.62, 0.1)
+const SUNLIT := 1  ## The render layer the sun lights. What is on another is lit only by what is near it.
+const SHADED := 2  ## The render layer of a room the sun does not reach.
 
 var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
 var _room_count := 0  ## Rooms in that wing so far.
@@ -95,6 +98,8 @@ func _ready() -> void:
 	_puzzle_keep_hold()
 	_add_skip()
 	_puzzle_lob()
+	_add_skip()
+	_puzzle_braziers()
 	_add_skip()
 	_room_end()
 
@@ -503,6 +508,45 @@ func _puzzle_lob() -> void:
 	_add_cube(room + Vector3(2.6, 0.3, 2.2), 0.6, Color(0.25, 0.6, 0.85))
 
 
+## Braziers: a puzzle for tap. The door is iron and far too heavy for any
+## hand of rings: shoved, it only rattles. The room is roofed over and lit
+## by six braziers along its side walls, each with a gem that keeps its
+## flame going, and the spell that does it carved on its stand to be read.
+## Their six gems together, tapped for one shove, are enough: tap all like
+## this one, shove that. One hand points at a brazier, the other at the
+## door. The lights go out as their gems are emptied, and come back.
+##
+## All takes only the braziers that can be seen, and pillars stand in the
+## way. From the entrance one brazier is in view; from most of the floor
+## three or four. One patch of floor, a little south-east of the middle of
+## the room, has all six in view and the door as well. The pillars were
+## placed by searching for a layout that leaves one such patch.
+func _puzzle_braziers() -> void:
+	var first := _wing.get_child_count()
+	var room := _add_room(0.0, AWAY, 50.0)
+	var number := 0
+	for side: float in [-1.0, 1.0]:
+		for z: float in [-3.6, 0.0, 3.6]:
+			number += 1
+			var brazier := Brazier.new()
+			brazier.name = "%sBrazier%d" % [_label(), number]
+			brazier.position = room + Vector3(side * 5.35, 0.0, z)
+			brazier.rotation.y = -side * PI / 2.0  # its front to the room
+			_wing.add_child(brazier)
+	var pillars: Array[Vector2] = [Vector2(-3.6, -3.4), Vector2(-4.2, -0.8), Vector2(-4.0, 4.0),
+			Vector2(-0.6, -1.4), Vector2(4.2, 1.8), Vector2(3.8, -0.2), Vector2(-2.0, 3.2),
+			Vector2(-1.6, 1.4)]
+	for i in pillars.size():
+		_add_static_box("%sPillar%d" % [_label(), i + 1], Vector3(0.8, WALL_HEIGHT, 0.8),
+				room + Vector3(pillars[i].x, WALL_HEIGHT / 2.0, pillars[i].y), LEDGE_COLOR)
+	_add_static_box(_label() + "Roof", Vector3(ROOM_SIZE, 0.1, ROOM_SIZE),
+			room + Vector3(0.0, WALL_HEIGHT - 0.05, 0.0), LEDGE_COLOR)
+	# The sun does not reach in here: what the braziers do not light is dim.
+	for i in range(first, _wing.get_child_count()):
+		for mesh: MeshInstance3D in _wing.get_child(i).find_children("*", "MeshInstance3D", true, false):
+			mesh.layers = SHADED
+
+
 ## All, as a puzzle on its own: the room of lesson 14 without its two
 ## statues and tablets.
 func _puzzle_all() -> void:
@@ -724,6 +768,7 @@ func _add_room(ledge_height: float, door_opens: int, door_weight := 1.0) -> Vect
 func _add_lighting() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, 35.0, 0.0)
+	sun.light_cull_mask = SUNLIT
 	add_child(sun)
 
 	var env := Environment.new()

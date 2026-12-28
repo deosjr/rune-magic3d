@@ -7,6 +7,7 @@ extends RefCounted
 ##   magic_point_toward(pos) -> Vector3   where it is as seen from pos (big flat things)
 ##   magic_impulse(velocity: Vector3)     be shoved by a spell
 ##   magic_weight() -> float              how much mana a shove needs to move it; 1 if it does not say
+##   magic_light(mana: float) -> float    be given light by a spell; returns the mana it used of what it was offered
 ##   indicated() -> Node3D                the thing it is indicating, or null
 ##   indicated_other() -> Node3D          what it indicates with a second indicator, if it has one
 ##   magic_flash()                        show that a rune just stood for it
@@ -84,6 +85,15 @@ static func weight_of(thing: Node3D) -> float:
 	if thing.has_method("magic_weight"):
 		return maxf(thing.magic_weight(), 0.01)
 	return 1.0
+
+
+## Offers a thing [param mana] to give light with. Returns how much of it
+## the thing used: nothing, if it is not something that can be lit.
+static func light(thing: Node3D, mana: float) -> float:
+	thing = host_of(thing)
+	if thing.has_method("magic_light"):
+		return clampf(thing.magic_light(mana), 0.0, mana)
+	return 0.0
 
 
 static func indicated_by(thing: Node3D) -> Node3D:
