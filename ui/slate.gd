@@ -94,6 +94,7 @@ var known: Array[StringName] = []  ## Runes in the book, in the order they were 
 var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
 var presets: Array[int] = []       ## Per slot, the fingers that spell holds out, as the number they count.
+var edge := Color.TRANSPARENT       ## An edge drawn round what is written over the world, for a world too bright to read it against. None, if clear.
 var has_book := true               ## Whether you have the spellbook. Without it there is nothing to open or to cast.
 var cap := CAP  ## Most runes one of this book's spells can hold. A book with more room than CAP has narrower lines to write in, so the runes still fit beside them.
 var retired: Array[StringName] = []  ## Runes this book does not take: their names are no longer runes here.
@@ -657,6 +658,8 @@ func _draw() -> void:
 		return
 
 	if _told != "" and not _open:
+		if edge.a > 0.0:
+			draw_string_outline(font, Vector2(0.0, size.y * 0.66), _told, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, 6, edge)
 		draw_string(font, Vector2(0.0, size.y * 0.66), _told, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, IDLE_COLOR)
 	if _open and _page_bottom() > size.y - BOTTOM_MARGIN - CELL - 44.0:
 		return  # the open page needs the room: the ready spell is on it anyway
@@ -681,6 +684,9 @@ func _draw() -> void:
 				cell, cell), color, 3.0)
 	for slot in SLOTS:
 		var color := IDLE_COLOR if slot == active else DIM_COLOR
+		if edge.a > 0.0:
+			draw_string_outline(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),
+					SLOT_KEYS[slot], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, 5, edge)
 		draw_string(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),
 				SLOT_KEYS[slot], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, color)
 

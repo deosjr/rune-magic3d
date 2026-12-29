@@ -26,6 +26,7 @@ const Inscription := preload("res://magic/inscription.gd")
 const Reserve := preload("res://magic/reserve.gd")
 const Spell := preload("res://magic/spell.gd")
 const Runes := preload("res://magic/runes.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const SIZE := Vector3(1.6, 0.1, 1.6)
 const DEPTH := 1.6  ## How deep the block is that a plate is the top of, unless told otherwise (m): as deep as it is wide.
@@ -51,7 +52,7 @@ func _ready() -> void:
 
 	var box := BoxMesh.new()
 	box.size = SIZE
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = Color(0.28, 0.28, 0.36)
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box

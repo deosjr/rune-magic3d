@@ -15,6 +15,7 @@ extends AnimatableBody3D
 ## the harder the nearer it came.
 
 const Things := preload("res://magic/things.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const WIDTH := 1.2
 const HEIGHT := 2.2
@@ -56,7 +57,7 @@ func _ready() -> void:
 
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	# A heavy one is stone, a very heavy one iron.
 	material.albedo_color = Color(0.5, 0.3, 0.15) if mass <= WOOD_MASS else (STONE if mass < IRON_MASS else IRON)
 	if mass >= IRON_MASS:

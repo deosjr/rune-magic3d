@@ -4,6 +4,7 @@ extends Node3D
 
 const Runes := preload("res://magic/runes.gd")
 const Glyph := preload("res://magic/glyph.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const GLYPH_SIZE := 0.42
 const PITCH := 0.75   ## Distance between neighbouring glyphs (m).
@@ -17,7 +18,7 @@ var runes: Array = []  ## Rune ids, left to right.
 func _ready() -> void:
 	var slab := BoxMesh.new()
 	slab.size = Vector3(runes.size() * PITCH + 0.15, HEIGHT, DEPTH)
-	var stone := StandardMaterial3D.new()
+	var stone := Flat.new()
 	stone.albedo_color = Color(0.2, 0.2, 0.24)
 	var slab_mesh := MeshInstance3D.new()
 	slab_mesh.mesh = slab

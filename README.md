@@ -125,6 +125,11 @@ The game starts in the castle: a courtyard, the reception hall, the small tower
 with the jumping pad, and the floor above the hall. That is all of the castle
 that is built.
 
+Every world is drawn as in a comic: a surface is one flat colour where a light
+falls on it and another in the shade, with a hard edge between, in a small
+bright palette of sandstone, teal and vermilion, and lines of ink are drawn
+round everything.
+
 The rooms made before it are still there: the hub with its wings of lessons,
 puzzles and workshops, and the trial of the small tower. To play those, start
 the game with `--rooms` after a `--`:

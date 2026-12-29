@@ -51,6 +51,8 @@ const Room := preload("res://tower/room.gd")
 const Yard := preload("res://tower/yard.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
+const Sculpt := preload("res://tower/sculpt.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const ROOM_SIZE := 12.0
 const WALL_HEIGHT := 8.0
@@ -181,6 +183,7 @@ func _ready() -> void:
 		_build_aviary()
 	else:
 		_build_castle()
+	_ink(get_node("Player"))
 
 
 ## The hub with its wings, and the trial of the small tower.
@@ -717,13 +720,6 @@ func _add_reception_hall() -> void:
 	_wing.add_child(ring)
 	for at: Vector3 in [book_at, ring_at]:
 		_add_block("Stand", at + Vector3(-0.25, 0.0, -0.25), at + Vector3(0.25, 0.8, 0.25), clear)
-	var glow := OmniLight3D.new()
-	glow.name = "Glow"
-	glow.light_color = Color(1.0, 0.86, 0.66)
-	glow.light_energy = 0.8
-	glow.omni_range = 7.0
-	glow.position = Vector3(1.0, low + 2.6, -2.6)
-	_wing.add_child(glow)
 	_shade(_wing)
 
 
@@ -1699,21 +1695,130 @@ func _add_room(ledge_height: float, door_opens: int, door_mass := Door.WOOD_MASS
 
 
 func _add_lighting() -> void:
+	# A warm sun that throws hard shadows, under a sky that goes from teal overhead to cream at the
+	# horizon, and blue in the shade. No haze, and nothing mirrored: every surface is flat colour.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, 35.0, 0.0)
 	sun.name = "Sun"
 	sun.light_cull_mask = DAYLIT
+	sun.light_color = Color(1.0, 0.86, 0.66)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 
+	var flat := ProceduralSkyMaterial.new()
+	flat.sky_top_color = Color(0.1, 0.5, 0.62)
+	flat.sky_horizon_color = Color(0.99, 0.87, 0.64)
+	flat.sky_curve = 0.3
+	flat.ground_horizon_color = Color(0.99, 0.87, 0.64)
+	flat.ground_bottom_color = Color(0.99, 0.87, 0.64)
+	flat.sun_angle_max = 0.0  # no disc
+	flat.use_debanding = true
+	var sky := Sky.new()
+	sky.sky_material = flat
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.65, 0.75)
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.4
+	env.ambient_light_color = Color(0.3, 0.42, 0.66)
+	env.ambient_light_energy = 1.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
+
+
+## Finishes the look of a world that has been built, for whoever walks in
+## it: the lines of ink before their eye, and shadows from every light.
+func _ink(player: Player) -> void:
+	_add_ink_lines(player.camera)
+	# Light that stops at an edge shows wherever it gets to: every lamp and fire throws shadows, so that
+	# none lights the room beyond its wall.
+	for light: OmniLight3D in find_children("*", "OmniLight3D", true, false):
+		light.shadow_enabled = true
+	get_viewport().positional_shadow_atlas_size = 4096
+	# What never keeps still throws no shadow: your own arms, and whatever turns, hovers or flies where it
+	# is. Every light near such a thing would have to draw its shadows anew each moment, and that is slow.
+	var restless: Array[Node] = [player]
+	for thing in find_children("*", "Node3D", true, false):
+		if thing is Book or thing is Ring or thing is Bird or thing is Mote:
+			restless.append(thing)
+	for thing in restless:
+		for mesh: MeshInstance3D in thing.find_children("*", "MeshInstance3D", true, false):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The lines of ink: drawn over all you see, wherever one thing ends in
+## front of another and wherever a surface turns a corner. It is a sheet
+## before the eye that looks at how far away, and which way facing, each dot
+## of the picture is, and inks the dots where that jumps.
+func _add_ink_lines(camera: Camera3D) -> void:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+
+uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
+uniform sampler2D facing_texture : hint_normal_roughness_texture, filter_nearest, repeat_disable;
+uniform vec3 ink : source_color = vec3(0.07, 0.06, 0.14);
+uniform float width = 1.0;  // of a line, for a picture 648 dots high
+
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+void fragment() {
+	vec2 dot_size = width * max(1.0, VIEWPORT_SIZE.y / 648.0) / VIEWPORT_SIZE;
+	vec2 across = vec2(dot_size.x, 0.0);
+	vec2 down = vec2(0.0, dot_size.y);
+	// How near, as the picture keeps it: along any flat surface this changes evenly from dot to dot,
+	// so what it does not do evenly is an edge.
+	float here = texture(depth_texture, SCREEN_UV).r;
+	float left = texture(depth_texture, SCREEN_UV - across).r;
+	float right = texture(depth_texture, SCREEN_UV + across).r;
+	float above = texture(depth_texture, SCREEN_UV - down).r;
+	float below = texture(depth_texture, SCREEN_UV + down).r;
+	float nearest = max(here, max(max(left, right), max(above, below)));
+	float jump = (abs(left + right - 2.0 * here) + abs(above + below - 2.0 * here)) / max(nearest, 0.0000001);
+	float edge = smoothstep(0.1, 0.16, jump);
+	// Which way facing: a corner is where that turns.
+	// The dots on either side of this one are compared, one step off and two, and it is a corner only if
+	// both pairs differ: so the thin side of a block, seen in a joint, draws no line, and the corner
+	// between two walls does.
+	if (min(min(left, right), min(above, below)) > 0.0) {
+		float level = min(
+				length(texture(facing_texture, SCREEN_UV - across).xyz - texture(facing_texture, SCREEN_UV + across).xyz),
+				length(texture(facing_texture, SCREEN_UV - 2.0 * across).xyz
+				- texture(facing_texture, SCREEN_UV + 2.0 * across).xyz));
+		float upright = min(
+				length(texture(facing_texture, SCREEN_UV - down).xyz - texture(facing_texture, SCREEN_UV + down).xyz),
+				length(texture(facing_texture, SCREEN_UV - 2.0 * down).xyz
+				- texture(facing_texture, SCREEN_UV + 2.0 * down).xyz));
+		edge = max(edge, smoothstep(0.25, 0.45, max(level, upright)));
+	}
+	// Far off, the lines thin out to nothing.
+	vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, nearest, 1.0);
+	float away = -seen.z / seen.w;
+	edge *= 1.0 - smoothstep(35.0, 90.0, away);
+	if (nearest <= 0.0) {
+		edge = 0.0;
+	}
+	ALBEDO = ink;
+	ALPHA = edge;
+}
+"""
+	var drawn := ShaderMaterial.new()
+	drawn.shader = shader
+	drawn.render_priority = 100
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(2.0, 2.0)
+	var lines := MeshInstance3D.new()
+	lines.name = "InkLines"
+	lines.mesh = sheet
+	lines.material_override = drawn
+	lines.extra_cull_margin = 16384.0
+	lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camera.add_child(lines)
 
 
 ## Adds an immovable block to what is being built, from one corner to the
@@ -1757,7 +1862,7 @@ func _add_hump(node_name: String, at: Vector3, size: Vector3, color: Color) -> v
 	if color.a > 0.0:
 		var prism := PrismMesh.new()
 		prism.size = size
-		var material := StandardMaterial3D.new()
+		var material := Flat.new()
 		material.albedo_color = color
 		var mesh := MeshInstance3D.new()
 		mesh.name = "Mesh"
@@ -1771,7 +1876,7 @@ func _add_hump(node_name: String, at: Vector3, size: Vector3, color: Color) -> v
 func _add_trim(node_name: String, from: Vector3, to: Vector3, color: Color) -> void:
 	var box := BoxMesh.new()
 	box.size = (to - from).abs()
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = color
 	var mesh := MeshInstance3D.new()
 	mesh.name = node_name
@@ -1893,6 +1998,12 @@ func _add_hud() -> Slate:
 	hint.position = Vector2(12.0, 8.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hint)
+	# Over a bright wall, what is written before your eyes needs an edge of ink to be read.
+	var edged := Theme.new()
+	edged.set_color("font_outline_color", "Label", Color(0.07, 0.06, 0.14))
+	edged.set_constant("outline_size", "Label", 6)
+	hint.theme = edged
+	slate.edge = Color(0.07, 0.06, 0.14)
 	return slate
 
 
@@ -1909,7 +2020,7 @@ func _attach_box(body: PhysicsBody3D, size: Vector3, color: Color) -> void:
 		return
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = color
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Mesh"

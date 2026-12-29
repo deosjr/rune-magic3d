@@ -32,6 +32,7 @@ const Reserve := preload("res://magic/reserve.gd")
 const Spell := preload("res://magic/spell.gd")
 const Runes := preload("res://magic/runes.gd")
 const Arm := preload("res://things/arm.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const HEIGHT := 2.0
 const DEPTH := 0.7
@@ -64,7 +65,7 @@ func _ready() -> void:
 
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = Color(0.36, 0.36, 0.4)
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box

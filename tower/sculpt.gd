@@ -12,7 +12,50 @@ extends RefCounted
 
 const SURFACES := ["stone", "metal", "glow", "shaft"]
 
+## What takes the light. The world is drawn as in a comic: a surface has
+## the colour of the light it stands in or it has not. Light does not fade
+## across it, it stops at an edge, and what the surface is in the shade is
+## the colour of the air about it. Lines of ink are drawn round everything
+## by the eye: see main.gd.
+##
+## A mesh's own colours are multiplied by [code]tint[/code], for a mesh that
+## has none of its own, and [code]glow[/code] is light the surface gives off
+## itself, for a thing that is pointed at.
+const INKED := """
+shader_type spatial;
+render_mode specular_disabled;
+
+uniform vec3 tint : source_color = vec3(1.0);
+uniform vec3 glow : source_color = vec3(0.0);
+uniform float enough = 0.15;  // the light it takes to be lit
+uniform float gain = 0.74;    // how bright lit is
+
+void vertex() {
+	// The colours given are as they should look.
+	COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), COLOR.rgb * (1.0 / 12.92),
+			lessThan(COLOR.rgb, vec3(0.04045)));
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb * tint;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	EMISSION = glow;
+}
+
+void light() {
+	vec3 given = LIGHT_COLOR / PI;
+	float strength = max(given.r, max(given.g, given.b));
+	float amount = ATTENUATION * strength * step(0.0001, dot(NORMAL, LIGHT));
+	float lit = smoothstep(enough, enough * 1.05, amount);
+	// A strong light gives its colour in full; a weak one gives only what it has.
+	DIFFUSE_LIGHT += lit * gain * given / max(strength, 1.0);
+}
+"""
+
 static var _materials := {}
+static var _inked: Shader
+static var _stones: Gradient
 
 var _faces := {}  ## Surface -> [vertices, normals, colours].
 var _moves: Array[Transform3D] = [Transform3D.IDENTITY]
@@ -63,6 +106,8 @@ func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color, surf
 		var swap := b
 		b = c
 		c = swap
+	if surface == "stone" or surface == "metal":
+		color = inked(color)
 	var into: Array = _faces[surface]
 	for corner: Vector3 in [a, b, c]:
 		into[0].append(corner)
@@ -207,25 +252,60 @@ func mesh() -> ArrayMesh:
 
 
 ## What a surface is made of. Each takes its colour from the solids on it.
-static func material(surface: String) -> StandardMaterial3D:
+static func material(surface: String) -> Material:
 	if _materials.has(surface):
 		return _materials[surface]
+	if surface == "stone" or surface == "metal":
+		var flat := ShaderMaterial.new()
+		flat.shader = inked_shader()
+		_materials[surface] = flat
+		return flat
 	var made := StandardMaterial3D.new()
 	made.vertex_color_use_as_albedo = true
 	made.vertex_color_is_srgb = true  # the colours given are as they should look
-	match surface:
-		"stone":
-			made.roughness = 0.95
-		"metal":
-			made.metallic = 0.85
-			made.roughness = 0.35
-		"glow":
-			made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		"shaft":
-			made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			made.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			made.cull_mode = BaseMaterial3D.CULL_DISABLED
-			made.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if surface == "shaft":
+		made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		made.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		made.cull_mode = BaseMaterial3D.CULL_DISABLED
+		made.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_materials[surface] = made
+	return made
+
+
+## The shader of everything that takes the light, made once.
+static func inked_shader() -> Shader:
+	if _inked == null:
+		_inked = Shader.new()
+		_inked.code = INKED
+	return _inked
+
+
+## The colour a thing has in the world's palette, for the colour it was
+## given. Stone of every grey is sandstone, from a dark sand to cream, and
+## the differences between one block and the next are kept small. Iron,
+## lead and any dark bluish grey are the blue-black of ink. Wood is
+## vermilion. Any other colour is itself, and stronger.
+static func inked(color: Color) -> Color:
+	var most := maxf(color.r, maxf(color.g, color.b))
+	var least := minf(color.r, minf(color.g, color.b))
+	var strength := (most - least) / most if most > 0.001 else 0.0
+	var made: Color
+	if strength < 0.22:
+		var light := color.get_luminance()
+		if light < 0.3 and color.b > color.r + 0.012:
+			made = Color(0.1, 0.1, 0.22).lerp(Color(0.24, 0.26, 0.48), clampf(light / 0.3, 0.0, 1.0))
+		else:
+			if _stones == null:
+				_stones = Gradient.new()
+				_stones.offsets = PackedFloat32Array([0.0, 0.1, 0.2, 0.29, 0.36, 0.43, 0.54, 1.0])
+				_stones.colors = PackedColorArray([Color(0.3, 0.2, 0.22), Color(0.6, 0.44, 0.36), Color(0.72, 0.56, 0.44),
+						Color(0.86, 0.73, 0.56), Color(0.9, 0.78, 0.6), Color(0.93, 0.82, 0.64), Color(0.98, 0.91, 0.76),
+						Color(1.0, 0.98, 0.92)])
+			made = _stones.sample(light)
+	elif color.h > 0.02 and color.h < 0.12 and most < 0.5:
+		made = Color.from_hsv(0.022, 0.74, clampf(0.22 + most * 1.5, 0.0, 0.9))
+	else:
+		made = Color.from_hsv(color.h, minf(1.0, color.s * 1.15), minf(1.0, color.v * 1.12 + 0.04))
+	made.a = color.a
 	return made

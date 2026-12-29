@@ -44,6 +44,7 @@ const Runes := preload("res://magic/runes.gd")
 const Reserve := preload("res://magic/reserve.gd")
 const Rings := preload("res://magic/rings.gd")
 const Hearing := preload("res://magic/hearing.gd")
+const Sculpt := preload("res://tower/sculpt.gd")
 
 const SPEED := 5.0
 const JUMP_VELOCITY := 4.5
@@ -60,13 +61,28 @@ const THAT_HAND := 1  ## The other hand: `that`, and the one that carries.
 const HAND_COLORS: Array[Color] = [Color(1.0, 0.8, 0.35), Color(0.5, 0.85, 1.0)]
 const HAND_AT := Vector3(0.34, -0.3, -0.35)  ## Where the right hand is, from the eye, for what it can see; the left is its mirror image.
 const SHOULDER := Vector3(0.38, -0.42, -0.05)  ## Where the right arm swings from, from the eye.
-const ARM_LENGTH := 0.85  ## From the shoulder to the fingertips (m).
 const ARM_SWING := deg_to_rad(38.0)  ## How far from straight ahead an arm swings: the hand stays in view.
 const HOLD_ASIDE := 0.55  ## How far to the carrying hand's side a held object floats (m).
 const SKIN := Color(0.78, 0.72, 0.64)
-const KNUCKLES := 0.76    ## From the shoulder to where the fingers begin (m).
-const FINGER_PITCH := 0.03  ## From one finger to the next (m).
-const CURL := -2.0        ## How far a curled finger is folded under (rad).
+const SLEEVE := Color(0.14, 0.18, 0.4)  ## What you wear to the wrist.
+const BRASS := Color(0.86, 0.64, 0.26)  ## The band of a ring.
+const WRIST := 0.66       ## From the shoulder to the wrist (m).
+const PALM := 0.095       ## From the wrist to where the fingers begin (m).
+const FINGER_PITCH := 0.027  ## From one finger to the next (m).
+const FINGER_BONES: Array[float] = [0.042, 0.03, 0.024]  ## How long the three bones of a finger are, from the knuckle out (m).
+const FINGER_SIZES: Array[float] = [0.94, 1.06, 1.0, 0.8]  ## How long each finger is beside that, from the index finger to the little one.
+const SPREAD := 0.07      ## How far each finger leans from the next, the hand open (rad).
+const CURL := -1.5        ## How far a curled finger is folded under at the knuckle (rad).
+const CURL_ON: Array[float] = [1.05, 0.75]  ## And at its two other joints, beside that.
+const CURL_SPEED := 14.0  ## How fast a finger curls or straightens (rad/s).
+const RAISED := 0.95      ## How far back a free hand is bent at the wrist: its back to you, the fingers up (rad).
+const POINTING := 0.12    ## And a hand that is fixed on something: nearly straight, at the thing.
+const CARRYING := 0.55    ## And the hand that carries: held out to what it holds up.
+const FLICK := 0.75       ## How far forward the ringed hand snaps as a spell goes (rad),
+const FLICK_TIME := 0.28  ## and how long that takes, there and back (s).
+const HAND_SIZE := 1.25   ## How much larger than life a hand is drawn, so that its rings can be told apart.
+const LOWERED := 0.5       ## How far a hand that is a fist drops, out of your view (m),
+const LOWER_TIME := 0.22  ## and how long it takes to drop or to come up (s).
 const FINGERS := 4  ## On a hand.
 const FINGER_KEYS: Array[Key] = [KEY_Z, KEY_X, KEY_C, KEY_V]  ## One for each finger, as they lie in view from left to right.
 const TALK_KEY := KEY_R  ## Held while a spell is said into the microphone.
@@ -94,7 +110,13 @@ var _look_point := Vector3.ZERO  ## Where the crosshair lands, if it lands on a 
 var _lock_points: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  ## Where on its thing each fixed hand points, in that thing's own space.
 var _arms: Array[Node3D] = []    ## The two hands as drawn, by hand.
 var _beams: Array[MeshInstance3D] = []
-var _fingers: Array[Array] = [[], []]  ## Each finger where it bends, by hand and finger.
+var _fingers: Array[Array] = [[], []]  ## Each finger where it bends at the knuckle, by hand and finger.
+var _joints: Array[Array] = [[], []]   ## Its two other joints, by hand and finger.
+var _wrists: Array[Node3D] = []        ## Where each hand bends at the wrist.
+var _thumbs: Array[Node3D] = []        ## Where each thumb bends.
+var _flick := 0.0  ## How far through its snap forward the ringed hand is: 1 as a spell goes, down to 0.
+var _lowered: Array[float] = [0.0, 0.0]  ## How far each hand has dropped out of view: 0 up, 1 gone.
+var _folded: Array[float] = [0.0, 0.0]   ## How far each hand is closed: 0 open, 1 a fist.
 var _gems: Array[StandardMaterial3D] = []  ## The gem on each ring, by ring.
 var _gem_meshes: Array[MeshInstance3D] = []  ## And what shows it.
 var _hand_keys := {}  ## Q or E while it is down -> whether a finger key was pressed meanwhile.
@@ -380,6 +402,7 @@ func cast() -> void:
 	saying = -1
 	slate.show_saying(-1)
 	last_cast = Spell.cast(runes, self, self)
+	_flick = 1.0
 	slate.show_cast(last_cast.ok(), _came_of(last_cast))
 
 
@@ -434,6 +457,7 @@ func _on_heard(words: Array[Dictionary]) -> void:
 		slate.show_heard(words, false, false)
 	else:
 		last_cast = Spell.cast(runes, self, self)
+		_flick = 1.0
 		outcome = "cast" if last_cast.ok() else "fizzled"
 		slate.show_heard(words, last_cast.ok(), _came_of(last_cast))
 	# For finding out how well names are told apart: say the ready spell
@@ -472,6 +496,7 @@ func cast_now() -> void:
 		slate.show_cast(false)
 		return
 	var result := Spell.cast(slate.spell(), self, self)
+	_flick = 1.0
 	slate.show_cast(result.ok(), _came_of(result))
 
 
@@ -575,55 +600,106 @@ func indicated_other() -> Node3D:
 	return locks[THAT_HAND] if is_instance_valid(locks[THAT_HAND]) else looked_at()
 
 
-## Builds the two hands: a forearm each, a palm with four fingers, a ring on
-## every finger of the dominant one, and a beam for when the hand is fixed.
+## Builds the two hands: a sleeve to the wrist with a cuff in the hand's
+## colour, a palm, a thumb, and four fingers of three bones each, with a
+## ring on every finger that has one. They are bent back at the wrist, so
+## that you see the back of each hand and the rings on it. A beam is made
+## for when a hand is fixed.
 func _add_hands() -> void:
 	_gems.resize(Rings.COUNT)
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		var right: bool = (hand == THIS_HAND) == right_handed
+		var side := 1.0 if right else -1.0
 		# The arm swings from the shoulder, so the hand moves across your
 		# view toward what it points at.
 		var arm := Node3D.new()
 		arm.position = Vector3(SHOULDER.x if right else -SHOULDER.x, SHOULDER.y, SHOULDER.z)
 		camera.add_child(arm)
-		var skin := StandardMaterial3D.new()
-		skin.albedo_color = SKIN
-		var wrist := KNUCKLES - 0.1
-		_add_box(arm, Vector3(0.07, 0.07, wrist - 0.28), Vector3(0.0, 0.0, -(0.28 + wrist) / 2.0), skin)
-		_add_box(arm, Vector3(FINGER_PITCH * 4.0 + 0.01, 0.035, 0.1),
-				Vector3(0.0, 0.0, -(KNUCKLES - 0.05)), skin)  # the palm
-		var glow := StandardMaterial3D.new()
-		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glow.albedo_color = Color(HAND_COLORS[hand], 0.55)
-		# A band at the wrist, in the hand's colour.
-		_add_box(arm, Vector3(0.078, 0.078, 0.04), Vector3(0.0, 0.0, -(wrist - 0.02)), glow)
+		var sleeve := Sculpt.new(90 + hand)
+		sleeve.push(Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3.ZERO))  # what is built upright lies along the arm
+		sleeve.prism(Vector2.ZERO, 0.04, 0.25, WRIST - 0.05, SLEEVE, 6, 0.058)
+		sleeve.prism(Vector2.ZERO, 0.064, WRIST - 0.05, WRIST - 0.02, HAND_COLORS[hand], 6, -1.0, "glow")
+		sleeve.prism(Vector2.ZERO, 0.027, WRIST - 0.06, WRIST + 0.004, SKIN, 6)  # the wrist, in the cuff
+		sleeve.pop()
+		_add_part(arm, sleeve)
+
+		var wrist := Node3D.new()
+		wrist.position = Vector3(0.0, 0.0, -WRIST)
+		wrist.rotation.x = RAISED
+		wrist.scale = Vector3.ONE * HAND_SIZE
+		arm.add_child(wrist)
+		_wrists.append(wrist)
+		var palm := Sculpt.new(92 + hand)
+		palm.slab_xz(PackedVector2Array([Vector2(-0.03, 0.01), Vector2(0.03, 0.01), Vector2(0.052, -0.03),
+				Vector2(0.058, -PALM), Vector2(-0.058, -PALM), Vector2(-0.052, -0.03)]), -0.014, 0.014, SKIN)
+		palm.box(Vector3(-side * 0.043, -0.007, -0.036), Vector3(0.036, 0.03, 0.052), SKIN)  # the ball of the thumb
+		for finger in FINGERS:
+			palm.box(Vector3((finger - 1.5) * FINGER_PITCH, 0.016, -PALM + 0.007), Vector3(0.02, 0.008, 0.018), SKIN)
+		_add_part(wrist, palm)
+
+		# The thumb, on the side of the index finger, out and a little under the palm.
+		var thumb := Node3D.new()
+		thumb.position = Vector3(-side * 0.052, -0.006, -0.03)
+		thumb.basis = Basis(Vector3.UP, side * 0.75) * Basis(Vector3.RIGHT, -0.3)
+		wrist.add_child(thumb)
+		var ball := Sculpt.new(94)
+		ball.bar(Vector3.ZERO, Vector3(0.0, 0.0, -0.046), Vector2(0.027, 0.025), SKIN, "stone", Vector3.UP)
+		_add_part(thumb, ball)
+		var thumb_joint := Node3D.new()
+		thumb_joint.position = Vector3(0.0, 0.0, -0.046)
+		thumb.add_child(thumb_joint)
+		var thumb_tip := Sculpt.new(95)
+		thumb_tip.bar(Vector3.ZERO, Vector3(0.0, 0.0, -0.033), Vector2(0.024, 0.022), SKIN, "stone", Vector3.UP)
+		_add_part(thumb_joint, thumb_tip)
+		_thumbs.append(thumb_joint)
+
 		for finger in FINGERS:
 			# The index finger is the one nearest the other hand.
-			var across := (finger - 1.5) * FINGER_PITCH * (1.0 if right else -1.0)
 			var knuckle := Node3D.new()
-			knuckle.position = Vector3(across, 0.0, -KNUCKLES)
-			arm.add_child(knuckle)
-			var length := ARM_LENGTH - KNUCKLES
-			_add_box(knuckle, Vector3(0.022, 0.024, length), Vector3(0.0, 0.0, -length / 2.0), skin)
+			knuckle.position = Vector3((finger - 1.5) * FINGER_PITCH * side, 0.0, -PALM)
+			knuckle.rotation.y = -(finger - 1.5) * side * SPREAD
+			wrist.add_child(knuckle)
+			var joints: Array[Node3D] = []
+			var at := knuckle
+			for bone in FINGER_BONES.size():
+				var length := FINGER_BONES[bone] * FINGER_SIZES[finger]
+				var part := Sculpt.new(100 + bone)
+				part.bar(Vector3.ZERO, Vector3(0.0, 0.0, -length), Vector2(0.024 - bone * 0.002, 0.022 - bone * 0.002), SKIN,
+						"stone", Vector3.UP)
+				_add_part(at, part)
+				if bone < FINGER_BONES.size() - 1:
+					var joint := Node3D.new()
+					joint.position = Vector3(0.0, 0.0, -length)
+					at.add_child(joint)
+					joints.append(joint)
+					at = joint
 			_fingers[hand].append(knuckle)
-			# Its ring: a gem on the knuckle, told from the others by its
-			# colour. It shows once you have the ring.
+			_joints[hand].append(joints)
+			# Its ring: a band round the first bone with a gem on the back of it,
+			# told from the others by its colour. It shows once you have the ring.
 			var stone := StandardMaterial3D.new()
 			stone.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			var cut := SphereMesh.new()
-			cut.radius = 0.015
+			cut.radius = 0.014
 			cut.height = cut.radius * 2.0
 			cut.radial_segments = 4
 			cut.rings = 1
 			var gem := MeshInstance3D.new()
 			gem.mesh = cut
 			gem.material_override = stone
-			gem.position = Vector3(across, 0.018 + cut.radius, -(KNUCKLES - 0.012))
-			arm.add_child(gem)
+			gem.position = Vector3(0.0, 0.011 + cut.radius * 0.8, -0.017)
+			knuckle.add_child(gem)
 			gem.name = "Gem%d" % ring_on(hand, finger)
+			var band := Sculpt.new(96)
+			band.box(Vector3(0.0, -gem.position.y, 0.0), Vector3(0.03, 0.027, 0.011), BRASS, "metal")
+			_add_part(gem, band)
 			_gems[ring_on(hand, finger)] = stone
 			_gem_meshes.append(gem)
+
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(HAND_COLORS[hand], 0.55)
 		var line := BoxMesh.new()
 		line.size = Vector3(0.012, 0.012, 1.0)
 		var beam := MeshInstance3D.new()
@@ -636,15 +712,45 @@ func _add_hands() -> void:
 		_beams.append(beam)
 
 
+## Adds what has been sculpted to a part of a hand.
+func _add_part(to: Node3D, sculpt: Sculpt) -> void:
+	var part := MeshInstance3D.new()
+	part.mesh = sculpt.mesh()
+	to.add_child(part)
+
+
 ## Swings each arm toward what its hand points at, so the hand follows that
 ## thing across your view as you look about. It swings no further than the
-## edge of your view, so that the hand stays in sight. A fixed hand shows a
-## beam from its fingertips to the thing. Each finger is out or curled, and
-## the gem on its ring glows as full as it is: dark on a curled finger.
+## edge of your view, so that the hand stays in sight. A free hand is bent
+## back at the wrist, its back to you; a fixed one points, and shows a beam
+## from its fingertips to the thing. Each finger is out or curled, and the
+## gem on its ring glows as full as it is: dark on a curled finger. As a
+## spell goes, the ringed hand snaps forward and back.
+##
+## A hand balled into a fist has nothing to show, and drops out of view: it
+## comes up again as soon as a finger is held out. A hand that is fixed on
+## something, or that carries, stays up even as a fist.
 func _draw_hands() -> void:
+	var delta := get_physics_process_delta_time()
+	_flick = move_toward(_flick, 0.0, delta / FLICK_TIME)
 	for hand: int in [THIS_HAND, THAT_HAND]:
+		var folded := 0.0
+		var fist := true
 		for finger in FINGERS:
-			_fingers[hand][finger].rotation.x = 0.0 if finger_out(hand, finger) else CURL
+			fist = fist and not finger_out(hand, finger)
+			var knuckle: Node3D = _fingers[hand][finger]
+			knuckle.rotation.x = move_toward(knuckle.rotation.x, 0.0 if finger_out(hand, finger) else CURL, CURL_SPEED * delta)
+			for joint in CURL_ON.size():
+				_joints[hand][finger][joint].rotation.x = knuckle.rotation.x * CURL_ON[joint]
+			folded += knuckle.rotation.x / CURL / FINGERS
+		_folded[hand] = folded
+		_thumbs[hand].rotation.x = -1.1 * folded  # the thumb closes over a fist
+		# It drops once the fingers are nearly closed, and not while it points or carries.
+		var busy := is_instance_valid(locks[hand]) or (hand == THAT_HAND and held != null)
+		var drop := fist and folded > 0.8 and not busy
+		_lowered[hand] = move_toward(_lowered[hand], 1.0 if drop else 0.0, delta / LOWER_TIME)
+		_arms[hand].position.y = SHOULDER.y - LOWERED * smoothstep(0.0, 1.0, _lowered[hand])
+		_arms[hand].visible = _lowered[hand] < 1.0
 	for gem in _gem_meshes:
 		var ring := int(str(gem.name).trim_prefix("Gem"))
 		gem.visible = rings.owned[ring]
@@ -653,9 +759,11 @@ func _draw_hands() -> void:
 	var ahead := camera.global_position - camera.global_basis.z * SIGHT
 	for hand: int in [THIS_HAND, THAT_HAND]:
 		var arm := _arms[hand]
+		var wrist := _wrists[hand]
 		var fixed := is_instance_valid(locks[hand])
+		var carrying := hand == THAT_HAND and held != null
 		var at := ahead
-		if hand == THAT_HAND and held != null:
+		if carrying:
 			at = held.global_position
 		elif fixed:
 			at = lock_point(hand)
@@ -671,10 +779,15 @@ func _draw_hands() -> void:
 				axis = axis.normalized() if axis.length() > 0.001 else Vector3.UP
 				toward = Vector3.FORWARD.rotated(axis, ARM_SWING)
 			arm.basis = Basis.looking_at(toward, Vector3.UP)
+		var bent := CARRYING if carrying else (POINTING if fixed else RAISED)
+		if hand == THIS_HAND:
+			bent -= FLICK * sin(_flick * PI)
+		wrist.rotation.x = lerpf(wrist.rotation.x, bent, minf(1.0, 16.0 * delta))
 		var beam := _beams[hand]
-		beam.visible = fixed and not (hand == THAT_HAND and held != null)
+		beam.visible = fixed and not carrying
 		if beam.visible:
-			var tip := arm.global_position - arm.global_basis.z * ARM_LENGTH
+			# From the fingertips, or from the knuckles of a fist.
+			var tip := wrist.to_global(Vector3(0.0, 0.0, -(PALM + 0.09 * (1.0 - _folded[hand]))))
 			var reach := at - tip
 			if reach.length() < 0.05 or absf(reach.normalized().dot(Vector3.UP)) > 0.999:
 				beam.visible = false
@@ -700,16 +813,6 @@ func magic_mass() -> float:
 ## moved counted in: a second shove in the same moment goes by this.
 func magic_velocity() -> Vector3:
 	return velocity + Vector3(knock.x - _knock_moved.x, 0.0, knock.z - _knock_moved.z)
-
-
-func _add_box(to: Node3D, size: Vector3, at: Vector3, material: Material) -> void:
-	var box := BoxMesh.new()
-	box.size = size
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = box
-	mesh.material_override = material
-	mesh.position = at
-	to.add_child(mesh)
 
 
 func _distance_to(thing: Node3D) -> float:

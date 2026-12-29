@@ -70,6 +70,7 @@ func _ready() -> void:
 	stone.mesh = cut.mesh()
 	stone.material_override = _crystal
 	stone.position = Vector3(0.0, -0.08, OUT)
+	stone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # the light comes out of it
 	add_child(stone)
 	_light = OmniLight3D.new()
 	_light.light_color = GLOW_COLOR

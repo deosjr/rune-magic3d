@@ -135,8 +135,9 @@ func _prop(prop_name: String, sculpt: Sculpt) -> MeshInstance3D:
 	return prop
 
 
-## The room's own dim air, in place of the daylight outside.
-func _air(height: float, color := Color(0.3, 0.36, 0.55), energy := 0.35) -> void:
+## The room's own air, in place of the daylight outside: the colour
+## everything in it is in the shade. Teal, unless it is given another.
+func _air(height: float, color := Color(0.22, 0.46, 0.56), energy := 0.9) -> void:
 	var air := ReflectionProbe.new()
 	air.name = "Air"
 	air.size = Vector3(cells.x * Pieces.CELL.x, height, cells.y * Pieces.CELL.z)

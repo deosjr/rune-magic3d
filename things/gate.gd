@@ -3,6 +3,8 @@ extends Area3D
 ## facing +Z. Whoever walks into it comes out at [member leads_to], looking
 ## along [member facing]. It is plain scenery to the magic system.
 
+const Flat := preload("res://tower/flat.gd")
+
 const WIDTH := 1.3
 const HEIGHT := 2.2
 const POST := 0.14
@@ -15,7 +17,7 @@ var title := ""               ## Written over it.
 
 
 func _ready() -> void:
-	var stone := StandardMaterial3D.new()
+	var stone := Flat.new()
 	stone.albedo_color = STONE
 	for part: Array in [
 			[Vector3(POST, HEIGHT, POST), Vector3(-(WIDTH + POST) / 2.0, HEIGHT / 2.0, 0.0)],

@@ -14,6 +14,7 @@ extends Node3D
 
 const Things := preload("res://magic/things.gd")
 const Inscription := preload("res://magic/inscription.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const RESPONSE := 0.0625  ## How much of a shove's speed turns into speed round the pivot.
 const DAMPING := 2.0      ## How fast spin dies away (1/s).
@@ -41,7 +42,7 @@ func _ready() -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = size
 	sphere.height = size * 2.0
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = color
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = sphere

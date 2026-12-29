@@ -16,6 +16,7 @@ extends AnimatableBody3D
 ## [member pitch].
 
 const Things := preload("res://magic/things.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const LENGTH := 1.6
 const THICKNESS := 0.16
@@ -48,7 +49,7 @@ func _ready() -> void:
 	var along := Vector3(0.0, 0.0, -(SHOULDER + LENGTH / 2.0))
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = COLOR
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box

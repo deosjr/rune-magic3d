@@ -12,6 +12,7 @@ extends StaticBody3D
 
 const Things := preload("res://magic/things.gd")
 const Runes := preload("res://magic/runes.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const WOOD := Color(0.2, 0.12, 0.07)
 const LEATHER := Color(0.16, 0.2, 0.34)
@@ -74,7 +75,7 @@ func magic_center() -> Vector3:
 func _add_box(size: Vector3, at: Vector3, slope: float, color: Color) -> void:
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = color
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box

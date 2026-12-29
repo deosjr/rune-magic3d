@@ -27,6 +27,7 @@ const Runes := preload("res://magic/runes.gd")
 const Inscription := preload("res://magic/inscription.gd")
 const Orb := preload("res://things/orb.gd")
 const Reserve := preload("res://magic/reserve.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const PEDESTAL := Vector3(0.9, 1.0, 0.9)
 const SUN_HEIGHT := 4.6  ## Above the floor: the tilted rings clear a head, and the ceiling.
@@ -46,7 +47,7 @@ func _ready() -> void:
 
 	var box := BoxMesh.new()
 	box.size = PEDESTAL
-	var stone := StandardMaterial3D.new()
+	var stone := Flat.new()
 	stone.albedo_color = Color(0.3, 0.3, 0.34)
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box
@@ -123,7 +124,7 @@ func _ready() -> void:
 			Vector3(0.0, PEDESTAL.y + 0.16, 0.12))
 	var slab := BoxMesh.new()
 	slab.size = Vector3(TABLET.x, TABLET.y, 0.04)
-	var dark := StandardMaterial3D.new()
+	var dark := Flat.new()
 	dark.albedo_color = Color(0.12, 0.12, 0.15)
 	var slab_mesh := MeshInstance3D.new()
 	slab_mesh.mesh = slab

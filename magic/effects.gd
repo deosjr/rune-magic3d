@@ -24,6 +24,7 @@ static func pulse(stage: Node, from: Vector3, to: Vector3) -> void:
 	var bead := MeshInstance3D.new()
 	bead.mesh = ball
 	bead.material_override = material
+	bead.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # it is light
 	stage.add_child(bead)
 	bead.global_position = from
 
@@ -32,6 +33,7 @@ static func pulse(stage: Node, from: Vector3, to: Vector3) -> void:
 	var thread := MeshInstance3D.new()
 	thread.mesh = box
 	thread.material_override = material
+	thread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(thread)
 	var straight_up := absf((to - from).normalized().y) > 0.99
 	thread.look_at_from_position((from + to) / 2.0, to,

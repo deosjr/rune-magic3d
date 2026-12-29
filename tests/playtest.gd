@@ -534,6 +534,7 @@ func _run() -> void:
 	check("Z curls the index finger: two", not rings.out[0] and rings.strength() == 2.0)
 	await press(KEY_C)
 	await press(KEY_V)
+	await frames(15)  # a finger takes a moment to curl
 	check("the hand in view shows it: a finger held out lies straight, a curled one is folded under",
 			player._fingers[this_hand][1].rotation.x == 0.0 and player._fingers[this_hand][0].rotation.x == player.CURL)
 	await press(KEY_Z)
@@ -2927,6 +2928,7 @@ func _run() -> void:
 	await hold(KEY_Q, true)
 	await press(KEY_V)
 	await hold(KEY_Q, false)
+	await frames(15)  # a finger takes a moment to curl
 	check("held while a finger key is pressed, Q makes that key the left hand's: its index finger curls, and no hand is fixed",
 			rings.out.slice(4) == [false, true, true, true] and rings.counted() == 1 and player.locks[h_that] == null
 			and player._fingers[h_that][0].rotation.x == player.CURL)

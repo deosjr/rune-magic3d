@@ -63,3 +63,25 @@ func _ready() -> void:
 			_stand(set_out, at)
 		_prop("Stands", set_out)
 	_air(LEVELS * Pieces.CELL.y)
+	# Day comes in at the north windows and falls on what is set out below them, and at the east one.
+	for x: float in [-1.0, 1.0]:
+		_daylight(Vector3(x, 4.3, -cells.y - 0.9), Vector3(x * 1.2, 0.8, -3.2))
+	_daylight(Vector3(cells.x + 0.9, 4.3, -3.0), Vector3(2.6, 0.0, -1.2))
+
+
+## Daylight through a window: a beam from outside it, [param from], slanting
+## down to [param onto], where it falls as a patch of light with a hard
+## edge. It is not stopped by the wall it comes through, nor by anything in
+## its way.
+func _daylight(from: Vector3, onto: Vector3) -> void:
+	var beam := SpotLight3D.new()
+	beam.name = "Daylight"
+	beam.light_color = Color(1.0, 0.88, 0.66)
+	beam.light_energy = 2.4
+	beam.spot_range = 12.0
+	beam.spot_angle = 12.0
+	beam.spot_angle_attenuation = 0.12
+	beam.spot_attenuation = 0.0  # as bright at its far end as at its near one
+	beam.position = from
+	beam.basis = Basis.looking_at(onto - from, Vector3.UP)
+	add_child(beam)

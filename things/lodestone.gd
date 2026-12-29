@@ -13,6 +13,7 @@ const Reserve := preload("res://magic/reserve.gd")
 const Spell := preload("res://magic/spell.gd")
 const Runes := preload("res://magic/runes.gd")
 const Sculpt := preload("res://tower/sculpt.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const STONE := Color(0.2, 0.2, 0.24)
 const BRASS := Color(0.86, 0.64, 0.26)
@@ -41,7 +42,7 @@ func _ready() -> void:
 		s.box(Vector3(0.0, -0.68, 0.0), Vector3(0.36, 0.1, 0.36), Color(2.0, 2.0, 2.0))
 	var body := MeshInstance3D.new()
 	body.mesh = s.mesh()
-	var dark := StandardMaterial3D.new()
+	var dark := Flat.new()
 	dark.albedo_color = STONE
 	dark.vertex_color_use_as_albedo = true
 	dark.roughness = 0.6

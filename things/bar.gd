@@ -6,6 +6,7 @@ extends AnimatableBody3D
 ## It lies along local X, and this node is at its middle.
 
 const Things := preload("res://magic/things.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const LENGTH := 1.7
 const THICKNESS := 0.14
@@ -28,7 +29,7 @@ func _ready() -> void:
 	var size := Vector3(LENGTH, THICKNESS, THICKNESS)
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = COLOR
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box

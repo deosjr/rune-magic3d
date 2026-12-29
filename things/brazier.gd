@@ -23,6 +23,7 @@ const Inscription := preload("res://magic/inscription.gd")
 const Reserve := preload("res://magic/reserve.gd")
 const Spell := preload("res://magic/spell.gd")
 const Runes := preload("res://magic/runes.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const STAND := Vector3(0.5, 0.9, 0.5)
 const BOWL := Vector3(0.8, 0.12, 0.8)
@@ -72,6 +73,7 @@ func _ready() -> void:
 	_flame = MeshInstance3D.new()
 	_flame.mesh = ball
 	_flame.material_override = fire
+	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # it is light
 	_flame.position.y = FLAME_HEIGHT
 	add_child(_flame)
 	_lamp = OmniLight3D.new()
@@ -162,7 +164,7 @@ func _show() -> void:
 func _add_box(size: Vector3, at: Vector3, color: Color) -> void:
 	var box := BoxMesh.new()
 	box.size = size
-	var material := StandardMaterial3D.new()
+	var material := Flat.new()
 	material.albedo_color = color
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = box

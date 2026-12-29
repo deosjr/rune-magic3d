@@ -64,6 +64,7 @@ func _ready() -> void:
 	drawn.name = "Threads"
 	drawn.mesh = _threads
 	drawn.material_override = material
+	drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # they are light
 	add_child(drawn)
 
 

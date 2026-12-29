@@ -41,6 +41,7 @@ static var _seen := {}              ## What all_like has answered in this physic
 static var _seen_in := -1           ## and that frame.
 
 const Earth := preload("res://things/earth.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const SOLID := 1  ## The layer what is solid is on: walls, floors, and every thing that bumps into things. Only that hides a thing from sight.
 const SLOT_DEPTH := 0.3  ## How far in front of what a gaze hits an inscription can lie and still be what it lands on (m).
@@ -377,9 +378,9 @@ static func _glow(thing: Node3D) -> void:
 	for node in thing.find_children("*", "MeshInstance3D", true, false):
 		if resolve(node) != thing:
 			continue  # part of another thing that hangs on this one
-		var material := (node as MeshInstance3D).material_override as StandardMaterial3D
-		if material == null or material.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
-			continue
+		var material: Material = (node as MeshInstance3D).material_override
+		if not material is Flat:
+			continue  # what gives light of its own shows nothing more
 		material.emission_enabled = lit
 		material.emission = FLASH_COLOR if flashing else Color.WHITE
 		material.emission_energy_multiplier = 0.9 if flashing else 0.2

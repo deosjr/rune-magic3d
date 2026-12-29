@@ -3,6 +3,8 @@ extends Area3D
 ## left. Whoever walks into it and can take it has a spellbook from then
 ## on, and it is gone from here. It is nothing to the magic system.
 
+const Flat := preload("res://tower/flat.gd")
+
 const HOVER := 1.15  ## How high it turns, above this node (m).
 const LEATHER := Color(0.3, 0.12, 0.1)
 const PAGES := Color(0.9, 0.86, 0.72)
@@ -22,7 +24,7 @@ func _ready() -> void:
 			[Vector3(0.12, 0.074, 0.12), Vector3.ZERO, GOLD]]:
 		var box := BoxMesh.new()
 		box.size = part[0]
-		var material := StandardMaterial3D.new()
+		var material := Flat.new()
 		material.albedo_color = part[2]
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = box

@@ -4,6 +4,7 @@ extends Area3D
 ## belongs to, and it is gone from here. It is nothing to the magic system.
 
 const Rings := preload("res://magic/rings.gd")
+const Flat := preload("res://tower/flat.gd")
 
 const HOVER := 1.15  ## How high the gem turns, above this node (m).
 
@@ -31,7 +32,7 @@ func _ready() -> void:
 	var band := TorusMesh.new()
 	band.inner_radius = 0.1
 	band.outer_radius = 0.13
-	var metal := StandardMaterial3D.new()
+	var metal := Flat.new()
 	metal.albedo_color = Color(0.86, 0.64, 0.26)
 	metal.metallic = 0.85
 	metal.roughness = 0.35
