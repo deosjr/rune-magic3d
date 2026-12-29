@@ -19,9 +19,22 @@ extends RefCounted
 ## unquote belongs to the innermost quote around it.
 ##
 ## Begin groups clauses up to the end rune and carries them out in order, as
-## a cast does. Let gives a name a value while its body runs. The name stays
-## bound for as long as the body is running, however deep, so a quoted spell
-## can cast itself by the name it was given: that is the loop.
+## a cast does. Let holds one value for a cast. It is settled when a let is
+## carried out, and not before: the first let a cast carries out takes what
+## follows it, and is that; every let it carries out after that is that same
+## value and takes nothing. A let in a quote is only a rune until the quote
+## is cast: then it is what the cast holds by then, or, with nothing held
+## yet, the one that takes. So a quoted spell can cast itself:
+## `cast let quote begin ... cast let end` is the loop. Unquoted in a quote,
+## a let is carried out there and then, and what it holds is kept in the
+## quote. There are no other names. What a cast holds is its own: a spell
+## written on a thing, cast from another spell or by a trigger, starts with
+## nothing held, and whoever cast it still holds what they held.
+##
+## Where one expression ends is read off the runes, and for a let that
+## depends on whether it takes anything. Reading ahead goes by what will be
+## the case when the runes are carried out in their order: a let takes if
+## nothing is held and no let comes before it in what is being read.
 ##
 ## Mana pays for acts, and the acts that cost are a shove and a light. A spell
 ## draws on one reserve at a time: by default the gem, or the rings, of the
@@ -72,7 +85,8 @@ extends RefCounted
 ## where to go: if what comes right after its thing is a direction (from,
 ## to, rot or along, or a kept one) or a way (the way rune, or a captured way),
 ## it goes there instead of straight away. It is decided by that next rune
-## alone, and a name there is always taken as the argument.
+## alone, and a let there, if it is not the spell's first, is always taken
+## as the argument.
 ##
 ## A direction is made by naming things, never by a number. From a thing is
 ## away from it: each thing shoved goes along its own line from that thing,
@@ -190,6 +204,13 @@ class Quoted:
 	var runes: Array[StringName] = []
 
 
+## What let holds for one spell being cast.
+class Held:
+	var value: Variant
+	var taken := false  ## A let has been carried out: from then on every let is what that one took.
+	var holds := false  ## And what it took has been worked out.
+
+
 ## How something was moving, against straight away from the origin.
 class Way:
 	var spin := Quaternion.IDENTITY  ## Turns "straight away" into the way it goes.
@@ -254,7 +275,6 @@ class Process:
 	var lasting := {}    ## The reserves that are keeping it going.
 	var taps: Array = []  ## Reserves tapped for what is being evaluated now, on top of the one in use.
 	var pending: Array[Array] = []  ## Shoves held back to be shared out: the effect and the thing of each.
-	var names := {}    ## What let has bound, for as long as its body runs.
 	var depth := 0
 	var steps := BUDGET  ## Runes it may still evaluate in this beat.
 	var halted := false  ## Fizzled, or come to an end.
@@ -270,6 +290,8 @@ var _caster: Node3D
 var _origin: Node3D
 var _pos := 0
 var _quiet := false  ## While a noun is evaluated that should not flash.
+var _held: Held      ## What let holds in the spell this row is part of.
+var _read_taken := false  ## While runes are read ahead: whether a let has been passed, or one was taken before.
 
 
 ## Casts [param runes] with the given context, on the origin's reserve or
@@ -310,18 +332,19 @@ static func _alive(proc: Process) -> bool:
 ## Runs a spell as part of a cast. Returns what its last expression came to,
 ## if that was not an effect.
 static func _run(proc: Process, runes: Array[StringName], caster: Node3D,
-		origin: Node3D) -> Variant:
+		origin: Node3D, held: Held = null) -> Variant:
 	var frame := new()
 	frame._proc = proc
 	frame._runes = runes
 	frame._caster = caster
 	frame._origin = origin
+	frame._held = held if held != null else Held.new()  # a quote goes on with what its caster holds; a spell on its own holds nothing yet
 	return await frame._statements()
 
 
 ## Evaluates each expression of the row in turn and carries out the effects.
-## The last expression is not nested: a begin there is opened up, a let binds
-## and goes on to its body, and a cast replaces the row with its spell.
+## The last expression is not nested: a begin there is opened up, and a cast
+## replaces the row with its spell.
 func _statements() -> Variant:
 	var value: Variant = null
 	var end := _runes.size()
@@ -329,21 +352,12 @@ func _statements() -> Variant:
 		var rune := _runes[_pos]
 		var last := _end_of(_pos) == end
 
-		if last and rune in [Runes.BEGIN, Runes.LET, Runes.CAST] and not await _step():
+		if last and rune in [Runes.BEGIN, Runes.CAST] and not await _step():
 			break
 
 		if last and rune == Runes.BEGIN:
 			_pos += 1
 			end -= 1  # its end rune
-			continue
-
-		if last and rune == Runes.LET:
-			var called := _runes[_pos + 1]
-			_pos += 2
-			var bound: Variant = await _eval()
-			if _proc.halted:
-				break
-			_proc.names[called] = bound
 			continue
 
 		if last and rune == Runes.CAST:
@@ -372,6 +386,8 @@ func _statements() -> Variant:
 				_origin = next_origin
 			_runes = next_runes
 			_pos = 0
+			if not spell is Quoted:
+				_held = Held.new()  # a thing's own spell holds nothing yet
 			end = _runes.size()
 			value = null
 			continue
@@ -394,9 +410,6 @@ func _eval() -> Variant:
 
 	if Runes.is_mark(rune):
 		return _as_value(Runes.marked_all(rune))  # what is gone is left out
-
-	if Runes.is_name(rune):
-		return _proc.names[rune] if _proc.names.has(rune) else _fizzle()  # nothing by that name
 
 	if Runes.is_way(rune):
 		var kept := Way.new()
@@ -424,13 +437,13 @@ func _eval() -> Variant:
 	match rune:
 		Runes.QUOTE:
 			var quoted := Quoted.new()
-			if not await _quote_into(quoted.runes):
+			if not await _quote(quoted.runes):
 				return _fizzle()  # nothing whole to hold back, or an unquote failed
 			return quoted
 
 		Runes.WHEN:
 			var held := Quoted.new()
-			if not await _quote_into(held.runes):
+			if not await _quote(held.runes):
 				return _fizzle()  # nothing whole to carry out
 			if not _leave_trigger(held.runes):
 				return _fizzle()  # no reserve to keep it, or one that is keeping all it can
@@ -474,22 +487,17 @@ func _eval() -> Variant:
 			return value
 
 		Runes.LET:
-			if _pos >= _runes.size() or not Runes.is_name(_runes[_pos]):
-				return _fizzle()  # let wants a name first
-			var called := _runes[_pos]
-			_pos += 1
-			var bound: Variant = await _eval()
+			if _held.holds:
+				return _held.value
+			if _held.taken:
+				return _fizzle()  # a let inside what the first let is taking: there is nothing for it to be yet
+			_held.taken = true  # the first let this cast carries out: it takes what follows, and is that
+			var took: Variant = await _eval()
 			if _proc.halted:
 				return null
-			var had: bool = _proc.names.has(called)
-			var before: Variant = _proc.names.get(called)
-			_proc.names[called] = bound
-			var value: Variant = await _eval()
-			if had:
-				_proc.names[called] = before
-			else:
-				_proc.names.erase(called)
-			return value
+			_held.value = took
+			_held.holds = true
+			return took
 
 	var args: Array = []
 	for i in Runes.arity(rune):
@@ -521,7 +529,7 @@ func _eval() -> Variant:
 			effect.things = _hosts(_set_of(args[0]))
 			effect.origin = _origin
 			effect.reserves = _paying()
-			if _starts_way(_pos):
+			if _starts_way(_pos, _held.taken):
 				var way: Variant = await _eval()
 				if _proc.halted:
 					return null
@@ -617,15 +625,16 @@ func _eval() -> Variant:
 
 ## Whether what starts at [param pos] is, by the look of its first rune, a
 ## direction or a way that the shove before it may take or leave out. An
-## unquote is looked through, and a name always counts.
-func _starts_way(pos: int) -> bool:
+## unquote is looked through, and a let counts if it is not one that takes:
+## [param taken] says whether a let has been carried out, or passed, by then.
+func _starts_way(pos: int, taken: bool) -> bool:
 	if pos >= _runes.size():
 		return false
 	var item := _runes[pos]
 	if item == Runes.UNQUOTE:
-		return _starts_way(pos + 1)
-	return (Runes.is_name(item) or item in [Runes.WAY, Runes.FROM, Runes.TO, Runes.ROT, Runes.ALONG] or Runes.is_way(item)
-			or Runes.is_heading(item))
+		return _starts_way(pos + 1, taken)
+	return ((item == Runes.LET and taken) or item in [Runes.WAY, Runes.FROM, Runes.TO, Runes.ROT, Runes.ALONG]
+			or Runes.is_way(item) or Runes.is_heading(item))
 
 
 ## Gives a direction one of its ends: the thing [param value] stands for,
@@ -660,8 +669,15 @@ func _paying() -> Array:
 
 
 ## The index just past the expression that starts at [param pos], or -1 if
-## the row ends before the expression does.
+## the row ends before the expression does: read ahead from what the cast
+## holds now.
 func _end_of(pos: int) -> int:
+	_read_taken = _held.taken
+	return _extent(pos)
+
+
+## The same, as part of a reading ahead that is under way.
+func _extent(pos: int) -> int:
 	if pos >= _runes.size():
 		return -1
 	var rune := _runes[pos]
@@ -670,23 +686,33 @@ func _end_of(pos: int) -> int:
 		return -1
 	if rune == Runes.BEGIN:
 		while pos >= 0 and pos < _runes.size() and _runes[pos] != Runes.END:
-			pos = _end_of(pos)
+			pos = _extent(pos)
 		return pos + 1 if pos >= 0 and pos < _runes.size() else -1
 	var parts := Runes.arity(rune)
 	if rune == Runes.LET:
-		if pos >= _runes.size() or not Runes.is_name(_runes[pos]):
-			return -1
-		pos += 1
-		parts = 2  # after the name: the value and the body
+		if _read_taken:
+			parts = 0  # it is what an earlier one took
+		_read_taken = true
 	for i in parts:
-		pos = _end_of(pos)
+		pos = _extent(pos)
 		if pos < 0:
 			return -1
-	if rune == Runes.PUSH and _starts_way(pos):
-		pos = _end_of(pos)  # where it goes
+	if rune == Runes.PUSH and _starts_way(pos, _read_taken):
+		pos = _extent(pos)  # where it goes
 	if rune in [Runes.FROM, Runes.ROT] and pos >= 0 and pos < _runes.size() and _runes[pos] == Runes.TO:
-		pos = _end_of(pos)  # from the one to the other
+		pos = _extent(pos)  # from the one to the other
 	return pos
+
+
+## Copies the expression starting at _pos into [param out], as a quote
+## does: see [method _quote_into]. A let in it is only a rune there, and
+## whether it takes anything is read off as for any reading ahead.
+func _quote(out: Array[StringName]) -> bool:
+	var outer := _read_taken  # a quote being copied round this one keeps its own reading
+	_read_taken = _held.taken
+	var whole := await _quote_into(out)
+	_read_taken = outer
+	return whole
 
 
 ## Copies the expression starting at _pos into [param out] without
@@ -741,7 +767,8 @@ func _quote_into(out: Array[StringName]) -> bool:
 
 	if rune == Runes.QUOTE or rune == Runes.WHEN:
 		# Both hold what follows: unquotes in there are theirs to resolve.
-		var end := _end_of(_pos)
+		_read_taken = _read_taken or _held.taken  # an unquote before this may have had a let carried out
+		var end := _extent(_pos)
 		if end < 0:
 			return false
 		for i in range(_pos, end):
@@ -764,15 +791,13 @@ func _quote_into(out: Array[StringName]) -> bool:
 		return true
 	var parts := Runes.arity(rune)
 	if rune == Runes.LET:
-		if _pos >= _runes.size() or not Runes.is_name(_runes[_pos]):
-			return false
-		out.append(_runes[_pos])
-		_pos += 1
-		parts = 2
+		if _read_taken or _held.taken:
+			parts = 0  # it is what an earlier one took
+		_read_taken = true
 	for i in parts:
 		if not await _quote_into(out):
 			return false
-	if rune == Runes.PUSH and _starts_way(_pos):
+	if rune == Runes.PUSH and _starts_way(_pos, _read_taken or _held.taken):
 		return await _quote_into(out)  # where it goes goes with it
 	if rune in [Runes.FROM, Runes.ROT] and _pos < _runes.size() and _runes[_pos] == Runes.TO:
 		return await _quote_into(out)  # from the one to the other
@@ -1055,7 +1080,8 @@ func _cast(spell: Variant) -> Variant:
 		return _fizzle()  # a thing, an effect or nothing at all is not a spell
 	_proc.depth += 1
 	# A thing casting its own slot passes its caster on.
-	var value: Variant = await _run(_proc, runes, _caster if origin == _origin else _origin, origin)
+	var value: Variant = await _run(_proc, runes, _caster if origin == _origin else _origin, origin,
+			_held if spell is Quoted else null)
 	if spell is Node3D:
 		Things.show_cast(spell, _proc.result.ok())
 	_proc.depth -= 1

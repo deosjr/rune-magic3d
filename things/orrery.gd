@@ -3,8 +3,8 @@ extends StaticBody3D
 ## with planets riding rings around it, each ring tilted its own way, kept
 ## turning by the spell on the pedestal's tablet.
 ##
-## The spell gives a name to one round of the orrery, which shoves each
-## planet on its way and then casts itself by that name, and so goes on for
+## The spell holds one round of the orrery with let, which shoves each
+## planet on its way and then casts itself by that let, and so goes on for
 ## ever, as many runes to a beat as any spell may evaluate. The planets are
 ## named in it by marks, fixed when it was written, since the orrery has no
 ## way of pointing at four things;
@@ -112,14 +112,11 @@ func _ready() -> void:
 		rings[i].add_child(planets[i])
 	third.ball().add_child(moon)
 
-	# (let round (quote (begin <shove each planet its way> (cast third) (cast round)))
-	#   (cast round))
-	var round := Runes.name_item("round")
-	var spell: Array[StringName] = [Runes.LET, round, Runes.QUOTE, Runes.BEGIN]
+	# (cast (let (quote (begin <shove each planet its way> (cast third) (cast let)))))
+	var spell: Array[StringName] = [Runes.CAST, Runes.LET, Runes.QUOTE, Runes.BEGIN]
 	for i in planets.size():
 		spell.append_array([Runes.PUSH, Runes.mark(planets[i]), ways[i]])
-	spell.append_array([Runes.CAST, Runes.mark(Things.inscription_of(third)), Runes.CAST, round,
-			Runes.END, Runes.CAST, round])
+	spell.append_array([Runes.CAST, Runes.mark(Things.inscription_of(third)), Runes.CAST, Runes.LET, Runes.END])
 
 	# The tablet leans back on top of the pedestal, facing local +Z.
 	var lean := Transform3D(Basis(Vector3.RIGHT, TABLET_TILT),

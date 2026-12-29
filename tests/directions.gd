@@ -248,6 +248,25 @@ func _run() -> void:
 			StringName(Runes.MARK_PREFIX + "0")])  # a mark whose thing is gone
 	check("a direction to nothing cannot be kept: that fizzles", nothing.fizzled)
 
+	print("Let, kept in a spell and left in it")
+	# let holds the orange cube. Written on a plate: let me, shove <what let holds now> to let.
+	var fourth := Plate.new()
+	fourth.name = "Slab4"
+	fourth.gem = false
+	fourth.armed = false
+	fourth.sockets = 8
+	fourth.position = Vector3(-15.0, 0.0, 2.0)
+	yard.add_child(fourth)
+	await frames(5)
+	cast([Runes.LET, a, Runes.INSCRIBE, Runes.mark(fourth), Runes.QUOTE, Runes.BEGIN, Runes.LET, Runes.CASTER, Runes.PUSH,
+			Runes.UNQUOTE, Runes.LET, Runes.TO, Runes.LET, Runes.END])
+	written = Array(fourth.get_node("Inscription").runes)
+	check("unquoted in a quote, let is carried out then and what it holds is kept: the other lets in the quote are left as runes",
+			written == [Runes.BEGIN, Runes.LET, Runes.CASTER, Runes.PUSH, a, Runes.TO, Runes.LET, Runes.END])
+	moved = await shoved([Runes.CAST, Runes.mark(fourth.get_node("Inscription"))], cube, up)
+	check("cast on its own, the spell left there holds nothing yet: its first let takes, here whoever cast it, and the cube comes to you",
+			last.ok() and goes(moved, Things.center(player) - up))
+
 	print("The book")
 	check("the castle's book does not take nu: from and to say all it said",
 			not slate.unlock("nu") and not Runes.NEGATE in slate.known)

@@ -107,6 +107,7 @@ func _run() -> void:
 		slate.unlock(word)
 	check("the five runes are in the book once their names are written there", slate.known.size() == 5)
 	check("a spell holds out every ringed finger unless told otherwise", slate.presets[0] == 15)
+	check("the castle's book holds twelve runes to a spell", slate.cap == 12)
 
 	print("The heavy box")
 	var crate = hall.get_node("Crate")

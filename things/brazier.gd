@@ -2,8 +2,8 @@ extends StaticBody3D
 ## A brazier: a bowl on a stand with a flame in it, kept alight by a spell
 ## carved on the stand and paid for by the gemstone set above that spell.
 ##
-## The spell gives one round a name, which gives the brazier light and
-## casts itself by that name, and so goes on for ever. Every beat it offers
+## The spell holds one round with let, which gives the brazier light and
+## casts itself by that let, and so goes on for ever. Every beat it offers
 ## the flame all its gem has. The flame is as bright as what it is offered,
 ## keeps a little of it, and the rest goes back into the gem, which fills
 ## again by as much as the flame keeps of a full one. So the gem is nearly
@@ -92,13 +92,12 @@ func _ready() -> void:
 	reserve.position = Vector3(0.0, 0.68, STAND.z / 2.0 + 0.03)
 	add_child(reserve)
 
-	# (let round (quote (begin (glow origin) (cast round))) (cast round))
-	var round := Runes.name_item("round")
+	# (cast (let (quote (begin (glow origin) (cast let)))))
 	_inscription = Inscription.new()
 	_inscription.name = "Inscription"
 	_inscription.sealed = true
-	_inscription.runes = [Runes.LET, round, Runes.QUOTE, Runes.BEGIN, Runes.GLOW, Runes.ORIGIN,
-			Runes.CAST, round, Runes.END, Runes.CAST, round]
+	_inscription.runes = [Runes.CAST, Runes.LET, Runes.QUOTE, Runes.BEGIN, Runes.GLOW, Runes.ORIGIN,
+			Runes.CAST, Runes.LET, Runes.END]
 	_inscription.sockets = _inscription.runes.size()
 	_inscription.columns = 6
 	_inscription.glyph_size = 0.062

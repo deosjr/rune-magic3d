@@ -17,6 +17,10 @@ const WOOD := Color(0.2, 0.12, 0.07)
 const LEATHER := Color(0.16, 0.2, 0.34)
 const PAGES := Color(0.9, 0.86, 0.72)
 
+var pages: Array = []  ## For a tome that is not the one in the reception hall: its pages, each written as NOTES is.
+
+var _page := 0  ## Which page is read next.
+
 ## What is copied out of it: each a rune (or &"") and a line of text. The
 ## tome is only part of a book: what tap does was on a page that is gone.
 const NOTES: Array = [
@@ -51,10 +55,16 @@ func _ready() -> void:
 
 
 ## Whoever reads it copies its notes into their spellbook, if they have one.
+## A tome of several pages gives the next page each time it is read, and
+## after the last the first again.
 func read_by(reader: Node3D) -> void:
 	var book: Variant = reader.get("slate")
-	if book != null:
+	if book == null:
+		return
+	if pages.is_empty():
 		book.take_notes(NOTES)
+	elif book.take_notes(pages[_page]):
+		_page = (_page + 1) % pages.size()
 
 
 func magic_center() -> Vector3:

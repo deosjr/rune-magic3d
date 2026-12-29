@@ -133,7 +133,9 @@ func runes(text: String) -> Array[StringName]:
 	var row: Array[StringName] = []
 	for word in text.split(" ", false):
 		var rune := Runes.named(word)
-		row.append(rune if rune != &"" else Runes.name_item(word))
+		if rune == &"":
+			push_error("no rune is called " + word)
+		row.append(rune)
 	return row
 
 
@@ -321,9 +323,9 @@ func _run() -> void:
 	check("its spell names the four planets by marks, one of them twice",
 			marks == 5 and Runes.marked(tablet.runes[5]) == inner
 			and Runes.marked(tablet.runes[17]) == third_slot)
-	check("it gives one round a name and ends by casting it",
-			tablet.runes[0] == &"let" and Runes.is_name(tablet.runes[1])
-			and tablet.runes[-2] == &"cast" and tablet.runes[-1] == tablet.runes[1])
+	check("it holds one round with let, casts it, and each round ends by casting it again",
+			Array(tablet.runes.slice(0, 4)) == [&"cast", &"let", &"quote", &"begin"]
+			and Array(tablet.runes.slice(-3)) == [&"cast", &"let", &"end"])
 	check("the third planet carries a spell that turns its moon",
 			Things.spell_of(third_slot).size() == 3
 			and Array(Things.spell_of(third_slot).slice(0, 2)) == [&"push", Runes.mark(moon)]
@@ -369,12 +371,12 @@ func _run() -> void:
 	await look_at_point(orrery.global_position + Vector3(0.0, 0.5, 0.0))
 	check("you start facing the orrery", player.indicated() == orrery)
 	var r = Spell.cast(runes("rit beh ku shu beh"), player, player)
-	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 23)
+	check("its tablet cannot be rewritten", r.fizzled and tablet.runes.size() == 21)
 	check("it has a gemstone, and its moon's planet is cast by the orrery itself, so on that gem",
 			orrery.get_node("Reserve").gem and Array(tablet.runes.slice(16, 18))
 			== [&"cast", Runes.mark(third_slot)])
 	player.read()
-	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 23)
+	check("a click reads its whole spell", slate.is_open() and slate._reading.size() == 21)
 	for pressed in [true, false]:
 		var any_key := InputEventKey.new()
 		any_key.physical_keycode = KEY_Q
@@ -607,13 +609,13 @@ func _run() -> void:
 			and slate.unlock("that") and slate.unlock("tap") and slate.unlock("glow")
 			and slate.unlock("from") and slate.unlock("to") and slate.unlock("rot") and slate.unlock("along")
 			and slate.known.size() == Runes.ALL.size())
+	spell("zu let ku begin shu beh zu let end")
+	check("let is written once to take a value and again to be it: a loop needs no word of your own",
+			not slate.misspelled() and slate.spell().size() == 9
+			and slate.spell()[1] == Runes.LET and slate.spell()[7] == Runes.LET)
+	check("it is spoken as written", slate.chant() == "zu let ku begin shu beh zu let end")
 	spell("let loop ku begin shu beh zu loop end zu loop")
-	check("a word that let introduces is a name of your own",
-			not slate.misspelled() and slate.spell().size() == 11
-			and Runes.is_name(slate.spell()[1]) and slate.spell()[1] == slate.spell()[10])
-	check("it is spoken as written", slate.chant() == "let loop ku begin shu beh zu loop end zu loop")
-	spell("shu loop")
-	check("without let the same word is a mistake", slate.misspelled())
+	check("a word that is no rune is a mistake, after let as anywhere", slate.misspelled())
 	spell("shu beh")
 
 	print("Evaluator")
@@ -746,11 +748,11 @@ func _run() -> void:
 	check("cast refuses the caster: you are not a spell", r.fizzled)
 	r = Spell.cast(runes("zu mu"), player, player)
 	check("and the origin", r.fizzled)
-	spell("let again ku begin em zu again end zu again")
+	spell("zu let ku begin em zu let end")
 	check("a spell may evaluate thirty-two runes in a beat", Spell.BUDGET == 32)
 	strength(0)
 	r = Spell.cast(slate.spell(), player, player)
-	# Four runes to set up, then four a round: seven rounds fit in the first beat.
+	# Three runes to set up, then four a round: seven rounds fit in the first beat.
 	check("with your hand a fist, a spell that casts itself runs a beat's worth of runes at once and ends there: nothing keeps it going",
 			not r.running and r.ok() and r.ran_dry and r.shown.size() == 7)
 	rest()
@@ -858,10 +860,10 @@ func _run() -> void:
 	r = Spell.cast(runes("zu ku shu beh unk way beh"), player, player)
 	check("unquoted, a way is kept in the spell as it was", r.ok() and pulses(r) == 1)
 	strength(1)
-	r = Spell.cast(runes("let course way beh shu beh course"), player, player)
-	check("a name after a shove is taken as its way", r.ok() and pulses(r) == 1)
-	r = Spell.cast(runes("let target beh shu beh target"), player, player)
-	check("and fizzles if it names something else", r.fizzled and pulses(r) == 0)
+	r = Spell.cast(runes("let way beh shu beh let"), player, player)
+	check("a later let after a shove is taken as its way", r.ok() and pulses(r) == 1)
+	r = Spell.cast(runes("let beh shu beh let"), player, player)
+	check("and fizzles if what it holds is something else", r.fizzled and pulses(r) == 0)
 	cube2.linear_velocity = Vector3.ZERO
 	await frames(30)
 
@@ -879,20 +881,35 @@ func _run() -> void:
 	r = Spell.cast(runes("shu em end"), player, player)
 	check("an end with nothing to end fizzles", r.fizzled and pulses(r) == 1)
 	strength(1)
-	r = Spell.cast(runes("let target em shu target"), player, player)
-	check("let gives a name to a value for its body", r.ok() and pulses(r) == 1)
-	r = Spell.cast(runes("shu target"), player, player)
-	check("a name nothing was given to fizzles", r.fizzled)
+	r = Spell.cast(runes("shu let em"), player, player)
+	check("the first let of a spell takes what follows it, and is that", r.ok() and pulses(r) == 1)
 	strength(1)
-	r = Spell.cast(runes("begin let target em shu target end shu target"), player, player)
-	check("the name is gone once the body is done", r.fizzled and pulses(r) == 1)
+	r = Spell.cast(runes("let em shu let"), player, player)
+	check("a later let takes nothing: it is what the first one took", r.ok() and pulses(r) == 1)
+	r = Spell.cast(runes("shu let"), player, player)
+	check("a first let with nothing after it to take fizzles", r.fizzled and pulses(r) == 0)
+	strength(2)
+	r = Spell.cast(runes("begin let em zu ku shu let end shu let"), player, player)
+	check("what let holds, it holds to the end of the spell: in a quote cast later, and after it", r.ok() and pulses(r) == 2)
+	strength(1)
+	r = Spell.cast(runes("zu ku begin let ku shu em zu let end"), player, player)
+	check("a quoted spell can hold a shove with let and cast it: the let in it takes when the quote is cast",
+			r.ok() and pulses(r) == 1)
+	strength(1)
+	r = Spell.cast(runes("begin ku begin let mu end shu let em end"), player, player)
+	check("a let in a quote that is never cast takes nothing: the first let carried out is the one that takes",
+			r.ok() and pulses(r) == 1)
+	strength(1)
+	r = Spell.cast(runes("let em let em"), player, player)
+	check("there is one let to a spell: a second cannot take another value, so what follows it is its own clause",
+			r.ok() and r.shown.size() == 2)
 
-	# A loop of your own, and the rings that keep it going. Four runes set it
+	# A loop of your own, and the rings that keep it going. Three runes set it
 	# up and a round is five, so about six rounds fit in a beat.
 	strength(3)
-	r = Spell.cast(runes("let again ku begin shu em zu again end zu again"), player, player)
+	r = Spell.cast(runes("zu let ku begin shu em zu let end"), player, player)
 	print("    a loop's shoves in its first beat had: %s" % str(shares(r)))
-	check("a quoted spell can cast itself by its name: a beat's worth of rounds happen at once, sharing what your fingers have",
+	check("a quoted spell can cast itself by let: a beat's worth of rounds happen at once, sharing what your fingers have",
 			r.running and shares(r).size() == 6 and absf(r.spent - 3.0) < 0.001
 			and about(shares(r), [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]))
 	var loop_spent: float = r.spent
@@ -903,14 +920,14 @@ func _run() -> void:
 			and r.spent - loop_spent < 1.4 * 3.0 / rings.FILL_TIME)
 	var aside = Spell.cast(runes("shu em"), player, player)
 	check("a spell cast beside it shares the same rings: it gets what is in them just then", aside.ok() and aside.spent <= 3.0)
-	var nested = Spell.cast(runes("let again ku begin zu again shu em end zu again"), player, player)
+	var nested = Spell.cast(runes("zu let ku begin zu let shu em end"), player, player)
 	check("a spell that casts itself before it is done nests, a beat's worth at a time",
 			nested.running and not nested.fizzled)
 	await frames(120)
 	check("until it is nested too deep and fizzles, with nothing shoved",
 			nested.fizzled and not nested.running and pulses(nested) == 0)
 	check("and the loop went on beside it", r.running and r.ok())
-	var other_loop = Spell.cast(runes("let again ku begin shu em zu again end zu again"), player, player)
+	var other_loop = Spell.cast(runes("zu let ku begin shu em zu let end"), player, player)
 	await frames(20)
 	check("a second loop goes on beside the first", other_loop.running and r.running and rings.feeding() == 2)
 	rings.hold_out(1, false)
@@ -928,7 +945,7 @@ func _run() -> void:
 			not r.running and not other_loop.running and r.ok() and other_loop.ok() and r.ran_dry
 			and other_loop.ran_dry and rings.feeding() == 0)
 	rest()
-	r = Spell.cast(runes("let again ku begin shu em zu again end zu again"), player, player)
+	r = Spell.cast(runes("zu let ku begin shu em zu let end"), player, player)
 	await frames(20)
 	await snuff()
 	check("snuffing your rings ends one too", not r.running and r.stopped and rings.feeding() == 0)
@@ -954,8 +971,8 @@ func _run() -> void:
 	var gem_many = statue2.get_node("Reserve")
 	var loops := []
 	for i in 7:
-		loops.append(Spell.cast(runes("let again ku zu again zu again"), player, statue2))
-	var ninth = Spell.cast(runes("let again ku zu again zu again"), player, statue2)
+		loops.append(Spell.cast(runes("zu let ku zu let"), player, statue2))
+	var ninth = Spell.cast(runes("zu let ku zu let"), player, statue2)
 	check("a gem keeps eight lasting spells going at once and no more: here its trigger and seven loops",
 			ninth.fizzled and gem_many.feeding() == 8)
 	var passing = Spell.cast(runes("mu"), player, statue2)
@@ -980,7 +997,7 @@ func _run() -> void:
 	r = Spell.cast(runes("shu em"), player, door2)
 	check("a thing with no reserve can cast, but its shoves come to nothing",
 			r.ok() and pulses(r) == 0 and r.ran_dry and r.spent == 0.0)
-	r = Spell.cast(runes("let again ku zu again zu again"), player, door2)
+	r = Spell.cast(runes("zu let ku zu let"), player, door2)
 	check("and nothing keeps a loop from it going past its first beat", not r.running and r.ran_dry and r.ok())
 	await look_at_point(door2.magic_center())
 	r = Spell.cast(runes("stop beh"), player, player)
@@ -1274,25 +1291,25 @@ func _run() -> void:
 	await frames(90)
 	check("what you point at when the last rune has been said is what the spell acts on, wherever you looked before",
 			player.last_cast.ok() and door3.is_open())
-	# let0 f1 ku2 shu3 beh4 zu5 f6: the quote is cast at the end.
-	spell("let f ku shu beh zu f")
-	check("a spell with a name of its own can be said", not slate.misspelled())
+	# let0 ku1 shu2 beh3 zu4 let5: the quote is cast at the end.
+	spell("let ku shu beh zu let")
+	check("a spell that holds a quote with let can be said", not slate.misspelled())
 	await look_at_point(door3.magic_center())
 	rest()
 	player.cast()
-	await until_saying(5)
+	await until_saying(4)
 	await look_at_point(wall3)
 	await until_said()
 	check("the same holds for a this inside a quote: looked at as it was said, not at the end, it is nothing",
 			player.last_cast.ok() and not player.last_cast.acted)
 	rest()
 	player.cast()
-	await until_saying(5)
+	await until_saying(4)
 	await look_at_point(door3.magic_center())
 	await until_said()
 	check("and looked at at the end, it is that", player.last_cast.ok() and player.last_cast.acted)
-	check("each rune is said by the name it goes by, a name of your own by its word",
-			Array(player.said) == ["let", "f", "ku", "shu", "beh", "zu", "f"])
+	check("each rune is said by the name it goes by, let both times",
+			Array(player.said) == ["let", "ku", "shu", "beh", "zu", "let"])
 	check("a rune can be given a long name", slate.rename(&"negate", "Abracadabra"))
 	spell("abracadabra shu em")
 	var long_frames := int(Voice.time_of("abracadabra") * 60.0)
@@ -3340,7 +3357,7 @@ func _run() -> void:
 	rest()
 	var br_spell: Array = Array(braziers[0].get_node("Inscription").runes)
 	check("six braziers, each carved with a spell that gives its own flame light round after round",
-			br_spell.size() == 11 and br_spell[0] == &"let" and Array(br_spell.slice(4, 6)) == [&"glow", &"origin"]
+			br_spell.size() == 9 and br_spell[0] == &"cast" and br_spell[1] == &"let" and Array(br_spell.slice(4, 6)) == [&"glow", &"origin"]
 			and braziers[0].get_node("Inscription").sealed)
 	print("    dimmest flame %.2f, emptiest gem %.2f of %.0f" % [br_lit.call(), br_full.call(), br_gems[0].limit])
 	check("all six burn bright, each kept going by its gem, and the gems are nearly full all the while",
@@ -3361,7 +3378,7 @@ func _run() -> void:
 	await look_at_point(braziers[4].magic_center())
 	check("a brazier can be pointed at from there", player.indicated() == braziers[4])
 	player.read()
-	check("and its spell read", slate._reading.size() == 11)
+	check("and its spell read", slate._reading.size() == 9)
 	slate._reading.clear()
 	slate.queue_redraw()
 	strength(4)

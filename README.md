@@ -137,9 +137,11 @@ From the editor, put `-- --rooms` in Project Settings > Editor > Run > Main Run
 Args, or change `world` to `&"rooms"` near the top of `main.gd`.
 
 A third world is the aviary: a hall with a flock of birds in it, each flying by
-the spell on its back, and through a doorway a second hall where two carved
-stones drive a cloud of three hundred motes. Both are there to watch and to
-alter:
+the spell on its back. A doorway to the east leads to a hall where two carved
+stones drive a cloud of three hundred motes, and one to the west to a hall
+where a turtle with a pen draws what you write on a field of blank stones; a
+tome there says how to set up a snowflake, an arrowhead and a dragon. All
+three halls are there to watch and to alter:
 
 ```bash
 godot --path . -- --aviary

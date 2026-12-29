@@ -25,12 +25,9 @@ extends Control
 ## is written, not when it is cast, and that is also when the voice learns
 ## how long each name takes to say.
 ##
-## A spell may use words of the player's own as names: a word that is no
-## rune is a name wherever the same spell introduces it with let.
-##
 ## A spell written in the world can be read: it is laid out large, the runes
-## in the book with the names the player gives them, its writer's names with
-## their words, marks in the colour of what they stand for. Any key or click
+## in the book with the names the player gives them, marks in the colour of
+## what they stand for. Any key or click
 ## puts it away.
 ##
 ## The book may have to be found first. Until it is, there is no book to
@@ -53,7 +50,7 @@ enum Page { SPELLS, RUNES, NOTES }
 
 const SLOTS := 8
 const SLOT_KEYS := "12345678"  ## The key that readies each spell.
-const CAP := 12  ## Most runes one spell can hold: room for a short loop.
+const CAP := 12  ## Most runes one spell can hold, unless a book is given more room: enough for a short loop.
 const NAME_LENGTH := 12  ## Most letters a given name can have.
 
 const CELL := 48.0         ## A rune of the ready spell.
@@ -96,6 +93,7 @@ var names := {}                    ## Rune -> the name the player gives it.
 var active := 0                    ## The slot that is ready, 0 to SLOTS - 1.
 var presets: Array[int] = []       ## Per slot, the fingers that spell holds out, as the number they count.
 var has_book := true               ## Whether you have the spellbook. Without it there is nothing to open or to cast.
+var cap := CAP  ## Most runes one of this book's spells can hold. A book with more room than CAP has narrower lines to write in, so the runes still fit beside them.
 var retired: Array[StringName] = []  ## Runes this book does not take: their names are no longer runes here.
 var notes: Array = []              ## What you have copied into the book: each a rune (or &"") and a line of text.
 
@@ -174,8 +172,8 @@ func take_notes(lines: Array) -> bool:
 	if not has_book:
 		tell("You have nothing to copy this into.")
 		return false
-	if notes.is_empty():
-		notes = lines.duplicate()
+	if notes != lines:
+		notes = lines.duplicate()  # what was copied before makes room: the page holds the last thing read
 		tell("Copied into your spellbook, in a hurry.")
 	_set_open(true)
 	_turn_to(Page.NOTES)
@@ -342,12 +340,6 @@ func vocabulary() -> Dictionary:
 		for word: String in hearing.heard_as(names[rune]):
 			if not words.has(word):
 				words[word] = rune
-	for slot in SLOTS:
-		for item: StringName in _cells[slot]:
-			if Runes.is_name(item):
-				for word: String in hearing.heard_as(Runes.name_of(item)):
-					if not words.has(word):
-						words[word] = item
 	return words
 
 
@@ -470,25 +462,16 @@ func _gui_input(event: InputEvent) -> void:
 
 
 ## Works out which runes the words of a slot name. A word that is no rune
-## is a name of the writer's own if the spell introduces it with let, and a
-## mistake otherwise.
+## is a mistake.
 func _read(slot: int) -> void:
 	var words := _fields[slot].text.split(" ", false)
-	var introduced := {}
-	for i in range(1, words.size()):
-		if _rune_called(words[i - 1]) == Runes.LET and _rune_called(words[i]) == &"":
-			introduced[Runes.name_item(words[i])] = true
-
 	var cells: Array[StringName] = []
 	var spoken := PackedStringArray()
 	for word in words:
 		var item := _rune_called(word)
 		if item != &"":
 			spoken.append(names[item])
-		elif introduced.has(Runes.name_item(word)):
-			item = Runes.name_item(word)
-			spoken.append(word)
-		if cells.size() >= CAP:
+		if cells.size() >= cap:
 			item = &""
 		cells.append(item)
 	_cells[slot] = cells
@@ -636,7 +619,7 @@ func _place() -> void:
 	_entry.size = ENTRY_SIZE
 	_entry.position = Vector2((size.x - ENTRY_SIZE.x) / 2.0, BOOK_TOP + SMALL + 34.0)
 	for slot in SLOTS:
-		_fields[slot].size = FIELD_SIZE
+		_fields[slot].size = _field_size()
 		_fields[slot].position = _row_origin(slot) + Vector2(NUMBER_WIDTH, 0.0)
 	for i in _name_fields.size():
 		_name_fields[i].size = NAME_SIZE
@@ -678,8 +661,9 @@ func _draw() -> void:
 	_draw_heard(font)
 
 	# The ready spell, and which of the eight it is.
-	var shown := mini(_cells[active].size(), CAP + 2)
-	var width := shown * CELL + (shown - 1) * GAP
+	var shown := mini(_cells[active].size(), cap + 2)
+	var cell := minf(CELL, (size.x - 80.0) / maxi(shown, 1) - GAP)  # a long spell is drawn smaller, to fit across
+	var width := shown * cell + (shown - 1) * GAP
 	var y := size.y - BOTTOM_MARGIN - CELL
 	for i in shown:
 		var color := _cast_color
@@ -688,8 +672,8 @@ func _draw() -> void:
 				color = Color.WHITE
 			else:
 				color = LIT_COLOR if i < _saying else DIM_COLOR
-		_draw_cell(_cells[active][i], Rect2((size.x - width) / 2.0 + i * (CELL + GAP), y,
-				CELL, CELL), color, 3.0)
+		_draw_cell(_cells[active][i], Rect2((size.x - width) / 2.0 + i * (cell + GAP), y + (CELL - cell),
+				cell, cell), color, 3.0)
 	for slot in SLOTS:
 		var color := IDLE_COLOR if slot == active else DIM_COLOR
 		draw_string(font, Vector2(size.x / 2.0 + (slot - SLOTS / 2.0) * 24.0, size.y - 14.0),
@@ -761,8 +745,8 @@ func _draw_spells(font: Font) -> void:
 		draw_string(font, origin + Vector2(0.0, 25.0), SLOT_KEYS[slot],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 				LIT_COLOR if slot == active else DIM_COLOR)
-		var x := origin.x + NUMBER_WIDTH + FIELD_SIZE.x + 20.0
-		for i in mini(_cells[slot].size(), CAP + 2):
+		var x := origin.x + NUMBER_WIDTH + _field_size().x + 20.0
+		for i in mini(_cells[slot].size(), cap + 2):
 			_draw_cell(_cells[slot][i], Rect2(x + i * (SMALL + SMALL_GAP), origin.y + 1.0,
 					SMALL, SMALL), IDLE_COLOR, 2.0)
 
@@ -840,8 +824,6 @@ func _draw_reading(font: Font) -> void:
 		var word := ""
 		if item in known:
 			word = names[item]
-		elif Runes.is_name(item):
-			word = Runes.name_of(item)  # the writer's own word
 		draw_string(font, at + Vector2(0.0, READ_CELL + 18.0), word,
 				HORIZONTAL_ALIGNMENT_CENTER, pitch.x, 14, DIM_COLOR)
 
@@ -894,8 +876,14 @@ func _preset_rect(slot: int, ring: int) -> Rect2:
 
 
 func _row_origin(slot: int) -> Vector2:
-	var width := NUMBER_WIDTH + FIELD_SIZE.x + 20.0 + CAP * (SMALL + SMALL_GAP)
+	var width := NUMBER_WIDTH + _field_size().x + 20.0 + cap * (SMALL + SMALL_GAP)
 	return Vector2((size.x - width) / 2.0, BOOK_TOP + SMALL + 100.0 + slot * ROW_PITCH)
+
+
+## How big the line a spell is written in is: narrower in a book whose
+## spells are long, so that the runes drawn after it still fit on the page.
+func _field_size() -> Vector2:
+	return FIELD_SIZE if cap <= CAP else Vector2(maxf(240.0, FIELD_SIZE.x - (cap - CAP) * (SMALL + SMALL_GAP) + 130.0), FIELD_SIZE.y)
 
 
 ## Where the row of the [param index]th rune starts on the Runes page.

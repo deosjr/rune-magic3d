@@ -23,6 +23,10 @@ driver/enable_input=true
 
 project/assembly_name="Room Prototype"
 
+[editor]
+
+run/main_run_args="-- --aviary"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

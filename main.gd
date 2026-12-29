@@ -39,6 +39,8 @@ const Rings := preload("res://magic/rings.gd")
 const Bird := preload("res://things/bird.gd")
 const Lodestone := preload("res://things/lodestone.gd")
 const Mote := preload("res://things/mote.gd")
+const Turtle := preload("res://things/turtle.gd")
+const Stele := preload("res://things/stele.gd")
 const Lamp := preload("res://things/lamp.gd")
 const Gem := preload("res://things/gem.gd")
 const Book := preload("res://things/book.gd")
@@ -72,6 +74,50 @@ const WOOD_COLOR := Color(0.34, 0.22, 0.13)
 const AVIARY_CELLS := 10   ## How many cells of two metres the aviary is across, and deep.
 const AVIARY_LEVELS := 6   ## And how many of a metre and a half it is high.
 const AVIARY_BIRDS := 24
+const TURTLE_START := Vector3(-1.5, 0.0, -3.0)   ## Where the turtle stands to begin with, in its hall, looking east.
+const TURTLE_FLOOR := Rect2(-3.4, -9.3, 12.7, 14.6)  ## The floor it keeps to: clear of the stones, x and z.
+const TURN_STONES := 6    ## How many grey stones there are to make turns on.
+const RULE_ROWS := 11     ## How many rows of a red and a blue stone there are.
+const RULES_FROM := 7.0   ## Where the first row stands; the rest follow northward, 1.2 m apart.
+const RULE_COLUMNS := {"red": -7.0, "blue": -5.0}
+const RULE_COLORS := {"red": Color(1.0, 0.3, 0.25), "blue": Color(0.3, 0.55, 1.0)}
+const LONG_SPELL := 20    ## How many runes a spell in the aviary's book can hold: room to write a whole rule on a stone.
+## The tome in the turtle's hall: four pages, each written as the notes of the tome in the castle are.
+const TURTLE_TOME: Array = [
+	[
+		[&"", "THE STONES. (Read again for the next page: the dragon, the arrowhead, the snowflake.)"],
+		[&"", "A stone with writing on it is a spell waiting. ZU at its writing sets it off. Four carved stones by the south wall move the turtle: HOME, LEFT, RIGHT, STEP. A turn is a twelfth of a full turn."],
+		[&"", "Every other stone is blank and has two arms. In what is written on a stone, BEH is the stone its long arm points at and THAT the one its short arm points at."],
+		[&"", "To write on a stone I fix my other hand on it (Q) and say RIT THAT KU BEGIN ... END. Inside, ZU BEH and ZU THAT are left as they are, for the stone to follow by its arms. ZU UNK BEH is settled as I write it: it becomes the stone my ring hand is fixed on (E)."],
+		[&"", "To copy: RIT THAT BEH, ring hand on the writing to copy, other hand on the stone to write on. RIT ALL THAT BEH writes it on every stone of that colour within four metres."],
+		[&"", "The grey stones point at LEFT (long arm) and RIGHT (short arm). So ZU BEH ZU BEH on a grey stone is a sixth of a turn to the left, and three of them a quarter."],
+		[&"", "The red and blue stones stand in rows. Every one of them points its long arm at the next red and its short arm at the next blue."],
+		[&"", "The plate sends the turtle home and casts the first red stone. A stone that is a copy of STEP is where a figure stops going deeper: put steps on a nearer row for a simpler figure."],
+	],
+	[
+		[&"", "THE DRAGON. Two rules, and quarter turns."],
+		[&"", "On one grey stone: RIT THAT KU BEGIN ZU BEH ZU BEH ZU BEH END. That is a quarter turn left. On another, the same with THAT for each BEH inside: a quarter turn right."],
+		[&"", "The rule is one spell: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU THAT END. It says: the next red, a turn, the next blue."],
+		[&"", "With my ring hand on the left quarter turn, write it on a red stone, and copy that onto all the red."],
+		[&"", "With my ring hand on the right quarter turn, write it on a blue stone, and copy that onto all the blue."],
+		[&"", "Copy STEP onto the last red and the last blue. Then the plate. Every row is one fold of the dragon."],
+	],
+	[
+		[&"", "THE ARROWHEAD. Two rules that call each other, and sixth turns."],
+		[&"", "Two grey stones: ZU BEH ZU BEH on one, a sixth left; ZU THAT ZU THAT on the other, a sixth right."],
+		[&"", "Red, with my ring hand on the sixth right: RIT THAT KU BEGIN ZU THAT ZU UNK BEH ZU BEH ZU UNK BEH ZU THAT END. The next blue, a turn, the next red, a turn, the next blue."],
+		[&"", "Blue, with my ring hand on the sixth left: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU THAT ZU UNK BEH ZU BEH END."],
+		[&"", "Copy each onto all of its colour, then STEP onto a red and a blue of one row: the sixth row makes a triangle that fits the floor. Each row is one size of triangle."],
+	],
+	[
+		[&"", "THE SNOWFLAKE. One rule in two halves: the wide turn on the red, the narrow one on the blue."],
+		[&"", "Three grey stones: a sixth left (ZU BEH ZU BEH), and a third right, which is four of them: RIT THAT KU BEGIN ZU THAT ZU THAT ZU THAT ZU THAT END."],
+		[&"", "Red, with my ring hand on the third right: RIT THAT KU BEGIN ZU THAT ZU UNK BEH ZU THAT END. Copy it onto all the red."],
+		[&"", "Blue, with my ring hand on the sixth left: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU BEH END. Copy it onto all the blue."],
+		[&"", "The first red makes three sides of it. With my ring hand on the third right: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU BEH ZU UNK BEH ZU BEH ZU UNK BEH END."],
+		[&"", "Copy STEP onto a red stone further on: the eighth red for a flake that fits the floor. Two rows on is one size bigger."],
+	],
+]
 const MOTES := 300          ## How many motes hang in the hall beside the aviary.
 const MOTE_STONE := 4.0     ## How high the lodestone of that hall hangs: the cloud gathers round it.
 const MOTE_STIRRER := Vector3(0.0, 0.95, 1.4)  ## Where the stone that stirs the cloud stands: south of under the lodestone, so the whirl leans.
@@ -198,7 +244,8 @@ func _build_rooms() -> void:
 
 ## The aviary: one high hall, twenty metres square, with a flock of birds
 ## in it and a lodestone hanging in its middle. A doorway in its east wall
-## leads to a second hall, of motes. Nothing here is a puzzle:
+## leads to a second hall, of motes, and one in its west wall to a third, of
+## turtles. Nothing here is a puzzle:
 ## it is there to be watched, and altered by whoever wants to try. Every
 ## bird flies by the spell on its back, three shoves at itself, and the
 ## lodestone draws them all in a little so that the flock keeps to the
@@ -217,12 +264,14 @@ func _build_aviary() -> void:
 	var thick := WALL_THICKNESS / 2.0
 	_add_block("Floor", Vector3(-half - thick, -0.3, -half - thick), Vector3(half + thick, 0.0, half + thick), clear)
 	_add_block("Ceiling", Vector3(-half - thick, high, -half - thick), Vector3(half + thick, high + 0.3, half + thick), clear)
-	_add_block("WallWest", Vector3(-half - thick, 0.0, -half), Vector3(-half + thick, high, half), clear)
-	# The east wall is the one it shares with the hall of motes, and the doorway between them is in its middle.
+	# The east wall is the one it shares with the hall of motes and the west wall the one it shares with the hall of
+	# turtles, and the doorway to each is in the middle of the wall.
 	var jamb: float = Shaft.DOOR_WIDTH / 2.0
-	_add_block("WallEastNorth", Vector3(half - thick, 0.0, -half), Vector3(half + thick, high, -jamb), clear)
-	_add_block("WallEastSouth", Vector3(half - thick, 0.0, jamb), Vector3(half + thick, high, half), clear)
-	_add_block("WallEastLintel", Vector3(half - thick, Door.HEIGHT, -jamb), Vector3(half + thick, high, jamb), clear)
+	for side: float in [-1.0, 1.0]:
+		var wall := "WallWest" if side < 0.0 else "WallEast"
+		_add_block(wall + "North", Vector3(side * half - thick, 0.0, -half), Vector3(side * half + thick, high, -jamb), clear)
+		_add_block(wall + "South", Vector3(side * half - thick, 0.0, jamb), Vector3(side * half + thick, high, half), clear)
+		_add_block(wall + "Lintel", Vector3(side * half - thick, Door.HEIGHT, -jamb), Vector3(side * half + thick, high, jamb), clear)
 	for side: float in [-1.0, 1.0]:
 		_add_block("WallNorth" if side < 0.0 else "WallSouth", Vector3(-half, 0.0, side * half - thick),
 				Vector3(half, high, side * half + thick), clear)
@@ -231,9 +280,9 @@ func _build_aviary() -> void:
 	hall.cells = Vector2i(AVIARY_CELLS, AVIARY_CELLS)
 	hall.levels = AVIARY_LEVELS
 	hall.floor_piece = "floor"
-	hall.doorways = [["east", AVIARY_CELLS / 2 - 1, 0]]
+	hall.doorways = [["east", AVIARY_CELLS / 2 - 1, 0], ["west", AVIARY_CELLS / 2 - 1, 0]]
 	for side: String in ["north", "east", "south", "west"]:
-		for cell: int in ([1, 2, 7, 8] if side == "east" else [2, 4, 5, 7]):
+		for cell: int in ([1, 2, 7, 8] if side in ["east", "west"] else [2, 4, 5, 7]):
 			hall.windows.append([side, cell, 1, 4])
 	_wing.add_child(hall)
 	for corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
@@ -264,9 +313,11 @@ func _build_aviary() -> void:
 	_wing.add_child(lodestone)
 	_shade(_wing)
 	_add_mote_hall(Vector3(2.0 * half, 0.0, 0.0))
+	_add_turtle_hall(Vector3(-2.0 * half, 0.0, 0.0))
 
 	var slate := _add_hud()
 	_spawn_player(slate, Vector3(0.0, 1.0, half - 2.5), 0.0)
+	slate.cap = LONG_SPELL
 	slate.retired = [Runes.NEGATE]
 	for rune: StringName in Runes.ALL:
 		slate.unlock(Runes.name_of(rune))
@@ -335,7 +386,6 @@ func _add_mote_hall(at: Vector3) -> void:
 		mote.position = Vector3(scattered.randf_range(-7.0, 7.0), scattered.randf_range(0.6, 7.5), scattered.randf_range(-7.0, 7.0))
 		_wing.add_child(mote)
 		motes.append(mote)
-	var again := Runes.name_item("again")
 	var lodestone := Lodestone.new()
 	lodestone.name = "Lodestone"
 	lodestone.kin = motes[0]
@@ -346,10 +396,131 @@ func _add_mote_hall(at: Vector3) -> void:
 	stirrer.name = "Stirrer"
 	stirrer.footed = true
 	stirrer.power = MOTES * 0.0000063  # and three times that to stir with: the whirl is some ten metres across
-	stirrer.spell = [Runes.LET, again, Runes.QUOTE, Runes.BEGIN, Runes.PUSH, Runes.EVERY, Runes.mark(motes[0]), Runes.ROT,
-			Runes.mark(lodestone), Runes.CAST, again, Runes.END, Runes.CAST, again]
+	stirrer.spell = [Runes.CAST, Runes.LET, Runes.QUOTE, Runes.BEGIN, Runes.PUSH, Runes.EVERY, Runes.mark(motes[0]), Runes.ROT,
+			Runes.mark(lodestone), Runes.CAST, Runes.LET, Runes.END]
 	stirrer.position = MOTE_STIRRER
 	_wing.add_child(stirrer)
+	_shade(_wing)
+
+
+## The hall of the turtle, through the doorway in the aviary's west wall:
+## a place to draw. One turtle with a pen stands on the floor. Four stones
+## by the south wall are carved with its doings: home, step, turn left,
+## turn right. Every other stone in the hall is blank, and what is drawn is
+## up to whoever writes on them.
+##
+## The blank stones point at each other, and a spell written on one can
+## cast the stones it points at, so a rule that says "the stone after me"
+## is the same writing wherever it stands. Six grey stones face the stones
+## for the turns: on those you make a turn of your own size. The rest stand
+## in rows in the west of the hall, a red and a blue stone to a row. Every
+## one of them points its long arm at the red stone of the next row and its
+## short arm at the blue one. That is enough to write any of three figures
+## on: a snowflake, an arrowhead and a dragon. A tome by the door says how.
+## The book you have in these halls holds twenty runes to a spell, where
+## the castle's holds twelve: room to write a whole rule on a stone.
+##
+## A plate sends the turtle home and casts the first red stone.
+func _add_turtle_hall(at: Vector3) -> void:
+	_wing = Node3D.new()
+	_wing.name = "Turtles"
+	_wing.position = at
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var half := AVIARY_CELLS * 1.0
+	var high := AVIARY_LEVELS * 1.5
+	var thick := WALL_THICKNESS / 2.0
+	_add_block("Floor", Vector3(-half - thick, -0.3, -half - thick), Vector3(half + thick, 0.0, half + thick), clear)
+	_add_block("Ceiling", Vector3(-half - thick, high, -half - thick), Vector3(half + thick, high + 0.3, half + thick), clear)
+	_add_block("WallWest", Vector3(-half - thick, 0.0, -half), Vector3(-half + thick, high, half), clear)  # the east one is the aviary's
+	for side: float in [-1.0, 1.0]:
+		_add_block("WallNorth" if side < 0.0 else "WallSouth", Vector3(-half, 0.0, side * half - thick),
+				Vector3(half, high, side * half + thick), clear)
+	var hall := Room.new()
+	hall.name = "Dressing"
+	hall.cells = Vector2i(AVIARY_CELLS, AVIARY_CELLS)
+	hall.levels = AVIARY_LEVELS
+	hall.floor_piece = "floor"
+	hall.doorways = [["east", AVIARY_CELLS / 2 - 1, 0]]
+	for side: String in ["north", "east", "south", "west"]:
+		for cell: int in ([1, 2, 7, 8] if side == "east" else [2, 4, 5, 7]):
+			hall.windows.append([side, cell, 2, 3])  # high up: stones stand along the south wall under them
+	_wing.add_child(hall)
+	for corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		var lamp := OmniLight3D.new()
+		lamp.name = "Lamp"
+		lamp.light_color = Color(1.0, 0.9, 0.75)
+		lamp.light_energy = 1.2
+		lamp.omni_range = 16.0
+		lamp.position = Vector3(corner.x * half * 0.5, high * 0.55, corner.y * half * 0.5)
+		_wing.add_child(lamp, true)
+
+	var turtle := Turtle.new()
+	turtle.name = "Turtle"
+	turtle.position = TURTLE_START
+	turtle.bounds = TURTLE_FLOOR
+	_wing.add_child(turtle)
+
+	# The four stones for its doings, against the south wall, carved.
+	var wall := half - FACE - Stele.SIZE.z / 2.0 - 0.06
+	var mark := Runes.mark(turtle)
+	var doings := {}
+	for doing: Array in [["Home", 0.6, turtle.tail(), Turtle.TAIL], ["Left", 1.6, turtle.left(), Turtle.LEFT],
+			["Right", 2.4, turtle.right(), Turtle.RIGHT], ["Step", 3.4, turtle.nose(), Turtle.NOSE]]:
+		var stele := Stele.new()
+		stele.name = doing[0]
+		stele.color = doing[3]
+		stele.sort = &"stone/doing"
+		stele.sealed = true
+		stele.sockets = 4
+		stele.spell = [Runes.PUSH, mark, Runes.TO, Runes.mark(doing[2])]
+		stele.position = Vector3(doing[1], 0.0, wall)
+		stele.rotation.y = PI  # its face to the hall
+		_wing.add_child(stele)
+		doings[doing[0]] = stele
+	# Six grey stones facing them, each with its long arm at the stone for left and its short one at the stone for right.
+	for i in TURN_STONES:
+		var stele := Stele.new()
+		stele.name = "Turn%d" % (i + 1)
+		stele.color = Color(0.78, 0.78, 0.82).lerp(Color(1.0, 1.0, 1.0), float(i) / TURN_STONES)
+		stele.sort = &"stone/turn"
+		stele.sockets = 12
+		stele.aims = [doings["Left"].position, doings["Right"].position]
+		stele.position = Vector3(0.8 * i, 0.0, wall - 2.4)
+		stele.rotation.y = PI
+		_wing.add_child(stele)
+
+	# The rows, from the south going north: a red and a blue stone in each, and each of them with its long arm at the
+	# next red and its short arm at the next blue.
+	var first: Stele
+	for row in RULE_ROWS:
+		for colour: String in ["red", "blue"]:
+			var stele := Stele.new()
+			stele.name = colour.capitalize() + str(row + 1)
+			stele.color = RULE_COLORS[colour]
+			stele.sort = StringName("stone/" + colour)
+			stele.sockets = 16
+			stele.position = Vector3(RULE_COLUMNS[colour], 0.0, RULES_FROM - 1.2 * row)
+			if row < RULE_ROWS - 1:
+				stele.aims = [Vector3(RULE_COLUMNS["red"], 0.0, RULES_FROM - 1.2 * (row + 1)),
+						Vector3(RULE_COLUMNS["blue"], 0.0, RULES_FROM - 1.2 * (row + 1))]
+			_wing.add_child(stele)
+			if first == null:
+				first = stele
+
+	var plate := Plate.new()
+	plate.name = "Plate"
+	plate.position = Vector3(-2.2, 0.0, 7.8)
+	plate.spell = [Runes.CAST, Runes.mark(doings["Home"].slot()), Runes.CAST, Runes.mark(first.slot())]
+	plate.sockets = 4
+	plate.power = 2.0
+	_wing.add_child(plate)
+	var tome := Tome.new()
+	tome.name = "Tome"
+	tome.pages = TURTLE_TOME
+	tome.position = Vector3(6.5, 0.0, 6.0)
+	tome.rotation.y = PI  # read from the north, the hall behind you
+	_wing.add_child(tome)
 	_shade(_wing)
 
 

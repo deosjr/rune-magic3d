@@ -64,9 +64,8 @@ func _ready() -> void:
 	add_child(reserve)
 
 	if spell.is_empty() and is_instance_valid(kin):
-		var again := Runes.name_item("again")
-		spell = [Runes.LET, again, Runes.QUOTE, Runes.BEGIN, Runes.PUSH, Runes.EVERY, Runes.mark(kin), Runes.TO, Runes.ORIGIN,
-				Runes.CAST, again, Runes.END, Runes.CAST, again]
+		spell = [Runes.CAST, Runes.LET, Runes.QUOTE, Runes.BEGIN, Runes.PUSH, Runes.EVERY, Runes.mark(kin), Runes.TO, Runes.ORIGIN,
+				Runes.CAST, Runes.LET, Runes.END]
 	_inscription = Inscription.new()
 	_inscription.name = "Inscription"
 	_inscription.runes = spell

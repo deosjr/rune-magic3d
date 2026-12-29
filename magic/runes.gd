@@ -11,21 +11,20 @@ extends RefCounted
 ## Runes that take arguments carry an open bracket on their right side for
 ## each one. Nouns have none.
 ##
-## A spell can also hold marks and names, which are not runes. A mark stands
-## for one particular thing, fixed when the spell was written; in a row of
-## runes it is an id that starts with "@" and carries the thing's instance
-## id. A mark can also stand for several particular things, or for none: it
-## then carries all their ids. A name is a word of the writer's own that let gives a value to; it is
-## an id that starts with "$" and carries the word, and its glyph is worked
-## out from the word, so the same word always looks the same.
+## A spell can also hold marks, which are not runes. A mark stands for one
+## particular thing, fixed when the spell was written; in a row of runes it
+## is an id that starts with "@" and carries the thing's instance id. A mark
+## can also stand for several particular things, or for none: it then
+## carries all their ids. There are no names of the writer's own: the one
+## value a spell holds, it holds with let.
 ##
-## A captured way is the third thing a spell can hold that is no rune: how
+## A captured way is the second thing a spell can hold that is no rune: how
 ## something was moving, as a turn and a speed measured against "straight
 ## away from the origin". It is an id that starts with "^" and carries the
 ## numbers, and it is drawn as an arrow: up for straight away, sideways for
 ## across, longer for faster.
 ##
-## A kept direction is the fourth: where a shove was told to go, with the
+## A kept direction is the third: where a shove was told to go, with the
 ## places it was measured from fixed as they were. It is an id that starts
 ## with "~" and carries what kind it is and those places.
 
@@ -57,7 +56,6 @@ const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE,
 		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW, FROM, TO, ROT, ALONG]
 
 const MARK_PREFIX := "@"
-const NAME_PREFIX := "$"
 const WAY_PREFIX := "^"
 const HEADING_PREFIX := "~"
 
@@ -216,17 +214,18 @@ const DEFS := {
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
-	# Let gives a name to a value while its body runs: first the name, then
-	# the value, then the body.
+	# Let holds one value for a cast: the first let a cast carries out
+	# takes what follows it and is that, and every let it carries out
+	# after is that same value and takes nothing. In a quote it is only a
+	# rune until the quote is cast. Its name is a placeholder until the
+	# user invents a word.
 	LET: {
 		"name": "LET",
-		"arity": 3,
+		"arity": 1,
 		"strokes": [
-			[Vector2(0.05, 0.38), Vector2(0.3, 0.38)],
-			[Vector2(0.05, 0.62), Vector2(0.3, 0.62)],
-			[Vector2(0.52, 0.15), Vector2(0.4, 0.15), Vector2(0.4, 0.85), Vector2(0.52, 0.85)],
-			[Vector2(0.73, 0.15), Vector2(0.61, 0.15), Vector2(0.61, 0.85), Vector2(0.73, 0.85)],
-			[Vector2(0.94, 0.15), Vector2(0.82, 0.15), Vector2(0.82, 0.85), Vector2(0.94, 0.85)],
+			[Vector2(0.08, 0.38), Vector2(0.42, 0.38)],
+			[Vector2(0.08, 0.62), Vector2(0.42, 0.62)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
 
@@ -427,15 +426,6 @@ static func marked_all(item: StringName) -> Array[Node3D]:
 	return found
 
 
-## The name that [param word] is, in a written spell.
-static func name_item(word: String) -> StringName:
-	return StringName(NAME_PREFIX + word.strip_edges().to_lower())
-
-
-static func is_name(item: StringName) -> bool:
-	return String(item).begins_with(NAME_PREFIX)
-
-
 ## A captured way, for holding in a written spell: [param spin] turns
 ## "straight away" into the way it goes, [param speed] is how fast against
 ## an ordinary shove.
@@ -480,17 +470,15 @@ static func heading_of(item: StringName) -> Array:
 	return [text.substr(HEADING_PREFIX.length(), 1), places]
 
 
-## Whether an item in a spell is no rune: a mark, a name, a captured way or
-## a kept direction.
+## Whether an item in a spell is no rune: a mark, a captured way or a kept
+## direction.
 static func is_held(item: StringName) -> bool:
-	return is_mark(item) or is_name(item) or is_way(item) or is_heading(item)
+	return is_mark(item) or is_way(item) or is_heading(item)
 
 
-## The word of a rune or of a name; nothing for a mark, a captured way or a
-## kept direction.
+## The word of a rune; nothing for a mark, a captured way or a kept
+## direction.
 static func name_of(rune: StringName) -> String:
-	if is_name(rune):
-		return String(rune).substr(NAME_PREFIX.length())
 	return "" if is_mark(rune) or is_way(rune) or is_heading(rune) else DEFS[rune]["name"]
 
 
@@ -511,8 +499,6 @@ static func arity(rune: StringName) -> int:
 static func strokes(rune: StringName) -> Array:
 	if is_mark(rune):
 		return MARK_STROKES if is_one(rune) else SET_MARK_STROKES
-	if is_name(rune):
-		return _sigil(name_of(rune))
 	if is_way(rune):
 		return _arrow(rune)
 	if is_heading(rune):
@@ -539,18 +525,3 @@ static func _arrow(item: StringName) -> Array:
 		[tail + across * 0.07, tail - along * 0.07, tail - across * 0.07, tail + along * 0.07,
 				tail + across * 0.07],
 	]
-
-
-## A glyph for a name: one line through five points of a three by three
-## grid, picked by the word, over a bar that marks it as a name.
-static func _sigil(word: String) -> Array:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = word.hash()
-	var spots: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8]
-	var line: Array[Vector2] = []
-	for i in 5:
-		var pick := rng.randi_range(i, spots.size() - 1)
-		var spot := spots[pick]
-		spots[pick] = spots[i]
-		line.append(Vector2(0.24 + 0.26 * (spot % 3), 0.14 + 0.26 * (spot / 3)))
-	return [line, [Vector2(0.18, 0.92), Vector2(0.82, 0.92)]]
