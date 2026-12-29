@@ -66,7 +66,9 @@ const FIELD_SIZE := Vector2(430.0, 36.0)  # wide enough to show a full spell
 const NAME_SIZE := Vector2(170.0, 36.0)
 const NUMBER_WIDTH := 30.0
 const ROW_PITCH := 46.0
-const NAME_PITCH := 44.0
+const NAME_PITCH := 38.0
+const NAME_COLUMN := 376.0  ## How wide a column of the Runes page is: a rune, the name it goes by, its true name and how it is heard.
+const KNOWN_ROW := 54.0     ## How high a row of the runes shown above the spells is, names and all.
 const READ_CELL := 62.0    ## A rune of a spell being read.
 const READ_ACROSS := 8     ## Runes per row of it.
 const LINE_BREAK := &"\n"  ## In what is being read: the next inscription starts here.
@@ -558,6 +560,7 @@ func _turn_to(page: Page) -> void:
 
 ## Shows the lines of the open page and hides the rest.
 func _show_page() -> void:
+	_place()  # the line for naming a rune sits lower on the Spells page when the runes above it take several rows
 	_entry.visible = _open and _page != Page.NOTES
 	for field in _fields:
 		field.visible = _open and _page == Page.SPELLS
@@ -617,7 +620,7 @@ func _line(placeholder: String, max_length: int) -> LineEdit:
 
 func _place() -> void:
 	_entry.size = ENTRY_SIZE
-	_entry.position = Vector2((size.x - ENTRY_SIZE.x) / 2.0, BOOK_TOP + SMALL + 34.0)
+	_entry.position = Vector2((size.x - ENTRY_SIZE.x) / 2.0, BOOK_TOP + SMALL + 34.0 + (_known_drop() if _page == Page.SPELLS else 0.0))
 	for slot in SLOTS:
 		_fields[slot].size = _field_size()
 		_fields[slot].position = _row_origin(slot) + Vector2(NUMBER_WIDTH, 0.0)
@@ -655,6 +658,8 @@ func _draw() -> void:
 
 	if _told != "" and not _open:
 		draw_string(font, Vector2(0.0, size.y * 0.66), _told, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, IDLE_COLOR)
+	if _open and _page_bottom() > size.y - BOTTOM_MARGIN - CELL - 44.0:
+		return  # the open page needs the room: the ready spell is on it anyway
 	_draw_rings(Vector2(size.x / 2.0, size.y - BOTTOM_MARGIN - CELL - 26.0))
 	if not has_book:
 		return  # no spell is ready without a book to keep it in
@@ -758,16 +763,17 @@ func _draw_runes(font: Font) -> void:
 		var origin := _name_origin(i)
 		var color := LIT_COLOR if known[i] == _fresh else IDLE_COLOR
 		_draw_cell(known[i], Rect2(origin + Vector2(0.0, 1.0), Vector2(SMALL, SMALL)), color, 2.0)
-		draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0, 24.0),
-				Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DIM_COLOR)
+		var said: bool = is_instance_valid(hearing) and hearing.can_hear()
+		draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0, 17.0 if said else 24.0),
+				Runes.name_of(known[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, DIM_COLOR)
 		# How the name is listened for when a spell is said out loud.
-		if is_instance_valid(hearing) and hearing.can_hear():
+		if said:
 			var words: PackedStringArray = hearing.heard_as(names[known[i]])
-			var note := "cannot be said: not a word the ear knows"
+			var note := "cannot be said"
 			if not words.is_empty():
 				note = "" if words == PackedStringArray([names[known[i]].to_lower()]) else "heard as " + " or ".join(words)
-			draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0 + 90.0, 24.0),
-					note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, FAIL_COLOR if words.is_empty() else DIM_COLOR)
+			draw_string(font, origin + Vector2(SMALL + 16.0 + NAME_SIZE.x + 14.0, 31.0),
+					note, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, FAIL_COLOR if words.is_empty() else DIM_COLOR)
 
 
 ## The Notes page: what was copied into the book, a line to each note. A
@@ -877,7 +883,7 @@ func _preset_rect(slot: int, ring: int) -> Rect2:
 
 func _row_origin(slot: int) -> Vector2:
 	var width := NUMBER_WIDTH + _field_size().x + 20.0 + cap * (SMALL + SMALL_GAP)
-	return Vector2((size.x - width) / 2.0, BOOK_TOP + SMALL + 100.0 + slot * ROW_PITCH)
+	return Vector2((size.x - width) / 2.0, BOOK_TOP + SMALL + 100.0 + _known_drop() + slot * ROW_PITCH)
 
 
 ## How big the line a spell is written in is: narrower in a book whose
@@ -886,13 +892,42 @@ func _field_size() -> Vector2:
 	return FIELD_SIZE if cap <= CAP else Vector2(maxf(240.0, FIELD_SIZE.x - (cap - CAP) * (SMALL + SMALL_GAP) + 130.0), FIELD_SIZE.y)
 
 
-## Where the row of the [param index]th rune starts on the Runes page.
+## Where the row of the [param index]th rune starts on the Runes page. The
+## runes go down the page in as many columns as it takes.
 func _name_origin(index: int) -> Vector2:
-	var width := SMALL + 16.0 + NAME_SIZE.x + 14.0 + 60.0
-	return Vector2((size.x - width) / 2.0, BOOK_TOP + SMALL + 90.0 + index * NAME_PITCH)
+	var top := BOOK_TOP + SMALL + 90.0
+	var down := maxi(1, int((size.y - top - 12.0) / NAME_PITCH))
+	var columns := ceili(maxi(known.size(), 1) / float(down))
+	var left := (size.x - columns * NAME_COLUMN) / 2.0 + 30.0
+	return Vector2(left + floori(index / float(down)) * NAME_COLUMN, top + (index % down) * NAME_PITCH)
+
+
+## How many of the book's runes fit side by side above the spells.
+func _known_across() -> int:
+	return maxi(1, int((size.x - 24.0) / (SMALL + SMALL_GAP * 5.0)))
+
+
+## How much lower the spells start because those runes take more than one
+## row.
+func _known_drop() -> float:
+	return maxi(0, ceili(known.size() / float(_known_across())) - 1) * KNOWN_ROW
 
 
 func _known_rect(index: int) -> Rect2:
 	var pitch := SMALL + SMALL_GAP * 5.0
-	var width := known.size() * pitch
-	return Rect2((size.x - width) / 2.0 + index * pitch + SMALL_GAP * 2.5, BOOK_TOP, SMALL, SMALL)
+	var across := _known_across()
+	var row := floori(index / float(across))
+	var width := mini(across, known.size() - row * across) * pitch
+	return Rect2((size.x - width) / 2.0 + (index % across) * pitch + SMALL_GAP * 2.5, BOOK_TOP + row * KNOWN_ROW, SMALL, SMALL)
+
+
+## How far down the open page reaches.
+func _page_bottom() -> float:
+	if _page == Page.SPELLS:
+		return _row_origin(SLOTS - 1).y + FIELD_SIZE.y
+	if _page == Page.RUNES and not known.is_empty():
+		var lowest := 0.0
+		for i in known.size():
+			lowest = maxf(lowest, _name_origin(i).y)
+		return lowest + NAME_SIZE.y
+	return 0.0

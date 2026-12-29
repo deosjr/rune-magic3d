@@ -36,7 +36,8 @@ extends RefCounted
 ## the case when the runes are carried out in their order: a let takes if
 ## nothing is held and no let comes before it in what is being read.
 ##
-## Mana pays for acts, and the acts that cost are a shove and a light. A spell
+## Mana pays for acts, and the acts that cost are a shove, a light and a
+## taking. A spell
 ## draws on one reserve at a time: by default the gem, or the rings, of the
 ## thing it is cast from. It does not ask for an amount. It takes all the
 ## reserve has and shares that evenly over everything it shoves, so the
@@ -53,6 +54,15 @@ extends RefCounted
 ## rest goes back to the reserves it came from. So a gem that keeps a light
 ## going stays nearly full, the light is as bright as that gem is full, and
 ## emptying the gem puts the light out until it has filled again.
+##
+## Take is a shove's other half: it draws out of a thing the motion it
+## has, and after that its light, and costs as much mana as what it draws
+## out is worth. A thing going at some speed has the energy a shove would
+## have needed to get it there, and that is what stopping it costs; with
+## less than that the thing goes on, slower by what the mana paid for. Like
+## a light it takes only what it can use and hands the rest back, so a thing
+## at rest and dark costs nothing. None of what is taken comes to the
+## caster.
 ##
 ## Time comes from a budget. A spell may evaluate so many runes in a beat,
 ## quoted ones not counted until they are cast. When it has used them up it
@@ -111,6 +121,20 @@ extends RefCounted
 ## them. Along a thing is the way that thing is going, and along several is
 ## the way they are going between them; along what is standing still is
 ## nowhere.
+##
+## The earth is a thing with a name of its own, as the caster and the origin
+## have: the ground under everything, whose middle is a long way straight
+## down. So from the earth is straight up, to the earth is straight down,
+## and rot the earth is level. It can be shoved, and takes the mana, and is
+## too heavy for anything to come of it; nothing pushes back on whoever
+## shoved. It cannot be seen, so all of its kind is nothing.
+##
+## Place is where a thing is, as a spot and no thing: the middle of
+## several, nowhere for none. It can be an end of a direction, and what
+## near measures to, and nothing else: it cannot be shoved. It is measured
+## when it is evaluated, so on its own it says no more than the thing
+## would. Unquoted into a spell it is kept as it was at that moment, and
+## stays put whatever becomes of the thing.
 ##
 ## A way is how something is moving, measured against "straight away from
 ## the origin": a turn and a speed. Given to a shove it turns and scales the
@@ -172,6 +196,31 @@ extends RefCounted
 ## unquoted set is left in the spell as one mark for those particular
 ## things. Cast, given a set, casts each inscription in it.
 ##
+## A sieve takes a set and gives back part of it. Lit is those that are
+## giving light, moving those that are going somewhere. Near takes a second
+## argument, a thing or a place, and gives the one member nearest to it,
+## never that thing itself. But takes a second set and gives the first
+## without it. A sieve goes by the set it is handed and by nothing else:
+## sight is what all goes by when it makes a set, and no business of a
+## sieve's. Or takes two expressions and is the first if that stands for
+## something: a thing, a spell, an act on at least one thing. If it stands
+## for nothing, an empty set or an act on none, or is the second, and only
+## then is the second evaluated at all. So a sieve and an or make a
+## condition, with no truth values anywhere.
+##
+## Each takes a set and a spell and casts the spell once for every member,
+## nearest first, with that member as `this`. That holds for the spell it
+## casts and for every quote cast inside it; a spell written on another
+## thing, cast from in there, has its own `this` again. Each can be handed
+## an inscription as cast can: its spell runs from the thing it is on, and
+## each gives it its `this` all the same.
+##
+## Bind takes two sets and ties all their things together with a bond: from
+## then on they keep their places among each other and move as one, by
+## their masses. A bond is no act and takes no mana. It is kept by the
+## reserve in use, as a trigger is, and ends when that reserve is snuffed or
+## lets go. See magic/bond.gd.
+##
 ## Still fizzles: the wrong kind of value (cast on a thing that is no
 ## inscription, a shove on a spell), a spell with a piece missing, and an
 ## effect that cannot be carried out on a member. A fizzle partway through a
@@ -184,6 +233,7 @@ extends RefCounted
 const Runes := preload("res://magic/runes.gd")
 const Things := preload("res://magic/things.gd")
 const Effects := preload("res://magic/effects.gd")
+const Bond := preload("res://magic/bond.gd")
 
 const BEAT := 0.25             ## How long a suspended spell waits before it goes on (s).
 const BUDGET := 32             ## Runes a spell may evaluate in one beat.
@@ -196,6 +246,8 @@ const TOUCHING := 0.05         ## Closer than this, there is no direction to mov
 const SHOWN_KEPT := 256        ## How much of what a cast did is kept in its result.
 const STILL := 0.2             ## Slower than this (m/s), a thing has no way to capture.
 const WATCHING := &"triggers"  ## On a thing: how many triggers are left on it.
+const AT_REST := 0.01          ## Slower than this (m/s), a thing has no motion to take.
+const FAR := 60.0              ## An end of a shove farther off than this is not drawn to (m): the earth's middle.
 
 
 
@@ -292,6 +344,7 @@ var _pos := 0
 var _quiet := false  ## While a noun is evaluated that should not flash.
 var _held: Held      ## What let holds in the spell this row is part of.
 var _read_taken := false  ## While runes are read ahead: whether a let has been passed, or one was taken before.
+var _each: Array = []     ## The one thing that is "this" here, when each is casting this spell on it; empty otherwise.
 
 
 ## Casts [param runes] with the given context, on the origin's reserve or
@@ -332,8 +385,9 @@ static func _alive(proc: Process) -> bool:
 ## Runs a spell as part of a cast. Returns what its last expression came to,
 ## if that was not an effect.
 static func _run(proc: Process, runes: Array[StringName], caster: Node3D,
-		origin: Node3D, held: Held = null) -> Variant:
+		origin: Node3D, held: Held = null, each: Array = []) -> Variant:
 	var frame := new()
+	frame._each = each
 	frame._proc = proc
 	frame._runes = runes
 	frame._caster = caster
@@ -388,6 +442,7 @@ func _statements() -> Variant:
 			_pos = 0
 			if not spell is Quoted:
 				_held = Held.new()  # a thing's own spell holds nothing yet
+				_each = []          # and its this is its own
 			end = _runes.size()
 			value = null
 			continue
@@ -416,6 +471,9 @@ func _eval() -> Variant:
 		kept.spin = Runes.way_of(rune)[0]
 		kept.speed = Runes.way_of(rune)[1]
 		return kept
+
+	if Runes.is_spot(rune):
+		return Runes.spot_of(rune)
 
 	if Runes.is_heading(rune):
 		var places: Array[Vector3] = Runes.heading_of(rune)[1]
@@ -486,6 +544,18 @@ func _eval() -> Variant:
 				_proc.taps.erase(reserve)
 			return value
 
+		Runes.OR:
+			var first: Variant = await _eval()
+			if _proc.halted:
+				return null
+			if _nothing(first):
+				return await _eval()
+			var past := _end_of(_pos)  # the other is passed over, and nothing in it is carried out
+			if past < 0:
+				return _fizzle()  # there is no other
+			_pos = past
+			return first
+
 		Runes.LET:
 			if _held.holds:
 				return _held.value
@@ -509,6 +579,8 @@ func _eval() -> Variant:
 
 	match rune:
 		Runes.THIS:
+			if not _each.is_empty():
+				return _noun(_each[0] if is_instance_valid(_each[0]) else null)
 			return _noun(Things.indicated_by(_origin))
 		Runes.THAT:
 			return _noun(Things.indicated_other_by(_origin))
@@ -516,6 +588,79 @@ func _eval() -> Variant:
 			return _noun(_caster if is_instance_valid(_caster) else null)
 		Runes.ORIGIN:
 			return _noun(_origin)
+		Runes.EARTH:
+			return _noun(Things.earth(_origin.get_tree()) if _origin.is_inside_tree() else null)
+		Runes.PLACE:
+			if args[0] is Vector3:
+				return args[0]
+			var stood: Variant = _set_of(args[0])
+			if stood == null:
+				return _fizzle()  # only a thing is anywhere
+			var spot: Variant = _middle(stood)
+			return spot if spot != null else Group.new()  # nothing is nowhere
+		Runes.LIT, Runes.MOVING:
+			var sifted: Variant = _set_of(args[0])
+			if sifted == null:
+				return _fizzle()  # only things can be told apart
+			var passed: Array[Node3D] = []
+			for thing: Node3D in sifted:
+				if not is_instance_valid(thing):
+					continue
+				if Things.lit(thing) if rune == Runes.LIT else Things.velocity_of(thing).length() >= STILL:
+					passed.append(thing)
+			return _as_value(passed)
+		Runes.NEAR:
+			var among: Variant = _set_of(args[0])
+			var others: Variant = _set_of(args[1])
+			if among == null or (others == null and not args[1] is Vector3):
+				return _fizzle()  # the nearest of things, to a thing or a place
+			var to: Variant = args[1] if args[1] is Vector3 else _middle(others)
+			var nearest: Node3D = null
+			if to != null:
+				var skipped: Array[Node3D] = _hosts(others) if others != null else ([] as Array[Node3D])
+				for thing: Node3D in among:
+					if not is_instance_valid(thing) or Things.host_of(thing) in skipped:
+						continue  # nothing is near itself
+					if nearest == null or Things.center(thing).distance_to(to) < Things.center(nearest).distance_to(to):
+						nearest = thing
+			return nearest if nearest != null else Group.new()
+		Runes.BUT:
+			var whole: Variant = _set_of(args[0])
+			var less: Variant = _set_of(args[1])
+			if whole == null or less == null:
+				return _fizzle()  # things without things
+			var barred := _hosts(less)
+			var rest: Array[Node3D] = []
+			for thing: Node3D in whole:
+				if is_instance_valid(thing) and not Things.host_of(thing) in barred:
+					rest.append(thing)
+			return _as_value(rest)
+		Runes.EACH:
+			var members: Variant = _set_of(args[0])
+			if members == null or not (args[1] is Quoted or args[1] is Node3D or args[1] is Group):
+				return _fizzle()  # a spell, once for each of some things
+			var came: Variant = null
+			for member: Node3D in members:
+				if _proc.halted:
+					break
+				if is_instance_valid(member):
+					came = await _cast(args[1], [member])
+			return null if _proc.halted else came
+		Runes.BIND:
+			var one: Variant = _set_of(args[0])
+			var other: Variant = _set_of(args[1])
+			if one == null or other == null:
+				return _fizzle()  # only things can be tied together
+			var effect := Effect.new()
+			effect.verb = rune
+			effect.origin = _origin
+			if not one.is_empty() and not other.is_empty():
+				var tied: Array[Node3D] = one.duplicate()
+				tied.append_array(other)
+				effect.things = _hosts(tied)
+			if effect.things.size() < 2:
+				effect.things = []  # nothing to tie it to
+			return effect
 		Runes.EVERY:
 			var examples: Variant = _set_of(args[0])
 			if examples == null:
@@ -564,9 +709,9 @@ func _eval() -> Variant:
 			else:
 				heading.going = _hosts(movers)
 			return heading
-		Runes.GLOW:
+		Runes.GLOW, Runes.TAKE:
 			if _set_of(args[0]) == null:
-				return _fizzle()  # only a thing can be lit
+				return _fizzle()  # only a thing can be lit, or has anything to take
 			var effect := Effect.new()
 			effect.verb = rune
 			effect.things = _hosts(_set_of(args[0]))
@@ -642,10 +787,12 @@ func _starts_way(pos: int, taken: bool) -> bool:
 ## the direction with nowhere to go. Returns false if it is no thing at all.
 func _point(heading: Heading, near: bool, value: Variant) -> bool:
 	var things: Variant = _set_of(value)
-	if things == null:
+	if things == null and not value is Vector3:
 		return false
 	var end: Variant = null
-	if things.is_empty():
+	if value is Vector3:
+		end = value
+	elif things.is_empty():
 		heading.nowhere = true
 	elif things.size() == 1:
 		end = Things.host_of(things[0])
@@ -735,6 +882,8 @@ func _quote_into(out: Array[StringName]) -> bool:
 			out.append(Runes.mark(value))
 		elif value is Group:
 			out.append(Runes.mark_all(value.things))  # those particular things, as one mark
+		elif value is Vector3:
+			out.append(Runes.spot_item(value))
 		elif value is Way:
 			out.append(Runes.way_item(value.spin, value.speed))
 		elif value is Heading and value.going != null:
@@ -921,6 +1070,32 @@ static func _settle(proc: Process) -> void:
 				continue  # nothing there to light
 			var to := Things.center(thing)
 			path = [Things.point_toward(effect.origin, to), to]
+		elif effect.verb == Runes.TAKE:
+			if not before.has(thing):
+				before[thing] = Things.velocity_of(thing)
+				given[thing] = Vector3.ZERO
+			# What there is to take: its motion and its light, each as the mana it is worth.
+			var moving: Vector3 = before[thing] + given[thing]
+			var mass := Things.mass_of(thing)
+			var motion := 0.0
+			if moving.length() >= AT_REST and Things.host_of(thing).has_method("magic_impulse"):
+				motion = 0.5 * mass * moving.length_squared() / JOULES
+			used = minf(share, motion + Things.light_in(thing))
+			for reserve: Variant in effect.reserves:
+				if is_instance_valid(reserve):
+					reserve.put(shares[reserve] * (share - used) / share)
+			if used <= 0.0:
+				continue  # it has nothing to take
+			var slowed := minf(used, motion)
+			if slowed > 0.0:
+				var left := sqrt(maxf(0.0, moving.length_squared() - 2.0 * JOULES * slowed / mass))
+				var change := moving.normalized() * (left - moving.length())
+				Things.impulse(thing, change)
+				given[thing] += change
+			if used > slowed:
+				Things.dim(thing, used - slowed)
+			var out_of := Things.center(thing)
+			path = [out_of, Things.point_toward(effect.origin, out_of)]
 		else:
 			if not before.has(thing):
 				before[thing] = Things.velocity_of(thing)
@@ -1030,6 +1205,29 @@ static func _set_of(value: Variant) -> Variant:
 	return null
 
 
+## Whether a value stands for nothing: no things, an act on no things, a
+## direction with nowhere to go, or nothing at all.
+static func _nothing(value: Variant) -> bool:
+	if value is Group:
+		return value.things.is_empty()
+	if value is Effect:
+		return value.things.is_empty()
+	if value is Heading:
+		return value.nowhere
+	return value == null
+
+
+## The middle of some things, or null if there are none.
+static func _middle(things: Array) -> Variant:
+	var sum := Vector3.ZERO
+	var count := 0
+	for thing: Variant in things:
+		if is_instance_valid(thing):
+			sum += Things.center(thing)
+			count += 1
+	return sum / count if count > 0 else null
+
+
 ## A set as a value: one thing is the thing itself.
 static func _as_value(things: Array[Node3D]) -> Variant:
 	if things.size() == 1:
@@ -1057,13 +1255,13 @@ static func _blank(value: Variant) -> bool:
 ## Runs a spell from the middle of another: a quoted one right here, or the
 ## one written in a slot from the thing the slot is on, with whatever this
 ## cast comes out of as its cause.
-func _cast(spell: Variant) -> Variant:
+func _cast(spell: Variant, each: Array = []) -> Variant:
 	if spell is Group:
 		var last: Variant = null
 		for slot in spell.things:  # each in turn, nearest first
 			if _proc.halted:
 				break
-			last = await _cast(slot)
+			last = await _cast(slot, each)
 		return null if _proc.halted else last
 	if _blank(spell):
 		return null  # nothing is written there: there is nothing to cast
@@ -1080,8 +1278,9 @@ func _cast(spell: Variant) -> Variant:
 		return _fizzle()  # a thing, an effect or nothing at all is not a spell
 	_proc.depth += 1
 	# A thing casting its own slot passes its caster on.
+	# A quote goes on with the this of the spell it is cast in; a thing's own spell has its own, unless each hands it one.
 	var value: Variant = await _run(_proc, runes, _caster if origin == _origin else _origin, origin,
-			_held if spell is Quoted else null)
+			_held if spell is Quoted else null, each if not each.is_empty() else _each if spell is Quoted else [])
 	if spell is Node3D:
 		Things.show_cast(spell, _proc.result.ok())
 	_proc.depth -= 1
@@ -1092,6 +1291,9 @@ func _cast(spell: Variant) -> Variant:
 ## a shove or a light, is not carried out here: it is held back to be shared
 ## out with the cast's other such acts.
 func _perform(effect: Effect) -> void:
+	if effect.verb == Runes.BIND:
+		_bind(effect)
+		return
 	for thing in effect.things:
 		if _proc.halted or not is_instance_valid(effect.origin):
 			return
@@ -1099,7 +1301,7 @@ func _perform(effect: Effect) -> void:
 			continue
 		var path: Array[Vector3]
 		match effect.verb:
-			Runes.PUSH, Runes.GLOW:
+			Runes.PUSH, Runes.GLOW, Runes.TAKE:
 				_proc.pending.append([effect, thing])
 				continue
 			Runes.INSCRIBE:
@@ -1124,6 +1326,47 @@ func _perform(effect: Effect) -> void:
 		_proc.result.did = true
 		_record({"pulse": path})
 		Effects.pulse(_proc.result.stage, path[0], path[1])
+
+
+## Ties the things of [param effect] together with a bond, kept by the
+## reserve in use as a trigger is. With no reserve to keep it, or one that
+## is keeping all it can, that is a fizzle. Tying what the same reserve
+## already has tied in just this way changes nothing.
+func _bind(effect: Effect) -> void:
+	var tied: Array[Node3D] = []
+	for thing in effect.things:
+		if is_instance_valid(thing) and thing.is_inside_tree():
+			tied.append(thing)
+	if tied.size() < 2 or _proc.halted or not is_instance_valid(effect.origin):
+		return
+	var reserve := _proc.reserve
+	var stage := _proc.result.stage
+	if not is_instance_valid(reserve) or not is_instance_valid(stage) or not stage.is_inside_tree():
+		_fizzle()  # no reserve to keep it
+		return
+	if Bond.kept(stage.get_tree(), reserve, tied):
+		return
+	_last_id += 1
+	if not reserve.feed(_last_id):
+		_fizzle()  # it is keeping all it can
+		return
+	if not reserve.holds(_last_id):
+		reserve.leave(_last_id)  # nothing to keep it with: no bond, and no failure
+		return
+	var bond := Bond.new()
+	bond.id = _last_id
+	bond.things = tied
+	bond.reserve = reserve
+	stage.add_child(bond)
+	_proc.result.acted = true
+	_proc.result.did = true
+	for thing in tied:
+		var to := Things.center(thing)
+		var path: Array[Vector3] = [Things.point_toward(effect.origin, to), to]
+		if path[0].distance_to(to) > FAR:
+			continue  # the earth
+		_record({"pulse": path})
+		Effects.pulse(stage, path[0], path[1])
 
 
 ## Notes something the cast did, up to a point: a spell that never ends
@@ -1281,4 +1524,9 @@ static func _push_path(effect: Effect, thing: Node3D) -> Array[Vector3]:
 			path.reverse()
 	else:
 		path = [at, at + _along(effect, thing) * 1.5]
+	if path[0].distance_to(path[1]) > FAR:
+		path = [at, at + _along(effect, thing) * 1.5]  # too far off to draw a line to: the way it goes, then
+	var out_of := Things.center(effect.origin)
+	if at.distance_to(out_of) > FAR:
+		path = [out_of, out_of + (at - out_of).normalized() * 1.5]  # the earth itself: a start toward it
 	return path

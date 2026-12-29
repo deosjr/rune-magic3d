@@ -106,6 +106,22 @@ func magic_light(mana: float) -> float:
 	return takes
 
 
+func magic_lit() -> bool:
+	return maxf(brightness, _wanted) > 0.01
+
+
+## What it would take to put it out: what made it as bright as it is.
+func magic_lit_by() -> float:
+	return maxf(brightness, _wanted) * power
+
+
+## Has light taken out of it, as much as [param mana] takes.
+func magic_dim(mana: float) -> void:
+	_wanted = maxf(0.0, maxf(brightness, _wanted) - mana / power)
+	brightness = minf(brightness, _wanted)
+	_show()
+
+
 func magic_center() -> Vector3:
 	return to_global(Vector3(0.0, -0.08, OUT))
 

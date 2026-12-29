@@ -608,6 +608,9 @@ func _run() -> void:
 			and slate.unlock("stop") and slate.unlock("when") and slate.unlock("all")
 			and slate.unlock("that") and slate.unlock("tap") and slate.unlock("glow")
 			and slate.unlock("from") and slate.unlock("to") and slate.unlock("rot") and slate.unlock("along")
+			and slate.unlock("earth") and slate.unlock("place") and slate.unlock("lit") and slate.unlock("moving")
+			and slate.unlock("near") and slate.unlock("but") and slate.unlock("or") and slate.unlock("take")
+			and slate.unlock("each") and slate.unlock("bind")
 			and slate.known.size() == Runes.ALL.size())
 	spell("zu let ku begin shu beh zu let end")
 	check("let is written once to take a value and again to be it: a loop needs no word of your own",

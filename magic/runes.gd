@@ -27,6 +27,10 @@ extends RefCounted
 ## A kept direction is the third: where a shove was told to go, with the
 ## places it was measured from fixed as they were. It is an id that starts
 ## with "~" and carries what kind it is and those places.
+##
+## A kept place is the fourth: a spot that stays where it is, whatever
+## becomes of the thing it was taken from. It is an id that starts with "*"
+## and carries where it is.
 
 const THIS := &"this"
 const THAT := &"that"
@@ -51,13 +55,25 @@ const FROM := &"from"
 const TO := &"to"
 const ROT := &"rot"
 const ALONG := &"along"
+const EARTH := &"earth"
+const PLACE := &"place"
+const LIT := &"lit"
+const MOVING := &"moving"
+const NEAR := &"near"
+const BUT := &"but"
+const OR := &"or"
+const TAKE := &"take"
+const EACH := &"each"
+const BIND := &"bind"
 
 const ALL: Array[StringName] = [PUSH, NEGATE, THIS, CASTER, ORIGIN, CAST, QUOTE, INSCRIBE,
-		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW, FROM, TO, ROT, ALONG]
+		UNQUOTE, BEGIN, END, LET, WAY, STOP, WHEN, EVERY, THAT, TAP, GLOW, FROM, TO, ROT, ALONG,
+		EARTH, PLACE, LIT, MOVING, NEAR, BUT, OR, TAKE, EACH, BIND]
 
 const MARK_PREFIX := "@"
 const WAY_PREFIX := "^"
 const HEADING_PREFIX := "~"
+const SPOT_PREFIX := "*"
 
 const DEFS := {
 	THIS: {
@@ -325,7 +341,147 @@ const DEFS := {
 			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
 		],
 	},
+
+	# Earth is the ground under everything, as a thing: from it is straight
+	# up, to it is straight down, and round the line of sight to it is
+	# level. It is far too heavy for a shove to show. Its name, and those
+	# of the nine runes after it, are placeholders until the user invents
+	# words. Its glyph is a staff standing on the ground.
+	EARTH: {
+		"name": "EARTH",
+		"arity": 0,
+		"strokes": [
+			[Vector2(0.5, 0.12), Vector2(0.5, 0.5)],
+			[Vector2(0.14, 0.5), Vector2(0.86, 0.5)],
+			[Vector2(0.27, 0.68), Vector2(0.73, 0.68)],
+			[Vector2(0.4, 0.86), Vector2(0.6, 0.86)],
+		],
+	},
+	# Place is where a thing is, as a spot: the middle of several. It is
+	# measured when it is evaluated, and unquoted into a spell it stays
+	# put from then on. Its glyph is a stake in the ground.
+	PLACE: {
+		"name": "PLACE",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.1, 0.18), Vector2(0.42, 0.18), Vector2(0.26, 0.58), Vector2(0.1, 0.18)],
+			[Vector2(0.26, 0.58), Vector2(0.26, 0.84)],
+			[Vector2(0.12, 0.84), Vector2(0.4, 0.84)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Lit is a sieve: of the things it is given, those that are giving
+	# light. Its glyph is a point with rays.
+	LIT: {
+		"name": "LIT",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.26, 0.40), Vector2(0.36, 0.50), Vector2(0.26, 0.60), Vector2(0.16, 0.50), Vector2(0.26, 0.40)],
+			[Vector2(0.26, 0.14), Vector2(0.26, 0.3)],
+			[Vector2(0.26, 0.7), Vector2(0.26, 0.86)],
+			[Vector2(0.06, 0.3), Vector2(0.14, 0.38)],
+			[Vector2(0.46, 0.3), Vector2(0.38, 0.38)],
+			[Vector2(0.06, 0.7), Vector2(0.14, 0.62)],
+			[Vector2(0.46, 0.7), Vector2(0.38, 0.62)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Moving is a sieve: of the things it is given, those that are going
+	# somewhere. Its glyph is a point with a wake.
+	MOVING: {
+		"name": "MOVING",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.33, 0.38), Vector2(0.45, 0.50), Vector2(0.33, 0.62), Vector2(0.21, 0.50), Vector2(0.33, 0.38)],
+			[Vector2(0.04, 0.38), Vector2(0.18, 0.38)],
+			[Vector2(0.04, 0.62), Vector2(0.18, 0.62)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Near takes things and then a thing or a place: the one of the first
+	# that is nearest to the second, never the second itself. Its glyph is
+	# a point closed in on.
+	NEAR: {
+		"name": "NEAR",
+		"arity": 2,
+		"strokes": [
+			[Vector2(0.24, 0.43), Vector2(0.31, 0.50), Vector2(0.24, 0.57), Vector2(0.17, 0.50), Vector2(0.24, 0.43)],
+			[Vector2(0.08, 0.16), Vector2(0.24, 0.34), Vector2(0.4, 0.16)],
+			[Vector2(0.08, 0.84), Vector2(0.24, 0.66), Vector2(0.4, 0.84)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
+	# But takes things and then more things: the first without any of the
+	# second. Its glyph is a point struck through.
+	BUT: {
+		"name": "BUT",
+		"arity": 2,
+		"strokes": [
+			[Vector2(0.24, 0.34), Vector2(0.40, 0.50), Vector2(0.24, 0.66), Vector2(0.08, 0.50), Vector2(0.24, 0.34)],
+			[Vector2(0.06, 0.82), Vector2(0.42, 0.18)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
+	# Or takes two expressions: it is the first if that stands for
+	# something, and only otherwise the second, which is then all that is
+	# evaluated of the two. Its glyph is a fork.
+	OR: {
+		"name": "OR",
+		"arity": 2,
+		"strokes": [
+			[Vector2(0.06, 0.5), Vector2(0.2, 0.5)],
+			[Vector2(0.42, 0.22), Vector2(0.2, 0.5), Vector2(0.42, 0.78)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
+	# Take draws out of a thing the motion it has, and its light, at the
+	# cost of as much mana as it takes. Its glyph is a shove turned round.
+	TAKE: {
+		"name": "TAKE",
+		"arity": 1,
+		"strokes": [
+			[Vector2(0.4, 0.25), Vector2(0.12, 0.5), Vector2(0.4, 0.75)],
+			[Vector2(0.88, 0.15), Vector2(0.62, 0.15), Vector2(0.62, 0.85), Vector2(0.88, 0.85)],
+		],
+	},
+	# Each takes things and then a spell, and casts the spell once for
+	# every one of them, nearest first, with that one as this. Its glyph
+	# is a point and the next one down.
+	EACH: {
+		"name": "EACH",
+		"arity": 2,
+		"strokes": [
+			[Vector2(0.24, 0.16), Vector2(0.38, 0.30), Vector2(0.24, 0.44), Vector2(0.10, 0.30), Vector2(0.24, 0.16)],
+			[Vector2(0.12, 0.62), Vector2(0.24, 0.82), Vector2(0.36, 0.62)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
+	# Bind takes things and then more things, and ties them all together:
+	# they move as one for as long as the reserve in use keeps the bond.
+	# Its glyph is two points tied.
+	BIND: {
+		"name": "BIND",
+		"arity": 2,
+		"strokes": [
+			[Vector2(0.24, 0.12), Vector2(0.34, 0.22), Vector2(0.24, 0.32), Vector2(0.14, 0.22), Vector2(0.24, 0.12)],
+			[Vector2(0.24, 0.68), Vector2(0.34, 0.78), Vector2(0.24, 0.88), Vector2(0.14, 0.78), Vector2(0.24, 0.68)],
+			[Vector2(0.24, 0.32), Vector2(0.24, 0.68)],
+			[Vector2(0.68, 0.15), Vector2(0.52, 0.15), Vector2(0.52, 0.85), Vector2(0.68, 0.85)],
+			[Vector2(0.94, 0.15), Vector2(0.78, 0.15), Vector2(0.78, 0.85), Vector2(0.94, 0.85)],
+		],
+	},
 }
+
+## Drawn for a kept place: a stake in the ground.
+const SPOT_STROKES := [
+	[Vector2(0.24, 0.12), Vector2(0.76, 0.12), Vector2(0.5, 0.6), Vector2(0.24, 0.12)],
+	[Vector2(0.5, 0.6), Vector2(0.5, 0.86)],
+	[Vector2(0.28, 0.86), Vector2(0.72, 0.86)],
+]
 
 ## Drawn for a kept direction, by its kind: away from a place, toward one,
 ## along a line, round a line of sight, along an arc.
@@ -470,16 +626,31 @@ static func heading_of(item: StringName) -> Array:
 	return [text.substr(HEADING_PREFIX.length(), 1), places]
 
 
-## Whether an item in a spell is no rune: a mark, a captured way or a kept
-## direction.
+## A kept place, for holding in a written spell.
+static func spot_item(place: Vector3) -> StringName:
+	return StringName("%s%.3f,%.3f,%.3f" % [SPOT_PREFIX, place.x, place.y, place.z])
+
+
+static func is_spot(item: StringName) -> bool:
+	return String(item).begins_with(SPOT_PREFIX)
+
+
+## Where a kept place is.
+static func spot_of(item: StringName) -> Vector3:
+	var numbers := String(item).substr(SPOT_PREFIX.length()).split_floats(",")
+	return Vector3(numbers[0], numbers[1], numbers[2])
+
+
+## Whether an item in a spell is no rune: a mark, a captured way, a kept
+## direction or a kept place.
 static func is_held(item: StringName) -> bool:
-	return is_mark(item) or is_way(item) or is_heading(item)
+	return is_mark(item) or is_way(item) or is_heading(item) or is_spot(item)
 
 
-## The word of a rune; nothing for a mark, a captured way or a kept
-## direction.
+## The word of a rune; nothing for a mark, a captured way, a kept direction
+## or a kept place.
 static func name_of(rune: StringName) -> String:
-	return "" if is_mark(rune) or is_way(rune) or is_heading(rune) else DEFS[rune]["name"]
+	return "" if is_held(rune) else DEFS[rune]["name"]
 
 
 ## The rune called [param word], ignoring case and surrounding spaces, or &""
@@ -503,6 +674,8 @@ static func strokes(rune: StringName) -> Array:
 		return _arrow(rune)
 	if is_heading(rune):
 		return HEADING_STROKES[heading_of(rune)[0]]
+	if is_spot(rune):
+		return SPOT_STROKES
 	return DEFS[rune]["strokes"]
 
 

@@ -155,9 +155,11 @@ under its middle, so it leans the launch outward the nearer its edge you stand.
 
 ## Checking changes
 
-Four scripted runs count failed checks: a playthrough of the castle and of the
-rooms, one of where a shove goes when it is told (FROM, TO, ROT, ALONG), and
-one of the aviary. The rooms' takes about 20 seconds and the others a few:
+Five scripted runs count failed checks: a playthrough of the castle and of the
+rooms, one of where a shove goes when it is told (FROM, TO, ROT, ALONG), one of
+the runes that sift, take and tie (EARTH, PLACE, LIT, MOVING, NEAR, BUT, OR,
+TAKE, EACH, BIND), and one of the aviary. The rooms' takes about 20 seconds,
+the aviary's about a minute and a half, and the others a few:
 
 ```bash
 godot --headless --fixed-fps 60 --path . -s res://tests/castle.gd
@@ -165,6 +167,10 @@ godot --headless --fixed-fps 60 --path . -s res://tests/castle.gd
 
 ```bash
 godot --headless --fixed-fps 60 --path . -s res://tests/directions.gd
+```
+
+```bash
+godot --headless --fixed-fps 60 --path . -s res://tests/reality.gd
 ```
 
 ```bash

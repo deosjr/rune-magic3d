@@ -17,6 +17,10 @@ extends RefCounted
 ##   magic_kind() -> StringName           what sort of thing it is, if not just its script
 ##   magic_sight() -> float               how far it sees (m), if not as far as the eye reaches
 ##   magic_quiet()                        having this, the shoves of its lasting spells are not drawn one by one
+##   magic_lit() -> bool                  whether it is giving light
+##   magic_lit_by() -> float              the mana it would take to put its light out
+##   magic_dim(mana: float) -> float      have light taken out of it, as much as that mana takes
+##   magic_planted()                      having this, it goes its own way: what is bound to it follows, and it follows nothing
 ## and optionally a child node named "Inscription" that holds a spell, and
 ## one named "Reserve" that holds mana.
 ##
@@ -35,6 +39,8 @@ static var _bodies: Array[RID] = []  ## What _bodies_of_things last worked out,
 static var _bodies_in := -1         ## and the physics frame it did that in.
 static var _seen := {}              ## What all_like has answered in this physics frame, by who asked for which kinds,
 static var _seen_in := -1           ## and that frame.
+
+const Earth := preload("res://things/earth.gd")
 
 const SOLID := 1  ## The layer what is solid is on: walls, floors, and every thing that bumps into things. Only that hides a thing from sight.
 const SLOT_DEPTH := 0.3  ## How far in front of what a gaze hits an inscription can lie and still be what it lands on (m).
@@ -112,6 +118,43 @@ static func light(thing: Node3D, mana: float) -> float:
 	if thing.has_method("magic_light"):
 		return clampf(thing.magic_light(mana), 0.0, mana)
 	return 0.0
+
+
+## Whether a thing is giving light.
+static func lit(thing: Node3D) -> bool:
+	thing = host_of(thing)
+	return thing.has_method("magic_lit") and thing.magic_lit()
+
+
+## Takes light out of a thing: as much as [param mana] takes, which is no
+## more than [method light_in] said.
+static func dim(thing: Node3D, mana: float) -> void:
+	thing = host_of(thing)
+	if thing.has_method("magic_dim"):
+		thing.magic_dim(mana)
+
+
+## The mana it would take to put out the light a thing is giving.
+static func light_in(thing: Node3D) -> float:
+	thing = host_of(thing)
+	return maxf(thing.magic_lit_by(), 0.0) if thing.has_method("magic_lit_by") else 0.0
+
+
+## Whether a bond can move a thing: not one that cannot be shoved at all,
+## and not one that goes its own way.
+static func movable(thing: Node3D) -> bool:
+	thing = host_of(thing)
+	return thing.has_method("magic_impulse") and not thing.has_method("magic_planted")
+
+
+## The earth: the one there is, made the first time it is asked for.
+static func earth(tree: SceneTree) -> Node3D:
+	var found := tree.root.get_node_or_null("Earth") as Node3D
+	if found == null:
+		found = Earth.new()
+		found.name = "Earth"
+		tree.root.add_child(found)
+	return found
 
 
 static func indicated_by(thing: Node3D) -> Node3D:

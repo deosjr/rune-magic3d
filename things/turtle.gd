@@ -197,6 +197,12 @@ func magic_color() -> Color:
 	return SHELL
 
 
+## It goes its own way: a bond does not move it, and what is bound to it
+## is carried along.
+func magic_planted() -> void:
+	pass
+
+
 ## It plants its feet: to a spell it is always standing still.
 func magic_velocity() -> Vector3:
 	return Vector3.ZERO

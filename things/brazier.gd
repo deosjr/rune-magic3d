@@ -129,6 +129,26 @@ func magic_light(mana: float) -> float:
 	return mana * keeps
 
 
+func magic_lit() -> bool:
+	return brightness > 0.02
+
+
+## What it would take to put the flame out: what it kept of what lit it.
+func magic_lit_by() -> float:
+	return brightness * power * keeps
+
+
+## Has light taken out of it, as much as [param mana] takes. The flame
+## sinks by that much, until its own spell next feeds it.
+func magic_dim(mana: float) -> void:
+	var had := magic_lit_by()
+	if had <= 0.0:
+		return
+	brightness *= clampf(1.0 - mana / had, 0.0, 1.0)
+	_offered *= clampf(1.0 - mana / had, 0.0, 1.0)
+	_show()
+
+
 func magic_center() -> Vector3:
 	return to_global(Vector3(0.0, FLAME_HEIGHT, 0.0))
 
