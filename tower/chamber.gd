@@ -68,8 +68,8 @@ func _put(map: GridMap, x: int, level: int, z: int, piece: String, turn := 0.0) 
 func _lay_floors() -> void:
 	for x in CELLS:
 		for z in CELLS:
-			_put(_floors, x, 0, z, "floor_%d" % ((x * 7 + z * 3) % 3), (x + z) % 4 * PI / 2.0)
-			_put(_floors, x, LEVELS, z, "ceiling_star" if (x + z) % 2 == 0 else "ceiling")
+			_put(_floors, x, 0, z, Pieces.floor_for(x, z), (x + z) % 4 * PI / 2.0)
+			_put(_floors, x, LEVELS, z, "ceiling_star" if (x * 3 + z * 5) % 7 == 0 else "ceiling")
 			if z < 2:
 				_put(_floors, x, GALLERY_LEVEL, z, "gallery")
 

@@ -21,6 +21,11 @@ const SURFACES := ["stone", "metal", "glow", "shaft"]
 ## A mesh's own colours are multiplied by [code]tint[/code], for a mesh that
 ## has none of its own, and [code]glow[/code] is light the surface gives off
 ## itself, for a thing that is pointed at.
+##
+## Every surface is clear: nothing is filled with a pattern. A shape can be
+## drawn, though: see [method drawn]. Which shape a surface belongs to is
+## handed on, as how rough it is, to the eye that draws the lines of ink,
+## and that draws a line wherever one shape ends and another begins.
 const INKED := """
 shader_type spatial;
 render_mode specular_disabled;
@@ -38,7 +43,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb * tint;
-	ROUGHNESS = 1.0;
+	ROUGHNESS = COLOR.a;  // which drawn shape it is part of, for the lines of ink: nothing here is rough or smooth
 	SPECULAR = 0.0;
 	EMISSION = glow;
 }
@@ -76,6 +81,14 @@ func chance(low := 0.0, high := 1.0) -> float:
 
 func pick(options: Array) -> Variant:
 	return options[_rng.randi_range(0, options.size() - 1)]
+
+
+## A colour for a shape that is drawn: a line of ink goes round it, wherever
+## it borders what is not part of it. Shapes side by side that should each
+## have their own line are given a different [param which], from 0 to 4.
+## The shape goes by how solid the colour is, which nothing else looks at.
+static func drawn(color: Color, which := 0) -> Color:
+	return Color(color.r, color.g, color.b, 0.3 + 0.12 * clampi(which, 0, 4))
 
 
 ## A colour a little lighter or darker than [param color], as one stone

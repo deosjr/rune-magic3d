@@ -27,7 +27,7 @@ func _ready() -> void:
 	var front := cells.y - GALLERY_ROWS  # the first row of the gallery
 	for x in cells.x:
 		for z in cells.y:
-			_put("Floors", x, 1 if z >= front else 0, z, "floor_%d" % ((x * 7 + z * 3) % 3), (x + z) % 4 * PI / 2.0)
+			_put("Floors", x, 1 if z >= front else 0, z, Pieces.floor_for(x, z), (x + z) % 4 * PI / 2.0)
 		_put("Fittings", x, 0, front, "partition_0")  # the gallery's front wall, on the north edge of its first row
 	_raise_walls(0, LEVELS)
 	# Round the gallery the walls begin at its floor: the plinth is there.
@@ -45,7 +45,7 @@ func _ready() -> void:
 	_doorway("south", 2, 1)
 	for x: int in COLUMNS:
 		_put("Fittings", x, 0, COLUMN_ROW, "column_base")
-		_put("Fittings", x, 1, COLUMN_ROW, "column_shaft")
+		_put("Fittings", x, 1, COLUMN_ROW, "column_shaft_cracked" if x == COLUMNS[0] else "column_shaft")
 		_put("Fittings", x, 2, COLUMN_ROW, "column_capital")
 
 	# The stairs, down from the gallery along the west wall.

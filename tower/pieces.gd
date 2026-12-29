@@ -43,6 +43,9 @@ const POTIONS: Array[Color] = [Color(0.3, 0.9, 0.6), Color(0.4, 0.6, 1.0), Color
 const WALL_BACK := -1.2
 const WALL_FACE := -0.72   ## And its face: a little proud of a plain wall a quarter metre thick.
 const ARCADE_HEIGHT := 3.0  ## The arcade is two cells high.
+const BAND := Color(0.34, 0.22, 0.13, 0.54)   ## What is painted round a column: vermilion, and drawn round in ink (see Sculpt.drawn).
+const CRACK := Color(0.05, 0.05, 0.07, 0.78)  ## A crack: ink, and drawn round in ink.
+const DRAWN_WALLS := 3      ## How many kinds of plain wall have stones drawn on them: with one stone, two and three.
 const PIER := 3.0           ## How far from the middle of the room each column of the arcade stands (m).
 
 static var _library: MeshLibrary
@@ -53,12 +56,17 @@ static func library() -> MeshLibrary:
 	if _library != null:
 		return _library
 	_library = MeshLibrary.new()
-	for seed_number in 3:
-		_add("floor_%d" % seed_number, _floor(seed_number))
+	_add("floor", _floor(false))
+	_add("floor_drawn", _floor(true))
+	_add("floor_cracked", _floor(false, true))
 	for bond in 2:
 		for corner in [false, true]:
 			var suffix := "%d%s" % [bond, "_corner" if corner else ""]
 			_add("wall_" + suffix, _wall(bond, "plain", corner))
+			if not corner:
+				for stones in range(1, DRAWN_WALLS + 1):
+					_add("wall_%s_drawn_%d" % [suffix, stones], _wall(bond, "plain", corner, stones))
+				_add("wall_%s_cracked" % suffix, _wall(bond, "plain", corner, 0, true))
 			_add("wall_base_" + suffix, _wall(bond, "base", corner))
 			_add("wall_band_" + suffix, _wall(bond, "band", corner))
 	for part: String in ["bottom", "middle", "top"]:
@@ -68,6 +76,7 @@ static func library() -> MeshLibrary:
 		_add("door_high_" + side, _doorway(true, side == "neg"))
 	_add("column_base", _column("base"), _column_shape())
 	_add("column_shaft", _column("shaft"), _column_shape())
+	_add("column_shaft_cracked", _column("shaft", true), _column_shape())
 	_add("column_capital", _column("capital"), _column_shape())
 	for cell in 6:
 		_add("arcade_%d" % cell, _arcade(cell))
@@ -121,72 +130,102 @@ static func _shelf_shape() -> Array:
 	return _box_shape(Vector3(2.0, CELL.y, 0.44), Vector3(0.0, CELL.y / 2.0, -0.5))
 
 
-## Flagstones: the top of the floor is at the bottom of the cell.
-static func _floor(seed_number: int) -> Sculpt:
-	var s := Sculpt.new(100 + seed_number)
-	s.block(Vector3(-1.0, -0.12, -1.0), Vector3(1.0, -0.03, 1.0), MORTAR)
-	_flags(s, seed_number, 0.0)
+## Flagstones: the top of the floor is at the bottom of the cell. The floor
+## is one clear colour; on a piece that is [param drawn], one flag is a
+## little darker than the rest and drawn round in ink, to say what the
+## floor is made of.
+static func _floor(drawn: bool, cracked := false) -> Sculpt:
+	var s := Sculpt.new(100 + int(drawn))
+	_flags(s, drawn, 0.0)
+	if cracked:
+		for path: Array in [[Vector2(-0.7, -0.5), Vector2(-0.3, -0.3), Vector2(0.0, -0.45), Vector2(0.35, -0.1), Vector2(0.62, 0.22)],
+				[Vector2(0.0, -0.45), Vector2(0.12, -0.72), Vector2(0.32, -0.84)]]:
+			s.slab_xz(_crack(path, 0.014), 0.0, 0.004, CRACK)
 	return s
 
 
-## Lays flagstones over a cell, their tops at [param top] or just under it.
-static func _flags(s: Sculpt, pattern: int, top: float) -> void:
-	var rows: Array = []
-	if pattern % 3 == 0:
-		rows = [[1.0, 1.0], [1.0, 1.0]]
-	elif pattern % 3 == 1:
-		rows = [[1.2, 0.8], [0.6, 1.4]]
-	else:
-		rows = [[0.5, 1.0, 0.5], [1.0, 1.0], [0.7, 1.3]]
-	var deep := 2.0 / rows.size()
-	for r in rows.size():
-		var x := -1.0
-		for width: float in rows[r]:
-			var z := -1.0 + r * deep
-			s.block(Vector3(x + 0.012, top - 0.1, z + 0.012),
-					Vector3(x + width - 0.012, top - s.chance(0.0, 0.012), z + deep - 0.012), s.vary(FLAG, 0.035))
-			x += width
+## The outline of a crack that runs along [param path]: a sliver, nothing
+## wide at its two ends and [param widest] in between.
+static func _crack(path: Array, widest: float) -> PackedVector2Array:
+	var one_side := PackedVector2Array()
+	var other_side := PackedVector2Array()
+	var last := path.size() - 1
+	for i in range(1, last):
+		var along: Vector2 = (path[i + 1] - path[i - 1]).normalized()
+		var out := Vector2(-along.y, along.x) * widest / 2.0 * (0.45 + 0.55 * sin(PI * i / last))
+		one_side.append(path[i] + out)
+		other_side.append(path[i] - out)
+	var outline := PackedVector2Array([path[0]])
+	outline.append_array(one_side)
+	outline.append(path[last])
+	other_side.reverse()
+	outline.append_array(other_side)
+	return outline
 
 
-## Courses of cut stone between two heights, across the cell or part of it.
+## Lays flagstones over a cell, their tops at [param top].
+static func _flags(s: Sculpt, drawn: bool, top: float) -> void:
+	s.block(Vector3(-1.0, top - 0.12, -1.0), Vector3(1.0, top, 1.0), FLAG.darkened(0.12))
+	if drawn:
+		s.block(Vector3(-0.4, top - 0.1, -1.0), Vector3(0.8, top + 0.004, 0.0), Sculpt.drawn(FLAG.darkened(0.22)))
+
+
+## Which floor piece lies in a cell of a room: a drawn one here and there,
+## never two side by side, and a cracked one more seldom still.
+static func floor_for(x: int, z: int) -> String:
+	if (x * 5 + z * 11) % 23 == 9:
+		return "floor_cracked"
+	return "floor_drawn" if (x * 5 + z * 11) % 9 == 4 else "floor"
+
+
+## A wall of cut stone between two heights, across the cell or part of it.
+## The wall is one clear colour. [param drawn] is how many stones of it are
+## a little darker or lighter than the rest and drawn round in ink, to say
+## what the wall is made of: never one that runs on into the next cell.
 ## [param bond] shifts every other course by half a block, so that walls
-## stacked a cell above another keep their bond. In a shifted course the
-## half block at each edge of the cell is one half of a block that runs on
-## into the next cell: it goes right up to the edge, and is the same stone
-## on both sides of it, so that no joint runs straight up the wall there.
+## stacked a cell above another keep their bond.
 static func _courses(s: Sculpt, x0: float, x1: float, y0: float, y1: float, bond: int,
-		face := WALL_FACE, back := WALL_BACK + 0.4) -> void:
+		face := WALL_FACE, back := WALL_BACK + 0.4, drawn := 0) -> void:
+	s.block(Vector3(x0, y0, back), Vector3(x1, y1, face), STONE)
+	if drawn == 0:
+		return
+	# Every whole stone that does not run on into the next cell: some of them, darker and lighter by turns.
+	var whole: Array[Vector2] = []
 	var row := bond
 	var y := y0
 	while y < y1 - 0.01:
-		var high := minf(0.5, y1 - y)
-		var x := x0
-		var first := true
-		while x < x1 - 0.01:
-			var wide := minf(0.5 if (row % 2 == 1 and first) else 1.0, x1 - x)
-			var shared_left := row % 2 == 1 and is_equal_approx(x, -1.0)
-			var shared_right := row % 2 == 1 and is_equal_approx(x + wide, 1.0)
-			var proud := s.chance(0.0, 0.035)
-			var stone := s.vary(STONE)
-			if shared_left or shared_right:
-				proud = 0.018
-				stone = STONE.lightened(0.03) if int(round(y * 2.0)) % 2 == 0 else STONE.darkened(0.04)
-			s.block(Vector3(x + (0.0 if shared_left else 0.012), y + 0.012, back),
-					Vector3(x + wide - (0.0 if shared_right else 0.012), y + high - 0.012, face + proud), stone)
-			x += wide
-			first = false
-		y += high
+		var x := x0 + (0.5 if row % 2 == 1 else 0.0)
+		while x + 1.0 < x1 + 0.01 - (0.5 if row % 2 == 1 else 0.0):
+			whole.append(Vector2(x, y))
+			x += 1.0
+		y += 0.5
 		row += 1
+	var tones: Array[Color] = [STONE.darkened(0.2), STONE.lightened(0.16), STONE.darkened(0.1)]
+	for which in drawn:
+		if whole.is_empty():
+			break
+		var at: Vector2 = whole.pop_at(int(s.chance(0.0, whole.size() - 0.001)))
+		s.block(Vector3(at.x, at.y, back), Vector3(at.x + 1.0, at.y + 0.5, face + 0.006),
+				Sculpt.drawn(tones[which % tones.size()], which))
 
 
 ## A stretch of wall. With [param corner] a second stretch stands along the
 ## cell's -X edge, for a corner of the room.
-static func _wall(bond: int, kind: String, corner: bool) -> Sculpt:
-	var s := Sculpt.new(200 + bond + kind.hash() % 50)
+static func _wall(bond: int, kind: String, corner: bool, drawn := 0, cracked := false) -> Sculpt:
+	var s := Sculpt.new(200 + bond + kind.hash() % 50 + drawn * 17)
+	if cracked:
+		# One crack for each bond, with a branch: down from near the top, or up from near the foot.
+		var paths: Array = [[Vector2(-0.3, 1.36), Vector2(-0.22, 1.12), Vector2(-0.36, 0.9), Vector2(-0.2, 0.66), Vector2(-0.27, 0.4)],
+				[Vector2(-0.36, 0.9), Vector2(-0.54, 0.82), Vector2(-0.62, 0.66)]]
+		if bond == 1:
+			paths = [[Vector2(0.5, 0.14), Vector2(0.42, 0.4), Vector2(0.56, 0.62), Vector2(0.46, 0.86), Vector2(0.52, 1.1)],
+					[Vector2(0.56, 0.62), Vector2(0.74, 0.7), Vector2(0.84, 0.88)]]
+		for path: Array in paths:
+			s.slab_xy(_crack(path, 0.014), WALL_FACE, WALL_FACE + 0.004, CRACK)
 	for turn in (2 if corner else 1):
 		s.push(Transform3D(Basis(Vector3.UP, turn * PI / 2.0), Vector3.ZERO))
-		s.block(Vector3(-1.0, 0.0, WALL_BACK), Vector3(1.0, CELL.y, WALL_FACE - 0.03), MORTAR)
-		_courses(s, -1.0, 1.0, 0.0, CELL.y, bond)
+		s.block(Vector3(-1.0, 0.0, WALL_BACK), Vector3(1.0, CELL.y, WALL_FACE - 0.03), STONE)
+		_courses(s, -1.0, 1.0, 0.0, CELL.y, bond, WALL_FACE, WALL_BACK + 0.4, drawn)
 		match kind:
 			"base":  # a plinth along the floor
 				s.block(Vector3(-1.0, 0.0, WALL_FACE), Vector3(1.0, 0.3, WALL_FACE + 0.13), s.vary(TRIM, 0.02))
@@ -297,24 +336,31 @@ static func _doorway(upper: bool, mirrored: bool) -> Sculpt:
 
 ## A third of a column: its base, a length of shaft, or its capital. It
 ## stands on the cell's +Z edge.
-static func _column(part: String) -> Sculpt:
+static func _column(part: String, cracked := false) -> Sculpt:
 	var s := Sculpt.new(500)
 	var at := Vector2(0.0, 1.0)
-	var shaft := s.vary(STONE, 0.02).lightened(0.08)
+	var shaft := STONE.lightened(0.08)
+	if cracked:
+		# Down one face of it: a face of the shaft is as far from its middle as its corners are, less a little.
+		s.push(Transform3D(Basis.IDENTITY, Vector3(at.x, 0.0, at.y)))
+		s.slab_xy(_crack([Vector2(0.03, 1.34), Vector2(-0.03, 1.1), Vector2(0.05, 0.92), Vector2(-0.01, 0.74), Vector2(0.02, 0.56)],
+				0.012), 0.3 * cos(PI / 8.0), 0.3 * cos(PI / 8.0) + 0.004, CRACK)
+		s.pop()
 	match part:
 		"base":
-			s.box(Vector3(0.0, 0.14, 1.0), Vector3(0.9, 0.28, 0.9), s.vary(TRIM, 0.02))
+			s.box(Vector3(0.0, 0.14, 1.0), Vector3(0.9, 0.28, 0.9), TRIM)
 			s.prism(at, 0.44, 0.28, 0.36, TRIM)
 			s.prism(at, 0.44, 0.36, 0.5, TRIM, 8, 0.33)
 			s.prism(at, 0.3, 0.5, CELL.y, shaft)
 		"shaft":
 			s.prism(at, 0.3, 0.0, CELL.y, shaft)
 			s.prism(at, 0.34, 0.66, 0.8, TRIM)
+			s.prism(at, 0.303, 0.34, 0.5, BAND)  # a band painted round it, under the ring
 		"capital":
 			s.prism(at, 0.3, 0.0, 0.72, shaft)
 			s.prism(at, 0.35, 0.72, 0.8, TRIM)
-			s.prism(at, 0.32, 0.8, 1.22, s.vary(TRIM, 0.02), 8, 0.52)
-			s.box(Vector3(0.0, 1.36, 1.0), Vector3(1.12, 0.28, 1.12), s.vary(TRIM, 0.02))
+			s.prism(at, 0.32, 0.8, 1.22, TRIM, 8, 0.52)
+			s.box(Vector3(0.0, 1.36, 1.0), Vector3(1.12, 0.28, 1.12), TRIM)
 	return s
 
 
@@ -374,7 +420,7 @@ static func _arcade(cell: int) -> Sculpt:
 ## the bottom of the cell it is put in.
 static func _gallery() -> Sculpt:
 	var s := Sculpt.new(700)
-	_flags(s, 1, 0.0)
+	_flags(s, false, 0.0)
 	s.block(Vector3(-1.0, -0.2, -1.0), Vector3(1.0, -0.1, 1.0), WOOD_LIGHT)
 	for x: float in [-0.66, 0.0, 0.66]:
 		s.block(Vector3(x - 0.09, -0.42, -1.0), Vector3(x + 0.09, -0.2, 1.0), s.vary(WOOD, 0.02))
@@ -494,14 +540,13 @@ static func _partition(bond: int, door: String) -> Sculpt:
 
 
 ## A coffer of the ceiling: beams round a panel painted the blue of the
-## night sky, some with a star in gold. It hangs from the bottom of the
-## cell it is put in.
+## night sky, and nothing else, but for a star in gold on a few of them. It
+## hangs from the bottom of the cell it is put in.
 static func _ceiling(star: bool) -> Sculpt:
 	var s := Sculpt.new(1000 + int(star))
 	for turn in 4:
 		s.push(Transform3D(Basis(Vector3.UP, turn * PI / 2.0), Vector3.ZERO))
-		s.block(Vector3(-1.0, -0.32, -1.0), Vector3(1.0, 0.0, -0.86), s.vary(WOOD, 0.015))
-		s.block(Vector3(-0.86, -0.12, -0.86), Vector3(0.86, -0.06, -0.78), WOOD_LIGHT)
+		s.block(Vector3(-1.0, -0.32, -1.0), Vector3(1.0, 0.0, -0.86), WOOD)
 		s.pop()
 	s.block(Vector3(-0.86, -0.06, -0.86), Vector3(0.86, 0.0, 0.86), NIGHT)
 	if star:
@@ -510,9 +555,4 @@ static func _ceiling(star: bool) -> Sculpt:
 			var angle := TAU * i / 8.0
 			points.append(Vector2(cos(angle), sin(angle)) * (0.34 if i % 2 == 0 else 0.09))
 		s.slab_xz(points, -0.075, -0.06, GOLD, "glow")
-		for at: Vector2 in [Vector2(0.5, 0.45), Vector2(-0.55, -0.3), Vector2(-0.35, 0.55), Vector2(0.45, -0.5)]:
-			s.box(Vector3(at.x, -0.065, at.y), Vector3(0.04, 0.012, 0.04), GOLD, "glow")
-	else:
-		for at: Vector2 in [Vector2(0.3, -0.25), Vector2(-0.4, 0.35), Vector2(0.1, 0.55)]:
-			s.box(Vector3(at.x, -0.065, at.y), Vector3(0.03, 0.012, 0.03), GOLD, "glow")
 	return s

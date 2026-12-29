@@ -19,7 +19,7 @@ func _ready() -> void:
 	open_air = true
 	for x in cells.x:
 		for z in cells.y:
-			_put("Floors", x, 0, z, "floor_%d" % ((x * 7 + z * 3) % 3), (x + z) % 4 * PI / 2.0)
+			_put("Floors", x, 0, z, Pieces.floor_for(x, z), (x + z) % 4 * PI / 2.0)
 	_raise_walls(0, WALL)
 	var top := Sculpt.new(41)
 	for side in SIDES:

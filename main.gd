@@ -1749,9 +1749,10 @@ func _ink(player: Player) -> void:
 
 
 ## The lines of ink: drawn over all you see, wherever one thing ends in
-## front of another and wherever a surface turns a corner. It is a sheet
-## before the eye that looks at how far away, and which way facing, each dot
-## of the picture is, and inks the dots where that jumps.
+## front of another, wherever a surface turns a corner, and round every
+## shape that is marked as drawn: see Sculpt.drawn. It is a sheet before the
+## eye that looks at how far away each dot of the picture is, which way it
+## faces and which shape it is part of, and inks the dots where that jumps.
 func _add_ink_lines(camera: Camera3D) -> void:
 	var shader := Shader.new()
 	shader.code = """
@@ -1782,19 +1783,23 @@ void fragment() {
 	float jump = (abs(left + right - 2.0 * here) + abs(above + below - 2.0 * here)) / max(nearest, 0.0000001);
 	float edge = smoothstep(0.1, 0.16, jump);
 	// Which way facing: a corner is where that turns.
-	// The dots on either side of this one are compared, one step off and two, and it is a corner only if
-	// both pairs differ: so the thin side of a block, seen in a joint, draws no line, and the corner
-	// between two walls does.
+	// The dots on either side of this one are compared, one step off and two, and there is a line only
+	// if both pairs differ: so the thin side of a block, seen in a joint, draws none. A corner is where
+	// the two sides face different ways, and the edge of a drawn shape where they are different shapes.
 	if (min(min(left, right), min(above, below)) > 0.0) {
-		float level = min(
-				length(texture(facing_texture, SCREEN_UV - across).xyz - texture(facing_texture, SCREEN_UV + across).xyz),
-				length(texture(facing_texture, SCREEN_UV - 2.0 * across).xyz
-				- texture(facing_texture, SCREEN_UV + 2.0 * across).xyz));
-		float upright = min(
-				length(texture(facing_texture, SCREEN_UV - down).xyz - texture(facing_texture, SCREEN_UV + down).xyz),
-				length(texture(facing_texture, SCREEN_UV - 2.0 * down).xyz
-				- texture(facing_texture, SCREEN_UV + 2.0 * down).xyz));
-		edge = max(edge, smoothstep(0.25, 0.45, max(level, upright)));
+		vec4 a1 = texture(facing_texture, SCREEN_UV - across);
+		vec4 b1 = texture(facing_texture, SCREEN_UV + across);
+		vec4 a2 = texture(facing_texture, SCREEN_UV - 2.0 * across);
+		vec4 b2 = texture(facing_texture, SCREEN_UV + 2.0 * across);
+		vec4 c1 = texture(facing_texture, SCREEN_UV - down);
+		vec4 d1 = texture(facing_texture, SCREEN_UV + down);
+		vec4 c2 = texture(facing_texture, SCREEN_UV - 2.0 * down);
+		vec4 d2 = texture(facing_texture, SCREEN_UV + 2.0 * down);
+		float turn = max(min(length(a1.xyz - b1.xyz), length(a2.xyz - b2.xyz)),
+				min(length(c1.xyz - d1.xyz), length(c2.xyz - d2.xyz)));
+		edge = max(edge, smoothstep(0.25, 0.45, turn));
+		float shape = max(min(abs(a1.a - b1.a), abs(a2.a - b2.a)), min(abs(c1.a - d1.a), abs(c2.a - d2.a)));
+		edge = max(edge, smoothstep(0.02, 0.04, shape));
 	}
 	// Far off, the lines thin out to nothing.
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, nearest, 1.0);

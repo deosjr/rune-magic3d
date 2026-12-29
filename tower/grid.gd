@@ -77,6 +77,12 @@ func _wall_cell(side: String, along: int) -> Array:
 
 func _wall_piece(side: String, along: int, level: int, piece: String) -> void:
 	var at := _wall_cell(side, along)
+	# A plain stretch of wall has a stone or two drawn on it, here and there.
+	var place := along * 7 + level * 13 + SIDES.find(side) * 5
+	if (piece == "wall_0" or piece == "wall_1") and place % 11 == 5:
+		piece += "_cracked"  # and, more seldom, a crack
+	elif (piece == "wall_0" or piece == "wall_1") and place % 8 == 3:
+		piece += "_drawn_%d" % (1 + (place / 8) % Pieces.DRAWN_WALLS)
 	_put("Walls", at[0], level, at[1], piece, at[2])
 
 
