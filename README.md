@@ -152,6 +152,14 @@ three halls are there to watch and to alter:
 godot --path . -- --aviary
 ```
 
+A fourth world is two rooms panelled in wood, side by side, there only to be
+looked at: one in the straight, stepped lines of Art Deco, one in the whiplash
+curves of Art Nouveau.
+
+```bash
+godot --path . -- --panels
+```
+
 The rooms keep two things the castle has dropped. Their book still takes NU,
 which reverses a shove; in the castle FROM and TO say where a shove goes, and
 the book does not take NU. And their plates are flat, shoving straight up

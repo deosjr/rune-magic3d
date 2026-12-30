@@ -90,7 +90,7 @@ const DEFS := {
 	# that is nothing. Its name is a placeholder until the user invents a
 	# word.
 	THAT: {
-		"name": "THAT",
+		"name": "LEH",
 		"arity": 0,
 		"strokes": [
 			[Vector2(0.5, 0.12), Vector2(0.88, 0.5), Vector2(0.5, 0.88),

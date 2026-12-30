@@ -321,7 +321,7 @@ func _run() -> void:
 	await teleport(Vector3(-17.0, 1.0, 4.0))
 
 	print("The book")
-	for word: String in ["shu", "beh", "that", "em", "all", "ku", "to", "from", "earth", "place", "lit", "moving", "near", "but", "or",
+	for word: String in ["shu", "beh", "leh", "em", "all", "ku", "to", "from", "earth", "place", "lit", "moving", "near", "but", "or",
 			"take", "each", "bind"]:
 		slate.unlock(word)
 	var learned := true
@@ -335,7 +335,7 @@ func _run() -> void:
 	check("take what is moving of all like this: four", not slate.misspelled() and slate.spell().size() == 4)
 	spell("each all beh ku shu beh to near but all beh beh beh")
 	check("each of all like this, shove it to the nearest other: thirteen is one too many for this book", slate.misspelled() or slate.spell().size() == 13)
-	spell("shu or lit all beh em to place that")
+	spell("shu or lit all beh em to place leh")
 	check("shove the lit ones, or else me, to that place: nine", not slate.misspelled() and slate.spell().size() == 9)
 	spell("bind em beh")
 	check("bind me to this: three", not slate.misspelled() and slate.spell().size() == 3)

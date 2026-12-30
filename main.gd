@@ -49,6 +49,8 @@ const Cart := preload("res://things/cart.gd")
 const Hall := preload("res://tower/hall.gd")
 const Room := preload("res://tower/room.gd")
 const Yard := preload("res://tower/yard.gd")
+const Deco := preload("res://tower/deco.gd")
+const Nouveau := preload("res://tower/nouveau.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 const Sculpt := preload("res://tower/sculpt.gd")
@@ -89,34 +91,34 @@ const TURTLE_TOME: Array = [
 	[
 		[&"", "THE STONES. (Read again for the next page: the dragon, the arrowhead, the snowflake.)"],
 		[&"", "A stone with writing on it is a spell waiting. ZU at its writing sets it off. Four carved stones by the south wall move the turtle: HOME, LEFT, RIGHT, STEP. A turn is a twelfth of a full turn."],
-		[&"", "Every other stone is blank and has two arms. In what is written on a stone, BEH is the stone its long arm points at and THAT the one its short arm points at."],
-		[&"", "To write on a stone I fix my other hand on it (Q) and say RIT THAT KU BEGIN ... END. Inside, ZU BEH and ZU THAT are left as they are, for the stone to follow by its arms. ZU UNK BEH is settled as I write it: it becomes the stone my ring hand is fixed on (E)."],
-		[&"", "To copy: RIT THAT BEH, ring hand on the writing to copy, other hand on the stone to write on. RIT ALL THAT BEH writes it on every stone of that colour within four metres."],
+		[&"", "Every other stone is blank and has two arms. In what is written on a stone, BEH is the stone its long arm points at and LEH the one its short arm points at."],
+		[&"", "To write on a stone I fix my other hand on it (Q) and say RIT LEH KU BEGIN ... END. Inside, ZU BEH and ZU LEH are left as they are, for the stone to follow by its arms. ZU UNK BEH is settled as I write it: it becomes the stone my ring hand is fixed on (E)."],
+		[&"", "To copy: RIT LEH BEH, ring hand on the writing to copy, other hand on the stone to write on. RIT ALL LEH BEH writes it on every stone of that colour within four metres."],
 		[&"", "The grey stones point at LEFT (long arm) and RIGHT (short arm). So ZU BEH ZU BEH on a grey stone is a sixth of a turn to the left, and three of them a quarter."],
 		[&"", "The red and blue stones stand in rows. Every one of them points its long arm at the next red and its short arm at the next blue."],
 		[&"", "The plate sends the turtle home and casts the first red stone. A stone that is a copy of STEP is where a figure stops going deeper: put steps on a nearer row for a simpler figure."],
 	],
 	[
 		[&"", "THE DRAGON. Two rules, and quarter turns."],
-		[&"", "On one grey stone: RIT THAT KU BEGIN ZU BEH ZU BEH ZU BEH END. That is a quarter turn left. On another, the same with THAT for each BEH inside: a quarter turn right."],
-		[&"", "The rule is one spell: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU THAT END. It says: the next red, a turn, the next blue."],
+		[&"", "On one grey stone: RIT LEH KU BEGIN ZU BEH ZU BEH ZU BEH END. That is a quarter turn left. On another, the same with LEH for each BEH inside: a quarter turn right."],
+		[&"", "The rule is one spell: RIT LEH KU BEGIN ZU BEH ZU UNK BEH ZU LEH END. It says: the next red, a turn, the next blue."],
 		[&"", "With my ring hand on the left quarter turn, write it on a red stone, and copy that onto all the red."],
 		[&"", "With my ring hand on the right quarter turn, write it on a blue stone, and copy that onto all the blue."],
 		[&"", "Copy STEP onto the last red and the last blue. Then the plate. Every row is one fold of the dragon."],
 	],
 	[
 		[&"", "THE ARROWHEAD. Two rules that call each other, and sixth turns."],
-		[&"", "Two grey stones: ZU BEH ZU BEH on one, a sixth left; ZU THAT ZU THAT on the other, a sixth right."],
-		[&"", "Red, with my ring hand on the sixth right: RIT THAT KU BEGIN ZU THAT ZU UNK BEH ZU BEH ZU UNK BEH ZU THAT END. The next blue, a turn, the next red, a turn, the next blue."],
-		[&"", "Blue, with my ring hand on the sixth left: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU THAT ZU UNK BEH ZU BEH END."],
+		[&"", "Two grey stones: ZU BEH ZU BEH on one, a sixth left; ZU LEH ZU LEH on the other, a sixth right."],
+		[&"", "Red, with my ring hand on the sixth right: RIT LEH KU BEGIN ZU LEH ZU UNK BEH ZU BEH ZU UNK BEH ZU LEH END. The next blue, a turn, the next red, a turn, the next blue."],
+		[&"", "Blue, with my ring hand on the sixth left: RIT LEH KU BEGIN ZU BEH ZU UNK BEH ZU LEH ZU UNK BEH ZU BEH END."],
 		[&"", "Copy each onto all of its colour, then STEP onto a red and a blue of one row: the sixth row makes a triangle that fits the floor. Each row is one size of triangle."],
 	],
 	[
 		[&"", "THE SNOWFLAKE. One rule in two halves: the wide turn on the red, the narrow one on the blue."],
-		[&"", "Three grey stones: a sixth left (ZU BEH ZU BEH), and a third right, which is four of them: RIT THAT KU BEGIN ZU THAT ZU THAT ZU THAT ZU THAT END."],
-		[&"", "Red, with my ring hand on the third right: RIT THAT KU BEGIN ZU THAT ZU UNK BEH ZU THAT END. Copy it onto all the red."],
-		[&"", "Blue, with my ring hand on the sixth left: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU BEH END. Copy it onto all the blue."],
-		[&"", "The first red makes three sides of it. With my ring hand on the third right: RIT THAT KU BEGIN ZU BEH ZU UNK BEH ZU BEH ZU UNK BEH ZU BEH ZU UNK BEH END."],
+		[&"", "Three grey stones: a sixth left (ZU BEH ZU BEH), and a third right, which is four of them: RIT LEH KU BEGIN ZU LEH ZU LEH ZU LEH ZU LEH END."],
+		[&"", "Red, with my ring hand on the third right: RIT LEH KU BEGIN ZU LEH ZU UNK BEH ZU LEH END. Copy it onto all the red."],
+		[&"", "Blue, with my ring hand on the sixth left: RIT LEH KU BEGIN ZU BEH ZU UNK BEH ZU BEH END. Copy it onto all the blue."],
+		[&"", "The first red makes three sides of it. With my ring hand on the third right: RIT LEH KU BEGIN ZU BEH ZU UNK BEH ZU BEH ZU UNK BEH ZU BEH ZU UNK BEH END."],
 		[&"", "Copy STEP onto a red stone further on: the eighth red for a flake that fits the floor. Two rows on is one size bigger."],
 	],
 ]
@@ -165,8 +167,9 @@ var _wing: Node3D     ## What is being built: the hub, then each wing in turn.
 var _room_count := 0  ## Rooms in that wing so far.
 
 
-## Which world is built: &"castle", where the game starts, &"rooms", or
-## &"aviary", one hall with a flock of birds in it.
+## Which world is built: &"castle", where the game starts, &"rooms",
+## &"aviary", one hall with a flock of birds in it, or &"panels", two rooms
+## panelled in wood.
 var world := &"castle"
 
 
@@ -175,12 +178,16 @@ func _ready() -> void:
 		world = &"rooms"
 	if "--aviary" in OS.get_cmdline_user_args():
 		world = &"aviary"
+	if "--panels" in OS.get_cmdline_user_args():
+		world = &"panels"
 	_add_lighting()
 	Statue.Reserve.quick_by_default = world == &"rooms"  # the rooms were made for gems that fill in a beat
 	if world == &"rooms":
 		_build_rooms()
 	elif world == &"aviary":
 		_build_aviary()
+	elif world == &"panels":
+		_build_panels()
 	else:
 		_build_castle()
 	_ink(get_node("Player"))
@@ -322,6 +329,62 @@ func _build_aviary() -> void:
 	_spawn_player(slate, Vector3(0.0, 1.0, half - 2.5), 0.0)
 	slate.cap = LONG_SPELL
 	slate.retired = [Runes.NEGATE]
+	for rune: StringName in Runes.ALL:
+		slate.unlock(Runes.name_of(rune))
+	_let_daylight_in()
+
+
+## Two rooms panelled in wood, side by side, with a doorway between them:
+## the western one in the straight, stepped lines of the nineteen-twenties,
+## the eastern one in the curling lines of the years before. Nothing here is
+## a puzzle, and nothing in them has to do with a spell: they are there to
+## be looked at. Each room dresses itself; here is only what makes them
+## solid. You start in the western room, before its hearth.
+func _build_panels() -> void:
+	_wing = Node3D.new()
+	_wing.name = "Panels"
+	add_child(_wing)
+	var clear := Color.TRANSPARENT
+	var room := Vector3(8.0, 4.5, 8.0)
+	var thick: float = Deco.REVEAL  # half of the wall between the two
+	var reach := room.x + thick     # how far the two rooms go, east and west of that wall's middle
+	var deep := room.z / 2.0
+	var jamb: float = Deco.DOOR.x / 2.0
+	_add_block("Floor", Vector3(-reach - thick, -0.3, -deep - thick), Vector3(reach + thick, 0.0, deep + thick), clear)
+	_add_block("Ceiling", Vector3(-reach - thick, room.y, -deep - thick), Vector3(reach + thick, room.y + 0.3, deep + thick), clear)
+	for side: float in [-1.0, 1.0]:
+		_add_block("WallNorth" if side < 0.0 else "WallSouth", Vector3(-reach, 0.0, side * deep), Vector3(reach, room.y, side * (deep + 2.0 * thick)),
+				clear)
+		_add_block("WallWest" if side < 0.0 else "WallEast", Vector3(side * reach, 0.0, -deep), Vector3(side * (reach + 2.0 * thick), room.y, deep),
+				clear)
+		_add_block("Between" + ("North" if side < 0.0 else "South"), Vector3(-thick, 0.0, side * jamb), Vector3(thick, room.y, side * deep), clear)
+	_add_block("BetweenLintel", Vector3(-thick, Deco.DOOR.y, -jamb), Vector3(thick, room.y, jamb), clear)
+
+	var deco := Deco.new()
+	deco.name = "Deco"
+	deco.size = room
+	deco.door_side = "east"
+	deco.feature_side = "west"
+	deco.position.x = -thick - room.x / 2.0
+	_wing.add_child(deco)
+	var nouveau := Nouveau.new()
+	nouveau.name = "Nouveau"
+	nouveau.size = room
+	nouveau.door_side = "west"
+	nouveau.feature_side = "east"
+	nouveau.position.x = thick + room.x / 2.0
+	_wing.add_child(nouveau)
+	_shade(_wing)
+	# Each room is lit by its own lamp alone. Light that came through the doorway from the other one
+	# would lie on the floor as a patch brighter than lit.
+	for panelled: Node3D in [deco, nouveau]:
+		var own := 16 if panelled == deco else 32
+		for mesh: MeshInstance3D in panelled.find_children("*", "MeshInstance3D", true, false):
+			mesh.layers = SHADED | own
+		(panelled.get_node("Lamp") as OmniLight3D).light_cull_mask = 1 | own  # and you, wherever you stand
+
+	var slate := _add_hud()
+	_spawn_player(slate, Vector3(-2.4, 1.0, 0.0), WEST)
 	for rune: StringName in Runes.ALL:
 		slate.unlock(Runes.name_of(rune))
 	_let_daylight_in()
@@ -577,21 +640,25 @@ func _add_courtyard() -> void:
 	yard.name = "Dressing"
 	yard.position = YARD
 	yard.cells = Vector2i(12, 12)
-	# The big tower's face is seven cells high and the small tower's ten.
+	# The big tower's face is seven cells high and the small tower's ten. The corner cell north of the
+	# big tower has the end of the north wing behind it, as high as the big tower, and counts with it.
 	var big_top := roundi((Shaft.STOREY + UPPER_HEIGHT) / cell)
-	yard.towers = [[1, 6, big_top], [7, 11, Shaft.LEVELS]]
+	yard.towers = [[0, 6, big_top], [7, 11, Shaft.LEVELS]]
 	yard.door = 5
 	# The windows of the room above the hall, and of every other storey of the small tower.
 	yard.tower_windows = [[2, 3, 3], [5, 3, 3], [9, 0, 2], [9, 4, 2], [9, 8, 2]]
 	_wing.add_child(yard)
 
-	# What shows of the buildings behind, over the walls and the big tower's roof.
+	# What shows of the buildings behind, over the walls and the big tower's roof. Where one of them
+	# carries on from a dressed face it stands a finger behind that face, not before it: a step toward
+	# you would show its narrow end, as a line down the wall.
 	var stone: Color = Shaft.Pieces.STONE
+	var behind := east - 1.0 - Shaft.Pieces.WALL_FACE + 0.01  # the dressed face of the east side, and a little in
 	_add_trim("SmallTowerFaceNorth", Vector3(east - thick, Shaft.STOREY + UPPER_HEIGHT, SMALL_TOWER.z - Shaft.CELLS - thick - 0.06),
 			Vector3(SMALL_TOWER.x + Shaft.CELLS + thick, Shaft.HEIGHT + 0.1, SMALL_TOWER.z - Shaft.CELLS - thick), stone)
-	_add_trim("NorthWingFace", Vector3(east - thick - 0.06, 0.0, BIG_TOWER.z - ROOM_SIZE * 1.5 - thick),
+	_add_trim("NorthWingFace", Vector3(behind, 0.0, BIG_TOWER.z - ROOM_SIZE * 1.5 - thick),
 			Vector3(east - thick, Shaft.STOREY + UPPER_HEIGHT + 0.1, BIG_TOWER.z - ROOM_SIZE / 2.0), stone)
-	_add_trim("SmallTowerEnd", Vector3(east - thick - 0.06, high, south), Vector3(east + thick, Shaft.HEIGHT + 0.1,
+	_add_trim("SmallTowerEnd", Vector3(behind, high, south), Vector3(east + thick, Shaft.HEIGHT + 0.1,
 			SMALL_TOWER.z + Shaft.CELLS + thick + 0.06), stone)
 
 
@@ -1737,6 +1804,9 @@ func _ink(player: Player) -> void:
 	for light: OmniLight3D in find_children("*", "OmniLight3D", true, false):
 		light.shadow_enabled = true
 	get_viewport().positional_shadow_atlas_size = 4096
+	# A line of ink is either on a dot of the picture or not, so it is a staircase. The finished picture
+	# is gone over once more, and its staircases are softened.
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
 	# What never keeps still throws no shadow: your own arms, and whatever turns, hovers or flies where it
 	# is. Every light near such a thing would have to draw its shadows anew each moment, and that is slow.
 	var restless: Array[Node] = [player]
@@ -1762,14 +1832,16 @@ render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shad
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
 uniform sampler2D facing_texture : hint_normal_roughness_texture, filter_nearest, repeat_disable;
 uniform vec3 ink : source_color = vec3(0.07, 0.06, 0.14);
-uniform float width = 1.0;  // of a line, for a picture 648 dots high
+uniform float width = 0.7;  // of a line, for a picture 648 dots high
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
 }
 
 void fragment() {
-	vec2 dot_size = width * max(1.0, VIEWPORT_SIZE.y / 648.0) / VIEWPORT_SIZE;
+	// A line is a whole number of dots wide, and never less than one: so it is as heavy in a small
+	// picture as it ever was, and lighter in a big one than it would be if it grew with the picture.
+	vec2 dot_size = max(1.0, round(width * VIEWPORT_SIZE.y / 648.0)) / VIEWPORT_SIZE;
 	vec2 across = vec2(dot_size.x, 0.0);
 	vec2 down = vec2(0.0, dot_size.y);
 	// How near, as the picture keeps it: along any flat surface this changes evenly from dot to dot,

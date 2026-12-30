@@ -29,12 +29,14 @@ const UNKNOWN := "[unk]"  ## What the recogniser gives for a sound that is none 
 const LINGER := 0.4  ## How long it listens on after you stop (s): the end of the last word is still on its way.
 
 ## Words in the recogniser's dictionary that sound like a name, for names
-## that are not in it (beh, unk) or that it has with another sound than the
-## name may be said with (mu, which it has as "moo"). Any of them is heard as
-## the name. Found by having synthetic voices say the names: a guess at how
-## a person says them.
+## that are not in it (beh, leh, unk) or that it has with another sound than
+## the name may be said with (mu, which it has as "moo"). Any of them is
+## heard as the name. Found by having synthetic voices say the names: a
+## guess at how a person says them. Beh and leh are said with a long e, as
+## "bay" and "lay".
 const SOUNDS_LIKE := {
-	"beh": ["bear", "bay", "bet"],
+	"beh": ["bay"],
+	"leh": ["lay"],
 	"unk": ["hunk", "monk"],
 	"mu": ["mew"],
 }

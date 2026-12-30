@@ -247,6 +247,103 @@ func slab_xz(outline: PackedVector2Array, y0: float, y1: float, color: Color, su
 	pop()
 
 
+## A line drawn with a brush, in the XY plane: it follows [param path] and
+## is as wide as [param widths] say, which are spread evenly along it, so
+## that two of them make a line that tapers and three one that swells. It is
+## given thickness from [param z0] to [param z1]. A leaf or a petal is a
+## short line that swells from nothing and comes to a point again.
+func stroke(path: PackedVector2Array, widths: Array, z0: float, z1: float, color: Color, surface := "stone") -> void:
+	if path.size() < 2:
+		return
+	if widths.size() > 2:
+		# A line with few points in it is cut finer, or it could not swell between them.
+		var length := 0.0
+		for i in range(1, path.size()):
+			length += path[i].distance_to(path[i - 1])
+		var finer := PackedVector2Array([path[0]])
+		for i in range(1, path.size()):
+			var pieces := maxi(1, ceili(path[i].distance_to(path[i - 1]) / (length / (6.0 * (widths.size() - 1)))))
+			for piece in range(1, pieces + 1):
+				finer.append(path[i - 1].lerp(path[i], float(piece) / pieces))
+		path = finer
+	var count := path.size()
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	var run := PackedFloat32Array([0.0])  # how far along the line each point of it is
+	for i in range(1, count):
+		run.append(run[i - 1] + path[i].distance_to(path[i - 1]))
+	for i in count:
+		var along := (path[mini(i + 1, count - 1)] - path[maxi(i - 1, 0)]).normalized()
+		var across := Vector2(-along.y, along.x)
+		var place := run[i] / maxf(run[count - 1], 0.0001) * (widths.size() - 1)
+		var before := mini(int(place), widths.size() - 1)
+		var half: float = lerpf(widths[before], widths[mini(before + 1, widths.size() - 1)], place - before) / 2.0
+		left.append(path[i] + across * half)
+		right.append(path[i] - across * half)
+	for i in count - 1:
+		var a := Vector3(left[i].x, left[i].y, z1)
+		var b := Vector3(left[i + 1].x, left[i + 1].y, z1)
+		var c := Vector3(right[i + 1].x, right[i + 1].y, z1)
+		var d := Vector3(right[i].x, right[i].y, z1)
+		var deep := Vector3(0.0, 0.0, z0 - z1)
+		if a.distance_to(d) > 0.0001:
+			tri(a, b, d, Vector3.BACK, color, surface)
+		if b.distance_to(c) > 0.0001:
+			tri(b, c, d, Vector3.BACK, color, surface)
+		var along := (path[i + 1] - path[i]).normalized()
+		var out := Vector3(-along.y, along.x, 0.0)
+		quad(a, b, b + deep, a + deep, color, surface, out)
+		quad(d, c, c + deep, d + deep, color, surface, -out)
+	for end: int in [0, count - 1]:  # its two ends, where it does not come to a point
+		if left[end].distance_to(right[end]) < 0.0001:
+			continue
+		var along := (path[1] - path[0]).normalized() if end == 0 else (path[count - 1] - path[count - 2]).normalized()
+		var out := Vector3(along.x, along.y, 0.0) * (-1.0 if end == 0 else 1.0)
+		quad(Vector3(left[end].x, left[end].y, z0), Vector3(right[end].x, right[end].y, z0),
+				Vector3(right[end].x, right[end].y, z1), Vector3(left[end].x, left[end].y, z1), color, surface, out)
+
+
+## A line that bends as it goes, as a whip does: from [param from], setting
+## out at the angle [param heading] and turning by [param curl] radians for
+## every metre, through one bend after another. Each of [param bends] is how
+## far the line runs and how fast it is turning by the end of that, the
+## turning changing evenly on the way: more and more for a line that curls
+## up, and through nothing for one that bends back the other way. Turning
+## is to the left where it is more than nothing.
+static func whip(from: Vector2, heading: float, bends: Array, curl := 0.0, step := 0.02) -> PackedVector2Array:
+	var path := PackedVector2Array([from])
+	var at := from
+	for bend: Vector2 in bends:
+		var count := maxi(1, ceili(bend.x / step))
+		var each := bend.x / count
+		for i in count:
+			var turning := lerpf(curl, bend.y, (i + 0.5) / count)
+			heading += turning * each / 2.0
+			at += Vector2.from_angle(heading) * each
+			heading += turning * each / 2.0
+			path.append(at)
+		curl = bend.y
+	return path
+
+
+## A line from [param from] to [param to] that leaves the one toward
+## [param leaving] and comes to the other from [param coming], in
+## [param count] straight pieces.
+static func sweep(from: Vector2, leaving: Vector2, coming: Vector2, to: Vector2, count := 24) -> PackedVector2Array:
+	var path := PackedVector2Array()
+	for i in count + 1:
+		path.append(from.bezier_interpolate(leaving, coming, to, float(i) / count))
+	return path
+
+
+## Part of a circle round [param middle], from one angle to another.
+static func arc(middle: Vector2, radius: float, from: float, to: float, count := 24) -> PackedVector2Array:
+	var path := PackedVector2Array()
+	for i in count + 1:
+		path.append(middle + Vector2.from_angle(lerpf(from, to, float(i) / count)) * radius)
+	return path
+
+
 ## The mesh of everything made so far.
 func mesh() -> ArrayMesh:
 	var made := ArrayMesh.new()

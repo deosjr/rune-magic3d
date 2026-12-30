@@ -274,11 +274,11 @@ func _run() -> void:
 
 	print("  A dragon, set up as the tome says")
 	check("the book in these halls holds twenty runes to a spell", slate.cap == 20 and slate.CAP == 12)
-	await write_on(garden, "Turn1", "", "rit that ku begin zu beh zu beh zu beh end")
-	await write_on(garden, "Turn2", "", "rit that ku begin zu that zu that zu that end")
+	await write_on(garden, "Turn1", "", "rit leh ku begin zu beh zu beh zu beh end")
+	await write_on(garden, "Turn2", "", "rit leh ku begin zu leh zu leh zu leh end")
 	check("three casts of what its long arm points at make a grey stone a quarter turn left",
 			Array(garden.get_node("Turn1").slot().runes) == [&"begin", &"cast", &"this", &"cast", &"this", &"cast", &"this", &"end"])
-	var rule := "rit that ku begin zu beh zu unk beh zu that end"
+	var rule := "rit leh ku begin zu beh zu unk beh zu leh end"
 	await write_on(garden, "Red1", "Turn1", rule)
 	check("written with the ring hand on the left turn, the rule holds a mark for that stone between this and that",
 			Array(garden.get_node("Red1").slot().runes) == [&"begin", &"cast", &"this", &"cast",
@@ -294,8 +294,8 @@ func _run() -> void:
 			same and garden.get_node("Blue1").slot().runes != garden.get_node("Red1").slot().runes
 			and garden.get_node("Turn3").slot().runes.is_empty())
 	# Steps on the fifth row: four folds.
-	await write_on(garden, "Red5", "Step", "rit that beh")
-	await write_on(garden, "Blue5", "Step", "rit that beh")
+	await write_on(garden, "Red5", "Step", "rit leh beh")
+	await write_on(garden, "Blue5", "Step", "rit leh beh")
 	check("a copy of step on a stone is that stone's whole writing", garden.get_node("Red5").slot().runes == step.slot().runes)
 	await run_figure(garden, turtle)
 	print("    four folds: %d steps, ending at %s looking %.0f" % [turtle.steps, turtle.position.snappedf(0.001), turtle.heading])
@@ -305,54 +305,54 @@ func _run() -> void:
 	# Steps on the last row instead: ten folds.
 	await copy_to_all(garden, "Red1", "Red", 11)
 	await copy_to_all(garden, "Blue1", "Blue", 11)
-	await write_on(garden, "Red11", "Step", "rit that beh")
-	await write_on(garden, "Blue11", "Step", "rit that beh")
+	await write_on(garden, "Red11", "Step", "rit leh beh")
+	await write_on(garden, "Blue11", "Step", "rit leh beh")
 	await run_figure(garden, turtle)
 	print("    ten folds: %d steps, ending at %s looking %.0f" % [turtle.steps, turtle.position.snappedf(0.001), turtle.heading])
 	check("steps on the last row instead: ten folds, a dragon of 1024 steps, all of them on its floor",
 			turtle.steps == 1024 and turtle.strokes == 1024)
 
 	print("  An arrowhead")
-	await write_on(garden, "Turn3", "", "rit that ku begin zu beh zu beh end")
-	await write_on(garden, "Turn4", "", "rit that ku begin zu that zu that end")
-	var red_rule := "rit that ku begin zu that zu unk beh zu beh zu unk beh zu that end"
+	await write_on(garden, "Turn3", "", "rit leh ku begin zu beh zu beh end")
+	await write_on(garden, "Turn4", "", "rit leh ku begin zu leh zu leh end")
+	var red_rule := "rit leh ku begin zu leh zu unk beh zu beh zu unk beh zu leh end"
 	spell(red_rule)
 	check("its rule is seventeen runes, which this book can hold and say", not slate.misspelled() and slate.spell().size() == 17)
 	spell("shu beh")
 	await write_on(garden, "Red1", "Turn4", red_rule)
-	await write_on(garden, "Blue1", "Turn3", "rit that ku begin zu beh zu unk beh zu that zu unk beh zu beh end")
+	await write_on(garden, "Blue1", "Turn3", "rit leh ku begin zu beh zu unk beh zu leh zu unk beh zu beh end")
 	await copy_to_all(garden, "Red1", "Red", 11)
 	await copy_to_all(garden, "Blue1", "Blue", 11)
-	await write_on(garden, "Red4", "Step", "rit that beh")
-	await write_on(garden, "Blue4", "Step", "rit that beh")
+	await write_on(garden, "Red4", "Step", "rit leh beh")
+	await write_on(garden, "Blue4", "Step", "rit leh beh")
 	await run_figure(garden, turtle)
 	print("    three sizes: %d steps, ending at %s looking %.0f" % [turtle.steps, turtle.position.snappedf(0.001), turtle.heading])
 	check("three rows of rules and then steps: an arrowhead of 27 steps, ending four strides east and seven south",
 			turtle.steps == 27 and turtle.position.distance_to(began_at + Vector3(4.0, 0.0, 4.0 * sqrt(3.0)) * turtle.stride) < 0.01)
-	await write_on(garden, "Red4", "Red1", "rit that beh")
-	await write_on(garden, "Blue4", "Blue1", "rit that beh")
-	await write_on(garden, "Red6", "Step", "rit that beh")
-	await write_on(garden, "Blue6", "Step", "rit that beh")
+	await write_on(garden, "Red4", "Red1", "rit leh beh")
+	await write_on(garden, "Blue4", "Blue1", "rit leh beh")
+	await write_on(garden, "Red6", "Step", "rit leh beh")
+	await write_on(garden, "Blue6", "Step", "rit leh beh")
 	await run_figure(garden, turtle)
 	check("steps on the sixth row, as the tome has it: 243 steps, all on its floor", turtle.steps == 243 and turtle.strokes == 243)
 
 	print("  A snowflake")
-	await write_on(garden, "Turn5", "", "rit that ku begin zu that zu that zu that zu that end")
+	await write_on(garden, "Turn5", "", "rit leh ku begin zu leh zu leh zu leh zu leh end")
 	check("four casts make a grey stone a third of a turn right", garden.get_node("Turn5").slot().runes.size() == 10)
-	await write_on(garden, "Red2", "Turn5", "rit that ku begin zu that zu unk beh zu that end")
+	await write_on(garden, "Red2", "Turn5", "rit leh ku begin zu leh zu unk beh zu leh end")
 	await copy_to_all(garden, "Red2", "Red", 11)
-	await write_on(garden, "Blue1", "Turn3", "rit that ku begin zu beh zu unk beh zu beh end")
+	await write_on(garden, "Blue1", "Turn3", "rit leh ku begin zu beh zu unk beh zu beh end")
 	await copy_to_all(garden, "Blue1", "Blue", 11)
-	var seed_spell := "rit that ku begin zu beh zu unk beh zu beh zu unk beh zu beh zu unk beh end"
+	var seed_spell := "rit leh ku begin zu beh zu unk beh zu beh zu unk beh zu beh zu unk beh end"
 	check("the first red's spell is twenty runes: all this book holds", runes(seed_spell).size() == 20)
 	await write_on(garden, "Red1", "Turn5", seed_spell)
-	await write_on(garden, "Red6", "Step", "rit that beh")
+	await write_on(garden, "Red6", "Step", "rit leh beh")
 	await run_figure(garden, turtle)
 	print("    two deep: %d steps, ending at %s looking %.0f" % [turtle.steps, turtle.position.snappedf(0.001), turtle.heading])
 	check("the sixth red a step: a snowflake two deep, 48 steps, and the turtle is back where it began as it began",
 			turtle.steps == 48 and turtle.position.distance_to(began_at) < 0.01 and turtle.heading == 0.0)
-	await write_on(garden, "Red6", "Red2", "rit that beh")
-	await write_on(garden, "Red8", "Step", "rit that beh")
+	await write_on(garden, "Red6", "Red2", "rit leh beh")
+	await write_on(garden, "Red8", "Step", "rit leh beh")
 	await run_figure(garden, turtle)
 	check("the eighth red, as the tome has it: three deep, 192 steps, all on its floor, and back where it began",
 			turtle.steps == 192 and turtle.strokes == 192 and turtle.position.distance_to(began_at) < 0.01)
@@ -390,7 +390,7 @@ func copy_to_all(hall: Node3D, from: String, colour: String, rows: int) -> void:
 		await frames(2)
 		player.locks[player.THAT_HAND] = stone.slot()
 		player.locks[player.THIS_HAND] = hall.get_node(from).slot()
-		Spell.cast(runes("rit all that beh"), player, player)  # the far ones are out of reach: that fizzles, the near ones are done
+		Spell.cast(runes("rit all leh beh"), player, player)  # the far ones are out of reach: that fizzles, the near ones are done
 		free_hands()
 
 

@@ -607,7 +607,7 @@ func _run() -> void:
 			and slate.unlock("unk") and slate.unlock("begin")
 			and slate.unlock("end") and slate.unlock("let") and slate.unlock("way")
 			and slate.unlock("stop") and slate.unlock("when") and slate.unlock("all")
-			and slate.unlock("that") and slate.unlock("tap") and slate.unlock("glow")
+			and slate.unlock("leh") and slate.unlock("tap") and slate.unlock("glow")
 			and slate.unlock("from") and slate.unlock("to") and slate.unlock("rot") and slate.unlock("along")
 			and slate.unlock("earth") and slate.unlock("place") and slate.unlock("lit") and slate.unlock("moving")
 			and slate.unlock("near") and slate.unlock("but") and slate.unlock("or") and slate.unlock("take")
@@ -2194,7 +2194,7 @@ func _run() -> void:
 	await look_at_point(cube_w.global_position)
 	check("and the other follows your look to the cube",
 			Things.host_of(player.indicated()) == plate_w and player.indicated_other() == cube_w)
-	spell("rit beh ku shu unk that")
+	spell("rit beh ku shu unk leh")
 	await say_at(cube_w.global_position)
 	check("with two hands, one spell is written on this, about that",
 			player.last_cast.ok()
@@ -2238,7 +2238,7 @@ func _run() -> void:
 	await look_at_point(writing(w_pen))
 	await press(KEY_E)
 	await look_at_point(w_upper.magic_center())
-	spell("rit beh ku rit unk that ku nu shu beh")
+	spell("rit beh ku rit unk leh ku nu shu beh")
 	check("the spell with this and that is ten runes and fits a slot", not slate.misspelled()
 			and slate.spell().size() == 10)
 	await say_at(w_upper.magic_center())
@@ -2367,7 +2367,7 @@ func _run() -> void:
 			player.indicated() == all_slot
 			and player.global_position.distance_to(all_catch.magic_center()) < Spell.INSCRIBE_RANGE)
 	await press(KEY_E)  # this hand stays on the blank statue
-	spell("rit beh ku zu all unk that")
+	spell("rit beh ku zu all unk leh")
 	await say_at(writing(all_plate))
 	free_hands()
 	check("with the plate's inscription as the example the spell written is as good",
@@ -2660,7 +2660,7 @@ func _run() -> void:
 	await say_at(l12_door_at)
 	await frames(90)
 	check("nor does all: a bar is not a door", not l12_door.is_open())
-	spell("shu beh shu that")
+	spell("shu beh shu leh")
 	await say_at(l12_bar.global_position, 2, l12_door_at)
 	await frames(90)
 	check("and looking from one to the other while it is said: both hands end on the door",
@@ -2682,7 +2682,7 @@ func _run() -> void:
 	await say_at(l12_door_at)
 	await frames(120)
 	check("with the bar gone, one more shove opens it the rest of the way", l12_door.is_open())
-	spell("shu beh shu that")
+	spell("shu beh shu leh")
 	await teleport(l12_stand)
 	player.rotation.y = 0.0
 	player.camera.rotation.x = 0.0
@@ -2750,7 +2750,7 @@ func _run() -> void:
 	await teleport(l13_write)
 	await look_at_point(writing(l13_catch))
 	await press(KEY_E)
-	spell("rit beh that")
+	spell("rit beh leh")
 	await say_at(writing(l13_upper))
 	free_hands()
 	await walk_onto(l13_lane, l13_plate)
@@ -2772,7 +2772,7 @@ func _run() -> void:
 	await press(KEY_E)
 	check("the dominant hand is fixed on the blank statue's inscription",
 			player.locks[player.THIS_HAND] == l13_slot)
-	spell("rit beh ku zu unk that")
+	spell("rit beh ku zu unk leh")
 	await say_at(writing(l13_upper))
 	free_hands()
 	check("write on this one, cast that one: the blank statue now holds cast and a mark for that inscription",
@@ -2956,7 +2956,7 @@ func _run() -> void:
 	await look_at_point(h_door.magic_center())
 	check("and so on to a third thing", player.indicated_other() == h_left and player.indicated() == h_door)
 	strength(5)
-	r = Spell.cast(runes("shu that"), player, player)
+	r = Spell.cast(runes("shu leh"), player, player)
 	await frames(60)
 	check("push that shoves what the other hand points at, whatever you are looking at",
 			r.ok() and pulses(r) == 1
@@ -2966,7 +2966,7 @@ func _run() -> void:
 	await h_lay.call()
 	check("put back where it was, it is still what the other hand is fixed on", player.locks[h_that] == h_left)
 	await look_at_point(h_right.global_position)
-	spell("shu that shu beh")
+	spell("shu leh shu beh")
 	strength(10)
 	await say_at(h_right.global_position)
 	await frames(60)
@@ -3012,11 +3012,11 @@ func _run() -> void:
 	await press(KEY_Q)
 	check("a hand that carries cannot be fixed on anything", player.locks[h_that] == null
 			and player.indicated_other() == h_left)
-	r = Spell.cast(runes("shu that"), player, player)
+	r = Spell.cast(runes("shu leh"), player, player)
 	await frames(30)
 	check("push that on what you carry sends it out of your hand", r.ok() and player.held == null)
 	var h_statue = main.get_node("Lessons/Room2Statue")
-	r = Spell.cast(runes("shu that"), h_statue, h_statue)
+	r = Spell.cast(runes("shu leh"), h_statue, h_statue)
 	check("a statue has one way to point: its that is nothing, and the spell does nothing",
 			r.ok() and not r.acted)
 
@@ -3031,7 +3031,7 @@ func _run() -> void:
 	check("and the other follows your look to the upper statue",
 			player.indicated() == w_pen_insc and Things.host_of(player.indicated_other()) == w_upper)
 	# this is the pen, that is the upper statue; nothing moves while it is said
-	spell("rit beh ku rit unk that ku nu shu beh")
+	spell("rit beh ku rit unk leh ku nu shu beh")
 	check("the spell with this and that is ten runes", not slate.misspelled() and slate.spell().size() == 10)
 	await say_at(w_upper.magic_center())
 	check("said without turning, it names the upper statue on the pen",
@@ -3081,7 +3081,7 @@ func _run() -> void:
 	await teleport(k_behind)
 	await look_at_point(writing(k_keeper))
 	check("from behind the keeper its inscription can be pointed at", player.indicated() == k_keeper_slot)
-	r = Spell.cast(runes("rit that ku zu unk beh"), player, player)
+	r = Spell.cast(runes("rit leh ku zu unk beh"), player, player)
 	await look_at_point(writing(k_catch))
 	check("but the blank statue is far out of reach of inscribe from there",
 			player.global_position.distance_to(k_catch.magic_center()) > Spell.INSCRIBE_RANGE + 2.0)
@@ -3095,7 +3095,7 @@ func _run() -> void:
 	check("but going down the room from there puts the pillar in between, and the hand lets go",
 			player.locks[h_that] == null)
 	await look_at_point(writing(k_catch))
-	spell("rit beh ku zu unk that")
+	spell("rit beh ku zu unk leh")
 	await say_at(writing(k_catch))
 	await walk_onto(k_lane, k_plate)
 	check("said then, the spell names only the blank statue's own inscription: the launch is not caught",
@@ -3142,7 +3142,7 @@ func _run() -> void:
 	await look_at_point(writing(k_catch))
 	check("there this is the blank statue's inscription and that is still the keeper's",
 			player.indicated() == k_slot and player.indicated_other() == k_keeper_slot)
-	spell("rit beh ku zu unk that")
+	spell("rit beh ku zu unk leh")
 	await say_at(writing(k_catch))
 	check("write on this, cast that: the blank statue holds cast and a mark for the keeper's inscription",
 			player.last_cast.ok() and k_slot.runes.size() == 2 and k_slot.runes[0] == &"cast"
@@ -3165,7 +3165,7 @@ func _run() -> void:
 	await k_walk.call([k_at.call(Vector3(4.2, 1.0, -1.4)), k_at.call(Vector3(4.2, 1.0, -0.6)),
 			k_at.call(Vector3(4.2, 1.0, 0.4)), k_write])
 	await look_at_point(writing(k_catch))
-	spell("rit beh that")
+	spell("rit beh leh")
 	await say_at(writing(k_catch))
 	check("inscribe this with that fizzles when that is the keeper itself: a statue is not a spell",
 			player.locks[h_that] == k_keeper and player.last_cast.fizzled and k_slot.runes.size() == 1)
@@ -3300,7 +3300,7 @@ func _run() -> void:
 	await frames(60)
 	check("push this does nothing to it: this hand points at the sky",
 			player.held == lob_cube and lob_slot.runes.is_empty())
-	spell("shu that")
+	spell("shu leh")
 	rest()
 	await say_at(lob_look)
 	lob_top = 0.0
@@ -3415,7 +3415,7 @@ func _run() -> void:
 	check("the other hand is fixed on the door", player.locks[player.THAT_HAND] == br_door)
 	await look_at_point(br_some[0].magic_center())
 	check("and this is a brazier", Things.host_of(player.indicated()) == br_some[0])
-	spell("tap all beh shu that")
+	spell("tap all beh shu leh")
 	check("tap all this, shove that: five runes", not slate.misspelled() and slate.spell().size() == 5)
 	await say_at(br_some[0].magic_center())
 	var br_taps: Array = player.last_cast.shown.filter(func(what): return what.has("tap"))
@@ -3532,7 +3532,7 @@ func _run() -> void:
 	check("and the other hand follows your look to the plate's inscription",
 			player.indicated_other() == lift_slot and Things.host_of(player.indicated()) == lift_braziers[0])
 	check("all four braziers are in view from the plate", Things.all_like([lift_braziers[0]] as Array[Node3D], player).size() == 4)
-	spell("tap beh zu that")
+	spell("tap beh zu leh")
 	lift_top = await lift_cast.call()
 	print("    with one brazier tapped for it: feet reach %.2f m" % lift_top)
 	check("the plate's spell cast with one brazier's gem tapped for it has six, and lifts you a third of the way",
@@ -3541,7 +3541,7 @@ func _run() -> void:
 	await frames(900)  # until that brazier burns again
 	await look_at_point(writing(lift_plate))
 	check("the hand is still on the brazier", Things.host_of(player.locks[player.THIS_HAND]) == lift_braziers[0])
-	spell("tap all beh zu that")
+	spell("tap all beh zu leh")
 	check("tap all this, cast that: five runes", not slate.misspelled() and slate.spell().size() == 5)
 	lift_top = await lift_cast.call()
 	var lift_taps: Array = player.last_cast.shown.filter(func(what): return what.has("tap"))
@@ -3573,7 +3573,7 @@ func _run() -> void:
 	await press(KEY_E)
 	await look_at_point(writing(lift_plate))
 	strength(15)
-	spell("tap beh zu that")
+	spell("tap beh zu leh")
 	lift_top = await lift_cast.call()
 	print("    another way, one brazier and every finger out: feet reach %.2f m, ending %s the gallery"
 			% [lift_top, "on" if on_ledge(lift_up) else "below"])
@@ -3739,8 +3739,8 @@ func said_yourself() -> void:
 		return
 	var words: Dictionary = slate.vocabulary()
 	check("the names of the runes in the book are what is listened for, or words that sound like them",
-			words.get("shu") == Runes.PUSH and words.get("ku") == Runes.QUOTE and words.get("bear") == Runes.THIS
-			and not words.has("beh") and Array(hearing.heard_as("beh")) == ["bear", "bay", "bet"])
+			words.get("shu") == Runes.PUSH and words.get("ku") == Runes.QUOTE and words.get("bay") == Runes.THIS
+			and words.get("lay") == Runes.THAT and not words.has("beh") and Array(hearing.heard_as("beh")) == ["bay"])
 	check("a name that is no word the recogniser knows cannot be said", hearing.heard_as("zzyzx").is_empty())
 	await hold(player.TALK_KEY, true)
 	check("holding the talk key listens", hearing.listening and slate._heard_note == "listening")

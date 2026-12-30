@@ -270,17 +270,17 @@ func _run() -> void:
 	print("The book")
 	check("the castle's book does not take nu: from and to say all it said",
 			not slate.unlock("nu") and not Runes.NEGATE in slate.known)
-	for word: String in ["shu", "beh", "that", "em", "from", "to", "rot", "along"]:
+	for word: String in ["shu", "beh", "leh", "em", "from", "to", "rot", "along"]:
 		slate.unlock(word)
 	check("from, to and rot are runes in it once their names are written there",
 			Runes.FROM in slate.known and Runes.TO in slate.known and Runes.ROT in slate.known)
-	spell("shu beh from em to that")
+	spell("shu beh from em to leh")
 	check("shove this from me to that: six runes the book can read", not slate.misspelled() and slate.spell().size() == 6)
-	spell("shu beh rot beh to that")
+	spell("shu beh rot beh to leh")
 	check("shove this along the arc from this to that: six", not slate.misspelled() and slate.spell().size() == 6)
-	spell("shu that rot beh")
+	spell("shu leh rot beh")
 	check("shove that round my line of sight to this: four", not slate.misspelled() and slate.spell().size() == 4)
-	spell("shu em along that")
+	spell("shu em along leh")
 	check("shove me the way that is going: four", not slate.misspelled() and slate.spell().size() == 4)
 	spell("nu shu beh")
 	check("a spell with nu in it is not one the book can read", slate.misspelled())

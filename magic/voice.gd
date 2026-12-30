@@ -25,6 +25,12 @@ extends RefCounted
 ## second saying is longer by one word and nothing else, so what the first
 ## has over that is the silence round a word. See [method tail].
 ##
+## Rune names are said by an English voice. A few names it would say wrong
+## as they are written are handed to it spelled another way: "beh" and "leh"
+## as "bay" and "lay". See SAID_AS. A German voice was tried in place of
+## this (it reads those two right as they are): to try it again, put "de"
+## first in LANGUAGES.
+##
 ## This is a prototype. The voices are whatever the machine has installed, so
 ## a spell sounds different, and takes a different time, on every computer.
 ## On one with no voices (or in a headless run) nothing is heard and every
@@ -35,8 +41,11 @@ extends RefCounted
 const VOLUME := 80  ## 0 to 100.
 const PITCH := 0.8  ## 0 to 2; 1 is the voice's own pitch.
 const RATE := 1.0   ## 1 is the voice's own pace. Names are learned and said at this one rate.
-const LANGUAGE := "en"
-const FIRST_CHOICE := "Daniel"  ## Used if the machine has it; else its first voice.
+const LANGUAGES: Array[String] = ["en"]  ## The languages a voice may speak, the one wanted most first.
+const FIRST_CHOICE := {"de": "Anna", "en": "Daniel"}  ## The voice used for each, if the machine has it; else its first of that language.
+## How a name is spelled for a voice of a language that would not say it
+## right as it is written: language -> name -> what the voice is handed.
+const SAID_AS := {"en": {"beh": "bay", "leh": "lay"}}
 
 const TAIL := 0.15  ## Silence a voice is taken to leave after a word (s), until its own has been measured.
 const PROBE := "abracadabra"  ## The word a voice says once and twice over to show the silence it leaves.
@@ -50,7 +59,8 @@ const FORGET := 5.0   ## How long a word said out loud is waited for, if the voi
 
 static var muted := false  ## Whether what is said out loud is said at no volume: for timing it without the noise.
 
-static var _voices: Array[Dictionary] = []  ## Voices that speak LANGUAGE.
+static var _voices: Array[Dictionary] = []  ## Voices that speak the language in use.
+static var _language := ""  ## The language in use: the first of LANGUAGES the machine has a voice for.
 static var _choice := 0
 static var _looked := false
 
@@ -101,8 +111,20 @@ static func _hand_over(text: String, volume: int, cutting_off: bool) -> int:
 		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_CANCELED, _on_cut_off)
 		DisplayServer.tts_set_utterance_callback(DisplayServer.TTS_UTTERANCE_BOUNDARY, _on_word)
 	_last_id += 1
-	DisplayServer.tts_speak(text, _voices[_choice]["id"], volume, PITCH, RATE, _last_id, cutting_off)
+	DisplayServer.tts_speak(as_said(text), _voices[_choice]["id"], volume, PITCH, RATE, _last_id, cutting_off)
 	return _last_id
+
+
+## What the voice in use is handed to say [param text]: the same, but for
+## the names its language would say wrong as they are written.
+static func as_said(text: String) -> String:
+	var spelled: Dictionary = SAID_AS.get(_language, {})
+	if spelled.is_empty():
+		return text
+	var words := text.split(" ")
+	for i in words.size():
+		words[i] = spelled.get(words[i], words[i])
+	return " ".join(words)
 
 
 static func _on_started(id: int) -> void:
@@ -263,11 +285,16 @@ static func _has_voice() -> bool:
 	if not _looked:
 		_looked = true
 		if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
-			for voice in DisplayServer.tts_get_voices():
-				if str(voice["language"]).begins_with(LANGUAGE):
-					_voices.append(voice)
+			var all := DisplayServer.tts_get_voices()
+			for language in LANGUAGES:
+				for voice in all:
+					if str(voice["language"]).begins_with(language):
+						_voices.append(voice)
+				if not _voices.is_empty():
+					_language = language
+					break
 		for i in _voices.size():
-			if _voices[i]["name"] == FIRST_CHOICE:
+			if _voices[i]["name"] == FIRST_CHOICE.get(_language, ""):
 				_choice = i
 				break
 	return not _voices.is_empty()
