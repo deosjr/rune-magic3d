@@ -154,7 +154,9 @@ godot --path . -- --aviary
 
 A fourth world is two rooms panelled in wood, side by side, there only to be
 looked at: one in the straight, stepped lines of Art Deco, one in the whiplash
-curves of Art Nouveau.
+curves of Art Nouveau. Three statues of a man stand in the first, made in parts
+so that they can point: one points at you wherever you walk, one at two things
+at once, and one at nothing.
 
 ```bash
 godot --path . -- --panels

@@ -51,6 +51,7 @@ const Room := preload("res://tower/room.gd")
 const Yard := preload("res://tower/yard.gd")
 const Deco := preload("res://tower/deco.gd")
 const Nouveau := preload("res://tower/nouveau.gd")
+const Figure := preload("res://things/figure.gd")
 const Runes := preload("res://magic/runes.gd")
 const Slate := preload("res://ui/slate.gd")
 const Sculpt := preload("res://tower/sculpt.gd")
@@ -374,6 +375,14 @@ func _build_panels() -> void:
 	nouveau.feature_side = "east"
 	nouveau.position.x = thick + room.x / 2.0
 	_wing.add_child(nouveau)
+
+	# Three statues of a man stand in the western room, to show what one can do. The one north of the
+	# hearth points at you wherever you go. The one south of it points at two things, the lamp and a
+	# fan on the wall. The one by the doorway points at nothing.
+	var follower := _add_figure(deco, "FigureNorth", Vector3(-2.7, 0.0, -2.8), EAST, 2, [Runes.PUSH, Runes.THIS])
+	var pointer := _add_figure(deco, "FigureSouth", Vector3(-2.7, 0.0, 2.8), EAST, 3, [Runes.PUSH, Runes.THIS, Runes.THAT])
+	pointer.point_at([deco.to_global(Vector3(0.0, 3.4, 0.0)), deco.to_global(Vector3(-1.0, 2.75, 4.0))])
+	_add_figure(deco, "FigureAtRest", Vector3(3.0, 0.0, 2.9), WEST, 1, [])
 	_shade(_wing)
 	# Each room is lit by its own lamp alone. Light that came through the doorway from the other one
 	# would lie on the floor as a patch brighter than lit.
@@ -384,10 +393,25 @@ func _build_panels() -> void:
 		(panelled.get_node("Lamp") as OmniLight3D).light_cull_mask = 1 | own  # and you, wherever you stand
 
 	var slate := _add_hud()
-	_spawn_player(slate, Vector3(-2.4, 1.0, 0.0), WEST)
+	var player := _spawn_player(slate, Vector3(-2.4, 1.0, 0.0), WEST)
+	follower.point_at([player.camera])
 	for rune: StringName in Runes.ALL:
 		slate.unlock(Runes.name_of(rune))
 	_let_daylight_in()
+
+
+## Stands a statue of a man in a room: where, in the room's own measures,
+## which way it faces, how many runes its pedestal has room for and which
+## it shows.
+func _add_figure(room: Node3D, figure_name: String, at: Vector3, yaw: float, sockets: int, runes: Array) -> Figure:
+	var figure := Figure.new()
+	figure.name = figure_name
+	figure.sockets = sockets
+	figure.inscription = runes
+	figure.position = at
+	figure.rotation.y = yaw
+	room.add_child(figure)
+	return figure
 
 
 ## The hall of motes, through the doorway in the aviary's east wall: as big

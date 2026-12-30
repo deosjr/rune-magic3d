@@ -62,6 +62,12 @@ static var _materials := {}
 static var _inked: Shader
 static var _stones: Gradient
 
+## Whether the colours of what is made are kept as they are given. The
+## world's palette has no white and no grey in it: every grey becomes
+## sandstone. A thing that is to be white all the same, and stand out from
+## the world for it, sets this before it makes anything.
+var as_given := false
+
 var _faces := {}  ## Surface -> [vertices, normals, colours].
 var _moves: Array[Transform3D] = [Transform3D.IDENTITY]
 var _rng := RandomNumberGenerator.new()
@@ -119,7 +125,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color, surf
 		var swap := b
 		b = c
 		c = swap
-	if surface == "stone" or surface == "metal":
+	if (surface == "stone" or surface == "metal") and not as_given:
 		color = inked(color)
 	var into: Array = _faces[surface]
 	for corner: Vector3 in [a, b, c]:
