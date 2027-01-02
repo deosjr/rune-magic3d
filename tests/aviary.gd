@@ -241,27 +241,27 @@ func _run() -> void:
 	var began_at: Vector3 = turtle.position
 	strength(1)
 	Spell.cast([Runes.CAST, Runes.mark(step.slot())] as Array[StringName], player, player)
-	await frames(20)
+	await frames(40)  # a beat for the cast, then the turtle's own time
 	check("cast the stone for a step, and the turtle takes one, leaving a line", turtle.steps == 1 and turtle.strokes == 1
 			and turtle.position.distance_to(began_at + Vector3(turtle.stride, 0.0, 0.0)) < 0.001)
 	Spell.cast([Runes.CAST, Runes.mark(garden.get_node("Left").slot())] as Array[StringName], player, player)
-	await frames(20)
+	await frames(40)  # a beat for the cast, then the turtle's own time
 	check("it turns by a twelfth of a turn", turtle.heading == 30.0)
 	strength(0)
 	Spell.cast([Runes.CAST, Runes.mark(step.slot())] as Array[StringName], player, player)
-	await frames(20)
+	await frames(40)  # a beat for the cast, then the turtle's own time
 	check("with no mana in it there is no prod", turtle.steps == 1)
 	strength(1)
 	Spell.cast([Runes.CAST, Runes.mark(garden.get_node("Home").slot())] as Array[StringName], player, player)
-	await frames(30)
+	await frames(50)
 	check("home, and it is back where it began with its line gone", turtle.position.distance_to(began_at) < 0.001
 			and turtle.heading == 0.0 and turtle.strokes == 0)
 	turtle.position = Vector3(9.25, 0.0, 0.0)
 	Spell.cast([Runes.CAST, Runes.mark(step.slot())] as Array[StringName], player, player)
-	await frames(20)
+	await frames(40)  # a beat for the cast, then the turtle's own time
 	check("at the edge of its floor it does not take the step", turtle.position.x == 9.25 and turtle.strokes == 0)
 	Spell.cast([Runes.CAST, Runes.mark(garden.get_node("Home").slot())] as Array[StringName], player, player)
-	await frames(30)
+	await frames(50)
 
 	print("  The tome")
 	var tome = garden.get_node("Tome")
@@ -401,7 +401,12 @@ func run_figure(hall: Node3D, turtle: Node3D) -> void:
 	await teleport(hall.get_node("Plate").global_position + Vector3(0.0, 1.0, 0.0))
 	await frames(40)
 	await teleport(hall.to_global(Vector3(3.0, 1.0, 0.0)))
+	# The plate's spell makes one cast a beat, so the turtle stands idle between prods: the figure is done when the
+	# plate's gem is keeping nothing going but its trigger.
+	var gem: Node3D = hall.get_node("Plate").get_node("Reserve")
+	var began := Engine.get_physics_frames()
 	var waited := 0
-	while waited < 400 and not (turtle.idle() and waited > 3):
+	while waited < 2400 and not (gem.feeding() <= 1 and turtle.idle() and waited > 3):
 		await frames(60)
 		waited += 1
+	print("    drawn in %d s" % ((Engine.get_physics_frames() - began) / 60))

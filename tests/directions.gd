@@ -25,8 +25,28 @@ func cast(spell: Array) -> Variant:
 	return Spell.cast(row, player, player)
 
 
+## Casts [param spell] from the player, waits for it to come to its end, and
+## returns the result. What a spell does is paid for on the beat after, and
+## what it casts comes about a beat later: this comes back on the beat that
+## ends it, before anything has moved.
+func cast_through(spell: Array) -> Variant:
+	var result = cast(spell)
+	await over(result)
+	return result
+
+
+## Waits for a cast to come to its end, for twenty seconds at most.
+func over(result) -> void:
+	var clock := Spell.clock(self)
+	for i in 1200:
+		if not result.running:
+			return
+		await clock.beat
+
+
 ## Puts [param cube] at rest at [param at], casts [param spell] from the
-## player, and returns what that did to how the cube moves.
+## player, and returns what that did to how the cube moves. A spell that
+## casts another is waited for, with the cube held up meanwhile.
 func shoved(spell: Array, cube: RigidBody3D, at: Vector3) -> Vector3:
 	cube.linear_velocity = Vector3.ZERO
 	cube.angular_velocity = Vector3.ZERO
@@ -35,7 +55,16 @@ func shoved(spell: Array, cube: RigidBody3D, at: Vector3) -> Vector3:
 	var before: Vector3 = cube.linear_velocity
 	last = cast(spell)
 	await frames(1)
-	return cube.linear_velocity - before - cube.get_gravity() / 60.0
+	var fell: Vector3 = cube.get_gravity() / 60.0
+	if last.running:
+		cube.gravity_scale = 0.0
+		for i in 480:
+			if not last.running:
+				break
+			await physics_frame
+		await frames(1)
+		cube.gravity_scale = 1.0
+	return cube.linear_velocity - before - fell
 
 
 ## Whether [param moved] is a real shove along [param way].
@@ -96,7 +125,7 @@ func _run() -> void:
 	check("swapped, it is the other way", goes(moved, -line))
 	var second: RigidBody3D = main._add_cube(Vector3(-22.0, 0.2, 0.0), 0.4, Color(0.9, 0.5, 0.3), 10.0)
 	await frames(20)
-	var both = cast([Runes.BEGIN, Runes.PUSH, a, Runes.FROM, p, Runes.TO, q, Runes.PUSH, Runes.mark(second), Runes.TO, p,
+	var both = await cast_through([Runes.BEGIN, Runes.PUSH, a, Runes.FROM, p, Runes.TO, q, Runes.PUSH, Runes.mark(second), Runes.TO, p,
 			Runes.END])
 	check("a to after a from belongs to it, and one after a shove to that shove: two shoves in a row are read as two",
 			both.ok() and pulses(both) == 2)
@@ -179,16 +208,16 @@ func _run() -> void:
 	print("Shoving yourself")
 	await teleport(Vector3(-17.0, 1.0, 4.0))
 	me = Things.center(player)
-	var still = cast([Runes.PUSH, Runes.CASTER])
+	var still = await cast_through([Runes.PUSH, Runes.CASTER])
 	check("a shove at yourself with no direction has nowhere to go", still.ok() and player.magic_velocity().length() < 0.1)
-	cast([Runes.PUSH, Runes.CASTER, Runes.TO, p])
+	await cast_through([Runes.PUSH, Runes.CASTER, Runes.TO, p])
 	var pulled: Vector3 = player.magic_velocity()
 	print("    shove yourself to the blue cube with eight: %s, %.2f m/s" % [pulled, pulled.length()])
 	check("shove yourself to a thing and you go toward it", pulled.normalized().dot((here - me).normalized()) > 0.995)
 	check("you weigh eighty kilograms, so eight mana sends you off at the speed of a shove",
 			player.magic_mass() == 80.0 and absf(pulled.length() - Spell.PUSH_SPEED) < 0.1)
 	await teleport(Vector3(-17.0, 1.0, 4.0))
-	cast([Runes.PUSH, Runes.CASTER, Runes.FROM, p])
+	await cast_through([Runes.PUSH, Runes.CASTER, Runes.FROM, p])
 	check("shove yourself from a thing and you go away from it",
 			player.magic_velocity().normalized().dot((me - here).normalized()) > 0.995)
 	await teleport(Vector3(-17.0, 1.0, 4.0))

@@ -1,18 +1,18 @@
 extends Node3D
 ## A store of mana on a thing: a gemstone. Add it as a child named "Reserve".
 ##
-## Mana pays for acts, and the only act that costs is a shove. A spell does
-## not ask for an amount: when it comes to shove, it takes all the gem has
-## and shares that over what it shoves. So the size of a gem is how hard the
+## Mana pays for acts, and the acts that cost are a shove, a light and a
+## taking. A spell does not ask for an amount: when it comes to shove, it
+## takes all the gem has and shares that over what it shoves. So the size of a gem is how hard the
 ## thing it is on can shove, and nothing is left for whoever asks next
 ## until it has filled again.
 ##
 ## A gem fills by itself, and slowly: left to itself it takes thirty-six
 ## seconds from empty, three times as long as a ring. So what a gem gives
-## once it gives in full, and whatever draws on it beat after beat gets
-## only what has come back since, a small part of it. A thing whose own
-## spell needs a full gem every beat is given a quick one, which fills in
-## exactly a beat: then a spell that goes on beat after beat finds it full
+## once it gives in full, and a spell that goes on and has emptied it waits
+## for it to fill before it goes round again. A thing whose own spell is to
+## go round often is given a quick one, which fills in a quarter of a
+## second: then its spell goes round four times a second, with a full gem
 ## every time, and two such spells on one gem get as much between them as
 ## one would alone. One that does not fill at all is a charge: what is in it
 ## is all there will be.

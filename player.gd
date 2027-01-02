@@ -99,6 +99,7 @@ var knock := Vector3.ZERO  ## Sideways velocity from spells, on top of walking.
 var _knock_moved := Vector3.ZERO  ## What that was when you last moved: the part of it your velocity already shows.
 var saying := -1           ## Which rune of the spell being spoken is being said; -1 when silent.
 var last_cast: Spell.Result  ## What came of the last spell spoken to its end.
+var _awaited: Spell.Result  ## A spell of yours that was still going when the book showed what came of it.
 var said := PackedStringArray()  ## The names said so far in the spell being spoken, or the last one.
 var hearing: Hearing  ## What hears a spell you say yourself.
 var heard: Array[Dictionary] = []  ## The last spell you said, as it was heard: see Hearing.heard.
@@ -209,6 +210,20 @@ func _physics_process(delta: float) -> void:
 	_keep_locks()
 	_carry()
 	_draw_hands()
+	_show_late()
+
+
+## Shows in the book what came of a spell that was still going when it was
+## first shown: a spell that casts another is, for a beat, and what it
+## casts may fizzle or come to nothing. Only that is shown again: a spell
+## that went well has been shown already.
+func _show_late() -> void:
+	if _awaited == null or _awaited.running:
+		return
+	var result := _awaited
+	_awaited = null
+	if not result.ok() or not _came_of(result):
+		slate.show_cast(result.ok(), _came_of(result))
 
 
 func _move(delta: float) -> void:
@@ -402,6 +417,7 @@ func cast() -> void:
 	saying = -1
 	slate.show_saying(-1)
 	last_cast = Spell.cast(runes, self, self)
+	_awaited = last_cast
 	_flick = 1.0
 	slate.show_cast(last_cast.ok(), _came_of(last_cast))
 
@@ -457,6 +473,7 @@ func _on_heard(words: Array[Dictionary]) -> void:
 		slate.show_heard(words, false, false)
 	else:
 		last_cast = Spell.cast(runes, self, self)
+		_awaited = last_cast
 		_flick = 1.0
 		outcome = "cast" if last_cast.ok() else "fizzled"
 		slate.show_heard(words, last_cast.ok(), _came_of(last_cast))
@@ -496,6 +513,7 @@ func cast_now() -> void:
 		slate.show_cast(false)
 		return
 	var result := Spell.cast(slate.spell(), self, self)
+	_awaited = result
 	_flick = 1.0
 	slate.show_cast(result.ok(), _came_of(result))
 

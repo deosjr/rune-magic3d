@@ -183,6 +183,7 @@ func _ready() -> void:
 		world = &"panels"
 	_add_lighting()
 	Statue.Reserve.quick_by_default = world == &"rooms"  # the rooms were made for gems that fill in a beat
+	Statue.Spell.paced_by_runes = world == &"rooms"      # and for spells paced by the runes they evaluate, not by their casts
 	if world == &"rooms":
 		_build_rooms()
 	elif world == &"aviary":
@@ -605,6 +606,9 @@ func _add_turtle_hall(at: Vector3) -> void:
 	plate.sockets = 4
 	plate.power = 2.0
 	_wing.add_child(plate)
+	# Its gem fills in a beat. A prod takes all a gem has, and a spell that has emptied its gem waits for it to
+	# fill: with a gem as slow as most, that would be half a minute for every step.
+	plate.get_node("Reserve").refill = plate.power * Engine.physics_ticks_per_second
 	var tome := Tome.new()
 	tome.name = "Tome"
 	tome.pages = TURTLE_TOME

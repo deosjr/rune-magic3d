@@ -9,12 +9,14 @@ extends StaticBody3D
 ## again by as much as the flame keeps of a full one. So the gem is nearly
 ## full all the time, and there to be tapped.
 ##
-## Tapped, the gem is empty and the spell goes on with nothing to offer:
-## the flame goes out. The gem fills again slowly, since most of what comes
-## in is offered to the flame and only what the flame hands back stays, and
-## the flame comes back as it does: fast at first and ever more slowly, two
-## thirds of the way in the time a gem takes to fill, which is thirty-six
-## seconds, or five where gems are quick ones.
+## Tapped, the gem is empty and the flame goes out. Its spell waits for the
+## gem to fill again, as any spell does that finds its reserve empty, and
+## then the flame is back at once: thirty-six seconds on. In the rooms
+## built before the castle a spell does not wait. There it goes on with
+## nothing to offer while the gem fills slowly, since most of what comes in
+## is offered to the flame and only what the flame hands back stays, and
+## the flame comes back as the gem does: fast at first and ever more
+## slowly, two thirds of the way in five seconds.
 ##
 ## Its front is local +Z: the gem and the spell are on that side.
 
@@ -43,7 +45,7 @@ var brightness := 0.0  ## How bright the flame is now, 0 to 1.
 ## The part of what it is offered that the flame uses up: what its gem gains
 ## in a beat. A gem fills as slowly here as any other, so the flame burns
 ## little, and a brazier that was tapped is a good while coming back.
-var keeps := Spell.BEAT / Reserve.FILL_TIME
+var keeps := Spell.beat() / Reserve.FILL_TIME
 
 var _offered := 0.0     ## What it was offered in the frame it was last offered anything.
 var _offered_in := -100  ## That frame.
@@ -89,7 +91,7 @@ func _ready() -> void:
 	reserve.limit = power
 	if Reserve.quick_by_default:
 		keeps = KEEPS_QUICK
-	reserve.refill = power * keeps / Spell.BEAT  # what the flame keeps of a full gem, each beat
+	reserve.refill = power * keeps / Spell.beat()  # what the flame keeps of a full gem, each beat
 	reserve.gem_size = 0.09
 	reserve.position = Vector3(0.0, 0.68, STAND.z / 2.0 + 0.03)
 	add_child(reserve)

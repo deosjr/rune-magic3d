@@ -64,23 +64,43 @@ extends RefCounted
 ## at rest and dark costs nothing. None of what is taken comes to the
 ## caster.
 ##
-## Time comes from a budget. A spell may evaluate so many runes in a beat,
-## quoted ones not counted until they are cast. When it has used them up it
-## is suspended right where it is, and goes on a beat later with as many
-## again. Nothing else paces a spell, so a loop needs no rule of its own: a
-## spell that casts itself for ever simply never comes to an end, a beat's
-## worth of runes at a time, and a shorter round goes round more often. A
-## cast in the last place of a spell replaces that spell instead of nesting
-## in it, so such a loop does not pile up; a spell that casts itself
-## anywhere else nests, and nesting too deep fizzles.
+## Time comes from casting, and it comes in beats: the world has one, and
+## it is a single frame long. A spell is read through in one go, however
+## long it is and however many things it names: a shove at three hundred
+## things is one shove of the spell's, made three hundred times in the same
+## beat. Only a cast takes time. The spell it casts comes about a beat
+## later, and whoever cast it waits there until it has come to its end, and
+## then goes on with what it came to. So a spell makes one cast a beat: two
+## casts in a row take two beats, a cast at several inscriptions or an each
+## takes a beat for every one of them, nearest first, and a spell that casts
+## spells that cast spells takes a beat for every cast there is in all of
+## it. Nothing else paces a spell, so a loop needs no rule of its own: a
+## spell that casts itself for ever goes round once a beat. A cast in the
+## last place of a spell replaces that spell instead of nesting in it, so
+## such a loop does not pile up; a spell that casts itself anywhere else
+## nests, and nesting too deep fizzles.
 ##
-## To share its mana out, a spell holds its shoves back until it knows them
-## all: until it ends or is suspended. So all a spell shoves within one beat
-## shares one draw on its reserve, and going round more often in a beat
-## shoves no harder. A spell that has been suspended is a lasting one, and
-## has to be kept going by its reserve: a thing with none cannot go on past
-## its first beat, a charge that is spent ends it, and rings keep it going
-## only while its finger is held out.
+## What spells shove, light and take is not paid for as they come to it,
+## but on the beat, all of it together: see magic/clock.gd. Every reserve
+## then gives all it has, shared evenly over everything that draws on it in
+## that beat, whichever spells those acts belong to. So two spells that
+## shove out of one gem in the same beat have half of it each, and it makes
+## no difference which of them came first.
+##
+## A spell that has waited a beat is a lasting one, and has to be kept
+## going by its reserve: a thing with none cannot cast from inside a spell,
+## a charge that is spent ends it, and rings keep it going only while a
+## ringed finger is held out. And a lasting spell does not go on with
+## nothing: when the beat leaves its reserve empty, it waits until the
+## reserve has filled again, and only then goes on. So a spell that shoves
+## every time round goes round as often as its reserve fills, each time with
+## all of it: four times a second out of a quick gem, every twelve seconds
+## out of your rings. One that leaves its reserve something, a light, goes
+## round every beat.
+##
+## The rooms built before the castle were made for another pace, and keep
+## it: see [member paced_by_runes]. There a spell pays for its acts on its
+## own, when it ends or waits, and never waits for a reserve to fill.
 ##
 ## Tap adds reserves to draw on. It takes things and then an expression,
 ## and while that expression is evaluated the reserves of those things pay
@@ -234,9 +254,10 @@ const Runes := preload("res://magic/runes.gd")
 const Things := preload("res://magic/things.gd")
 const Effects := preload("res://magic/effects.gd")
 const Bond := preload("res://magic/bond.gd")
+const Clock := preload("res://magic/clock.gd")
 
-const BEAT := 0.25             ## How long a suspended spell waits before it goes on (s).
-const BUDGET := 32             ## Runes a spell may evaluate in one beat.
+const BEAT := 0.25             ## Where spells are paced by runes: how long one waits before it goes on (s). Elsewhere a beat is a frame.
+const BUDGET := 32             ## Where spells are paced by runes: how many one may evaluate in a beat.
 const MAX_DEPTH := 32          ## Casts nested inside one another before it fizzles.
 const INSCRIBE_RANGE := 4.0    ## How far from its origin a spell can be written (m).
 const PUSH_SPEED := 8.0        ## The speed of an ordinary shove (m/s): what a thing at rest gets from one mana for every WORTH of its mass.
@@ -248,7 +269,16 @@ const STILL := 0.2             ## Slower than this (m/s), a thing has no way to 
 const WATCHING := &"triggers"  ## On a thing: how many triggers are left on it.
 const AT_REST := 0.01          ## Slower than this (m/s), a thing has no motion to take.
 const FAR := 60.0              ## An end of a shove farther off than this is not drawn to (m): the earth's middle.
+const SHOWN_EVERY := 15        ## A spell that goes on beat after beat shows what it does to a thing only once in this many beats.
 
+## How spells are paced. By casts, as the header says, unless this is set.
+## The rooms built before the castle were made for a pace by runes, and
+## whoever builds them says so here: a cast then comes about at once, and a
+## spell may evaluate [constant BUDGET] runes in a beat of [constant BEAT]
+## seconds, quoted ones not counted until they are cast; when it has used
+## them up it waits where it is, and goes on a beat later with as many
+## again. Each spell then keeps its own time and pays for its own acts.
+static var paced_by_runes := false
 
 
 ## A spell held back from being evaluated.
@@ -306,7 +336,7 @@ class Result:
 	var shown: Array[Dictionary] = []
 	var stage: Node  ## Where effects are drawn.
 	var fizzled := false
-	var running := false  ## Still going: suspended until its next beat.
+	var running := false  ## Still going: waiting for the beat, to be paid for or for a cast of its own to come about.
 	var ran_dry := false  ## A shove of it found nothing to draw on, or it ended because nothing kept it going.
 	var stopped := false  ## Ended because its reserve was snuffed.
 	var acted := false    ## Whether anything came of it: an effect on something, a trigger left, a thing named.
@@ -326,11 +356,16 @@ class Process:
 	var fed_by := {}     ## Every reserve it has drawn on or been kept going by -> how often that had been snuffed then.
 	var lasting := {}    ## The reserves that are keeping it going.
 	var taps: Array = []  ## Reserves tapped for what is being evaluated now, on top of the one in use.
-	var pending: Array[Array] = []  ## Shoves held back to be shared out: the effect and the thing of each.
+	var pending: Array[Array] = []  ## Paced by runes: acts held back to be shared out, as the clock holds them elsewhere.
 	var depth := 0
-	var steps := BUDGET  ## Runes it may still evaluate in this beat.
+	var steps := BUDGET  ## Paced by runes: how many it may still evaluate in this beat.
 	var halted := false  ## Fizzled, or come to an end.
-	var waited := false  ## Whether it was ever suspended.
+	var waited := false  ## Whether it has ever waited a beat.
+	var flashed := {}    ## The things it has lit up for being named, by id: each once.
+	var clock: Node      ## The world's beat, where spells are paced by their casts.
+	var unpaid := 0      ## How many of its acts are still to be paid for.
+	var drawn := {}      ## The beat it last showed an act on a thing in, by the thing's id.
+	var lit_at := -1000  ## The beat it last lit up the writing it was cast from in.
 	var result: Result
 
 
@@ -348,9 +383,9 @@ var _each: Array = []     ## The one thing that is "this" here, when each is cas
 
 
 ## Casts [param runes] with the given context, on the origin's reserve or
-## on [param reserve] if one is given. All of it has happened when this
-## returns, unless it loops: the result goes on changing for as long as it
-## says it is running. [param kin] is the trigger setting it off, if one is.
+## on [param reserve] if one is given. It has been read through when this
+## returns, as far as its first cast; what it does comes about on the beat,
+## and the result goes on changing for as long as it says it is running. [param kin] is the trigger setting it off, if one is.
 static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
 		reserve: Node3D = null, kin := 0) -> Result:
 	_last_id += 1
@@ -362,14 +397,36 @@ static func cast(runes: Array[StringName], caster: Node3D, origin: Node3D,
 	proc.result = Result.new()
 	proc.result.stage = origin.get_parent()
 	proc.result.running = true
+	if not paced_by_runes and origin.is_inside_tree():
+		proc.clock = clock(origin.get_tree())
 	_main(proc, runes, caster, origin)
 	return proc.result
+
+
+## The world's beat: the one there is, made the first time it is asked for.
+static func clock(tree: SceneTree) -> Node:
+	var found := tree.root.get_node_or_null("Beat")
+	if found == null:
+		found = Clock.new()
+		found.name = "Beat"
+		tree.root.add_child(found)
+	return found
+
+
+## How long a beat is (s): a frame, or where spells are paced by runes a
+## quarter of a second.
+static func beat() -> float:
+	return BEAT if paced_by_runes else 1.0 / Engine.physics_ticks_per_second
 
 
 static func _main(proc: Process, runes: Array[StringName], caster: Node3D,
 		origin: Node3D) -> void:
 	await _run(proc, runes, caster, origin)
-	_settle(proc)  # what it came to shove is shoved, however it ended
+	# What it came to shove is shoved, however it ended: at once where spells are paced by runes, and otherwise on
+	# the beat, together with all that other spells have come to do.
+	_settle(proc)
+	while proc.unpaid > 0 and is_instance_valid(proc.clock):
+		await proc.clock.beat
 	proc.result.running = false
 	for reserve: Variant in proc.fed_by:
 		if is_instance_valid(reserve):
@@ -423,15 +480,20 @@ func _statements() -> Variant:
 				await _cast(spell)  # several, or nothing: there is no one spell to go on as
 				value = null
 				continue
+			if not (spell is Quoted or (spell is Node3D and Things.is_slot(spell))):
+				_fizzle()  # not a spell
+				break
+			if not await _stage():
+				break
 			var next_runes: Array[StringName] = []
 			var next_origin := _origin
 			if spell is Quoted:
 				next_runes = spell.runes
-			elif spell is Node3D and not Things.spell_of(spell).is_empty():  # a slot
+			elif is_instance_valid(spell) and not Things.spell_of(spell).is_empty():  # a slot
 				next_runes = Things.spell_of(spell)
 				next_origin = Things.host_of(spell)
 			else:
-				_fizzle()  # not a spell
+				value = null  # it was wiped, or is gone, before the cast came about
 				break
 			if spell is Node3D:
 				Things.show_cast(spell, true)
@@ -953,12 +1015,14 @@ func _quote_into(out: Array[StringName]) -> bool:
 	return true
 
 
-## Counts one rune against what the cast may evaluate this beat. When
-## that is used up the cast is suspended first, and goes on a beat later
+## Paced by runes, counts one rune against what the cast may evaluate this
+## beat. When that is used up the cast waits first, and goes on a beat later
 ## with a full budget. Returns false if the cast came to an end instead.
 func _step() -> bool:
 	if _proc.halted:
 		return false
+	if not paced_by_runes:
+		return true  # reading a spell through takes no time
 	if _proc.steps <= 0:
 		if not await _beat():
 			return false
@@ -967,12 +1031,32 @@ func _step() -> bool:
 	return true
 
 
-## Suspends the cast for a beat: what was to be shoved is shoved first, and
+## Has the cast wait a beat for the spell it is about to cast to come
+## about. Returns false if the cast came to an end instead, as
+## [method _beat] says, or what the spell was to come out of is gone by
+## then. Paced by runes there is no such wait.
+func _stage() -> bool:
+	if paced_by_runes:
+		return not _proc.halted
+	if not await _beat():
+		return false
+	if not is_instance_valid(_origin) or not _origin.is_inside_tree():
+		_proc.halted = true  # what it was cast from is gone
+		return false
+	return true
+
+
+## Has the cast wait a beat: what was to be shoved is shoved first, and
 ## from here on the cast is a lasting one, kept going by its reserve: that
 ## of whoever cast it. Returns false if the cast came to an end instead:
 ## there is no reserve to keep it going, or that one is keeping all it can,
 ## or it has nothing more to keep it going with, or a reserve the cast drew
 ## on was snuffed.
+##
+## Paced by casts, the wait is for the world's beat, on which what the cast
+## had come to do is paid for with everything else. If that leaves its
+## reserve empty, the cast waits on until the reserve has filled again: a
+## spell that has spent all there was does not go on with nothing.
 func _beat() -> bool:
 	_settle(_proc)
 	if _proc.halted:
@@ -992,19 +1076,40 @@ func _beat() -> bool:
 		_run_dry()
 		return false
 	_proc.waited = true
-	await _proc.owner.get_tree().create_timer(BEAT, false, true).timeout
-	if not _alive(_proc):
-		_proc.halted = true  # the thing it was cast from is gone
-		return false
-	for fed: Variant in _proc.fed_by:
-		if is_instance_valid(fed) and _proc.fed_by[fed] != fed.snuffed:
-			_proc.result.stopped = true  # an end, not a fizzle
+	var filling := false  # whether it is waiting for its reserve to fill
+	while true:
+		if paced_by_runes:
+			await _proc.owner.get_tree().create_timer(BEAT, false, true).timeout
+		elif is_instance_valid(_proc.clock):
+			await _proc.clock.beat
+		else:
 			_proc.halted = true
 			return false
-	if not is_instance_valid(reserve) or not reserve.holds(_proc.id):
-		_run_dry()
-		return false
-	Things.show_cast(_proc.owner, true)  # a spell still running keeps its runes lit
+		if not _alive(_proc):
+			_proc.halted = true  # the thing it was cast from is gone
+			return false
+		for fed: Variant in _proc.fed_by:
+			if is_instance_valid(fed) and _proc.fed_by[fed] != fed.snuffed:
+				_proc.result.stopped = true  # an end, not a fizzle
+				_proc.halted = true
+				return false
+		if not is_instance_valid(reserve) or not reserve.holds(_proc.id):
+			_run_dry()
+			return false
+		if paced_by_runes:
+			break
+		if filling:
+			if reserve.fullness() >= 1.0:
+				break
+		elif reserve.fullness() <= 0.0:
+			filling = true  # it has run out: the cast waits for it to fill again
+		else:
+			break
+	# A spell still running keeps its runes lit.
+	var now: int = _proc.clock.beats if is_instance_valid(_proc.clock) else 0
+	if paced_by_runes or now - _proc.lit_at >= SHOWN_EVERY:
+		_proc.lit_at = now
+		Things.show_cast(_proc.owner, true)
 	return true
 
 
@@ -1014,66 +1119,146 @@ func _run_dry() -> void:
 	_proc.halted = true
 
 
-## Carries out every shove and light the cast has come to since it last
-## did. Each reserve that pays shares what it has evenly over the acts that
-## draw on it, and an act gets the sum of its shares. One with nothing to draw on
-## comes to nothing. A tapped reserve that gave shows it: its mana runs to
-## the thing the shove comes out of.
+## Where spells are paced by runes, carries out every shove, light and
+## taking the cast has come to since it last did, on its own. Elsewhere
+## those wait for the beat.
 static func _settle(proc: Process) -> void:
 	if proc.pending.is_empty():
 		return
 	var waiting := proc.pending
 	proc.pending = []
-	var drawing := {}  # reserve -> how many shoves draw on it
-	var tapped := {}   # reserve -> the thing a shove it was tapped for comes out of
-	for shove in waiting:
-		if is_instance_valid(shove[1]) and is_instance_valid(shove[0].origin):
-			var paying: Array = shove[0].reserves
-			for i in paying.size():
-				if is_instance_valid(paying[i]):
-					drawing[paying[i]] = drawing.get(paying[i], 0) + 1
-					if i > 0:  # the first is the reserve in use, the rest were tapped
-						tapped[paying[i]] = shove[0].origin
+	_pay_together(waiting)
+
+
+## Pays for everything spells have come to do since the last beat, in the
+## order they did it. A stop among it comes after what was made before it.
+static func pay(owed: Array) -> void:
+	var batch: Array = []
+	for entry: Array in owed:
+		var effect: Effect = entry[1]
+		if effect.verb != Runes.STOP:
+			batch.append(entry)
+			continue
+		_pay_together(batch)
+		batch = []
+		entry[0].unpaid -= 1
+		var reserve := Things.reserve_of(entry[2])
+		if reserve != null:
+			reserve.snuff()
+	_pay_together(batch)
+
+
+## Carries out some shoves, lights and takings as of one moment: each is the
+## cast it belongs to, its effect and its thing. Every reserve that pays
+## gives all it has, shared evenly over the acts that draw on it, whichever
+## casts they belong to, and an act gets the sum of its shares. One with
+## nothing to draw on comes to nothing.
+##
+## An act takes what it can use. What a light is given and cannot use goes
+## to the shoves that draw on the same reserve, evenly, on top of their
+## shares; with no shove drawing on it, it goes back into the reserve. So a
+## gem that is keeping a light going gives nearly all it has to a shove it
+## is tapped for in the same moment. What a taking cannot use goes back
+## into the reserve.
+##
+## A tapped reserve that gave shows it: its mana runs to the thing the act
+## comes out of.
+static func _pay_together(batch: Array) -> void:
+	if batch.is_empty():
+		return
+	var from_of: Array = []  # for each act, the reserves it draws on; null for one whose thing or origin is gone
+	var drawing := {}  # reserve -> how many acts draw on it
+	var hungry := {}   # reserve -> how many of those are shoves, which can use all they get
+	for entry: Array in batch:
+		var proc: Process = entry[0]
+		var effect: Effect = entry[1]
+		proc.unpaid -= 1
+		if not is_instance_valid(entry[2]) or not is_instance_valid(effect.origin):
+			from_of.append(null)
+			continue
+		var from: Array = []
+		for reserve: Variant in effect.reserves:
+			if is_instance_valid(reserve) and not reserve in from and _may_draw(proc, reserve):
+				from.append(reserve)
+				drawing[reserve] = drawing.get(reserve, 0) + 1
+				if effect.verb == Runes.PUSH:
+					hungry[reserve] = hungry.get(reserve, 0) + 1
+		from_of.append(from)
+	var gave := {}
 	var shares := {}
 	for reserve: Variant in drawing:
-		var had := _draw(proc, reserve)
-		shares[reserve] = had / drawing[reserve]
-		if had > 0.0 and tapped.has(reserve):
-			var from: Vector3 = reserve.global_position
-			var to := Things.point_toward(tapped[reserve], from)
-			if proc.result.shown.size() < SHOWN_KEPT:
-				proc.result.shown.append({"tap": [from, to], "drawn": had})
-			Effects.pulse(proc.result.stage, from, to)
-	var before := {}  # thing -> how it was moving before any shove of this moment
-	var given := {}   # thing -> the velocity this moment's shoves have given it so far
-	for shove in waiting:
-		var effect: Effect = shove[0]
-		var thing: Node3D = shove[1]
-		if not is_instance_valid(thing) or not is_instance_valid(effect.origin):
+		gave[reserve] = reserve.draw(0)
+		shares[reserve] = gave[reserve] / drawing[reserve]
+	# A tapped reserve that gave shows it, once for each cast it gave to.
+	var shown_to := {}
+	for i in batch.size():
+		if from_of[i] == null:
 			continue
+		var proc: Process = batch[i][0]
+		var effect: Effect = batch[i][1]
+		for at in range(1, effect.reserves.size()):  # the first is the reserve in use, the rest were tapped
+			var reserve: Variant = effect.reserves[at]
+			if not reserve in from_of[i] or gave[reserve] <= 0.0 or shown_to.has([proc.id, reserve]):
+				continue
+			shown_to[[proc.id, reserve]] = true
+			var out_of: Vector3 = reserve.global_position
+			var into := Things.point_toward(effect.origin, out_of)
+			if proc.result.shown.size() < SHOWN_KEPT:
+				proc.result.shown.append({"tap": [out_of, into], "drawn": gave[reserve]})
+			if _shows(proc, effect.origin, reserve.get_instance_id()):
+				Effects.pulse(proc.result.stage, out_of, into)
+
+	var notes: Array = []  # for each act that came to anything, what is kept of it: its path and its mana
+	notes.resize(batch.size())
+	# Lights first: what they are given and cannot use goes to the shoves.
+	var spare := {}  # reserve -> what lights were given of it and could not use
+	for i in batch.size():
+		if from_of[i] == null or batch[i][1].verb != Runes.GLOW:
+			continue
+		var proc: Process = batch[i][0]
+		var effect: Effect = batch[i][1]
+		var thing: Node3D = batch[i][2]
 		var share := 0.0
-		for reserve: Variant in effect.reserves:
-			if is_instance_valid(reserve):
-				share += shares[reserve]
+		for reserve: Variant in from_of[i]:
+			share += shares[reserve]
 		if share <= 0.0:
 			proc.result.ran_dry = true
 			continue
+		var used := Things.light(thing, share)
+		for reserve: Variant in from_of[i]:
+			spare[reserve] = spare.get(reserve, 0.0) + shares[reserve] * (share - used) / share
+		if used <= 0.0:
+			continue  # nothing there to light
+		var to := Things.center(thing)
+		var lit: Array[Vector3] = [Things.point_toward(effect.origin, to), to]
+		notes[i] = {"pulse": lit, "mana": used}
+	for reserve: Variant in spare:
+		if not hungry.has(reserve):
+			reserve.put(spare[reserve])  # no shove to have it: it goes back where it came from
+
+	# Then the shoves and the takings, in the order they were made.
+	var before := {}  # thing -> how it was moving before any act of this moment
+	var given := {}   # thing -> the velocity this moment's acts have given it so far
+	for i in batch.size():
+		if from_of[i] == null or batch[i][1].verb == Runes.GLOW:
+			continue
+		var proc: Process = batch[i][0]
+		var effect: Effect = batch[i][1]
+		var thing: Node3D = batch[i][2]
+		var share := 0.0
+		for reserve: Variant in from_of[i]:
+			share += shares[reserve]
+			if effect.verb == Runes.PUSH:
+				share += spare.get(reserve, 0.0) / hungry[reserve]
+		if share <= 0.0:
+			proc.result.ran_dry = true
+			continue
+		if not before.has(thing):
+			before[thing] = Things.velocity_of(thing)
+			given[thing] = Vector3.ZERO
 		var used := share
 		var path: Array[Vector3]
-		if effect.verb == Runes.GLOW:
-			used = Things.light(thing, share)
-			# What it could not use goes back where it came from.
-			for reserve: Variant in effect.reserves:
-				if is_instance_valid(reserve):
-					reserve.put(shares[reserve] * (share - used) / share)
-			if used <= 0.0:
-				continue  # nothing there to light
-			var to := Things.center(thing)
-			path = [Things.point_toward(effect.origin, to), to]
-		elif effect.verb == Runes.TAKE:
-			if not before.has(thing):
-				before[thing] = Things.velocity_of(thing)
-				given[thing] = Vector3.ZERO
+		if effect.verb == Runes.TAKE:
 			# What there is to take: its motion and its light, each as the mana it is worth.
 			var moving: Vector3 = before[thing] + given[thing]
 			var mass := Things.mass_of(thing)
@@ -1081,9 +1266,9 @@ static func _settle(proc: Process) -> void:
 			if moving.length() >= AT_REST and Things.host_of(thing).has_method("magic_impulse"):
 				motion = 0.5 * mass * moving.length_squared() / JOULES
 			used = minf(share, motion + Things.light_in(thing))
-			for reserve: Variant in effect.reserves:
-				if is_instance_valid(reserve):
-					reserve.put(shares[reserve] * (share - used) / share)
+			# What it could not use goes back where it came from.
+			for reserve: Variant in from_of[i]:
+				reserve.put(shares[reserve] * (share - used) / share)
 			if used <= 0.0:
 				continue  # it has nothing to take
 			var slowed := minf(used, motion)
@@ -1097,31 +1282,48 @@ static func _settle(proc: Process) -> void:
 			var out_of := Things.center(thing)
 			path = [out_of, Things.point_toward(effect.origin, out_of)]
 		else:
-			if not before.has(thing):
-				before[thing] = Things.velocity_of(thing)
-				given[thing] = Vector3.ZERO
 			given[thing] += _push(effect, thing, share, before[thing] + given[thing])
 			path = _push_path(effect, thing)
-		proc.result.spent += used
+		notes[i] = {"pulse": path, "mana": used}
+
+	for i in batch.size():
+		if notes[i] == null:
+			continue
+		var proc: Process = batch[i][0]
+		var effect: Effect = batch[i][1]
+		var thing: Node3D = batch[i][2]
+		var path: Array[Vector3] = notes[i]["pulse"]
+		proc.result.spent += notes[i]["mana"]
 		proc.result.acted = true
 		proc.result.did = true
 		if proc.result.shown.size() < SHOWN_KEPT:
-			proc.result.shown.append({"pulse": path, "mana": used})
-		# A thing that goes on shoving beat after beat may say it does so quietly: a flock is not drawn shove by shove.
-		if not (proc.waited and effect.origin.has_method("magic_quiet")):
+			proc.result.shown.append(notes[i])
+		if _shows(proc, effect.origin, thing.get_instance_id()):
 			Effects.pulse(proc.result.stage, path[0], path[1])
 
 
-## Takes all that [param reserve] has for the cast. Nothing, if there is no
-## reserve, or it has been snuffed since the cast first had to do with it.
-static func _draw(proc: Process, reserve: Variant) -> float:
-	if not is_instance_valid(reserve):
-		return 0.0
+## Whether a cast may draw on [param reserve]: not if it has been snuffed
+## since the cast first had to do with it.
+static func _may_draw(proc: Process, reserve: Variant) -> bool:
 	if not proc.fed_by.has(reserve):
 		proc.fed_by[reserve] = reserve.snuffed
-	elif proc.fed_by[reserve] != reserve.snuffed:
-		return 0.0
-	return reserve.draw(proc.id, proc.kin)
+	return proc.fed_by[reserve] == reserve.snuffed
+
+
+## Whether what a cast does to the thing with this [param id] is drawn. A
+## thing that goes on shoving beat after beat may say it does so quietly: a
+## flock is not drawn shove by shove. And where a beat is a frame, a spell
+## that goes on shows what it does to one thing only every so often.
+static func _shows(proc: Process, origin: Node3D, id: int) -> bool:
+	if proc.waited and origin.has_method("magic_quiet"):
+		return false
+	if paced_by_runes or not is_instance_valid(proc.clock):
+		return true
+	var now: int = proc.clock.beats
+	if proc.drawn.has(id) and now - proc.drawn[id] < SHOWN_EVERY:
+		return false
+	proc.drawn[id] = now
+	return true
 
 
 ## Leaves a trigger on the origin, kept by the reserve in use. Returns false
@@ -1189,8 +1391,12 @@ func _noun(thing: Node3D) -> Variant:
 		return Group.new()  # it stands for nothing: an empty set
 	if not _quiet:
 		_record({"flash": thing})
-		if not _proc.waited:
-			Things.flash(thing)  # a spell that goes on beat after beat stops lighting up what it names
+		# A spell lights up what it names the first time it names it: one that goes on beat after beat would
+		# otherwise keep it lit. Paced by runes, that is whatever it names before it first waits.
+		var id := thing.get_instance_id()
+		if not (_proc.waited if paced_by_runes else _proc.flashed.has(id)):
+			_proc.flashed[id] = true
+			Things.flash(thing)
 		_proc.result.acted = true
 	return thing
 
@@ -1254,7 +1460,8 @@ static func _blank(value: Variant) -> bool:
 
 ## Runs a spell from the middle of another: a quoted one right here, or the
 ## one written in a slot from the thing the slot is on, with whatever this
-## cast comes out of as its cause.
+## cast comes out of as its cause. It comes about a beat later, and is what
+## is written in the slot by then; several come about a beat apart.
 func _cast(spell: Variant, each: Array = []) -> Variant:
 	if spell is Group:
 		var last: Variant = null
@@ -1267,15 +1474,19 @@ func _cast(spell: Variant, each: Array = []) -> Variant:
 		return null  # nothing is written there: there is nothing to cast
 	if _proc.depth >= MAX_DEPTH:
 		return _fizzle()  # nested too deep
+	if not (spell is Quoted or (spell is Node3D and Things.is_slot(spell))):
+		return _fizzle()  # a thing, an effect or nothing at all is not a spell
+	if not await _stage():
+		return null
 	var runes: Array[StringName] = []
 	var origin := _origin
 	if spell is Quoted:
 		runes = spell.runes
-	elif spell is Node3D and not Things.spell_of(spell).is_empty():  # a slot
+	elif is_instance_valid(spell) and not Things.spell_of(spell).is_empty():  # a slot
 		runes = Things.spell_of(spell)
 		origin = Things.host_of(spell)
 	else:
-		return _fizzle()  # a thing, an effect or nothing at all is not a spell
+		return null  # it was wiped, or is gone, before the cast came about
 	_proc.depth += 1
 	# A thing casting its own slot passes its caster on.
 	# A quote goes on with the this of the spell it is cast in; a thing's own spell has its own, unless each hands it one.
@@ -1302,7 +1513,7 @@ func _perform(effect: Effect) -> void:
 		var path: Array[Vector3]
 		match effect.verb:
 			Runes.PUSH, Runes.GLOW, Runes.TAKE:
-				_proc.pending.append([effect, thing])
+				_owe(effect, thing)
 				continue
 			Runes.INSCRIBE:
 				var to := Things.center(thing)
@@ -1320,12 +1531,26 @@ func _perform(effect: Effect) -> void:
 				var reserve := Things.reserve_of(thing)
 				if reserve == null:
 					_fizzle()  # it has no reserve
-				else:
+				elif paced_by_runes:
 					reserve.snuff()
+				else:
+					_owe(effect, thing)  # on the beat, after what was made before it
 		_proc.result.acted = true
 		_proc.result.did = true
 		_record({"pulse": path})
 		Effects.pulse(_proc.result.stage, path[0], path[1])
+
+
+## Holds an act back to be paid for: with the cast's other such acts where
+## spells are paced by runes, and otherwise on the beat, with everyone's.
+func _owe(effect: Effect, thing: Node3D) -> void:
+	if paced_by_runes:
+		_proc.pending.append([_proc, effect, thing])
+	elif is_instance_valid(_proc.clock):
+		_proc.clock.owed.append([_proc, effect, thing])
+	else:
+		return
+	_proc.unpaid += 1
 
 
 ## Ties the things of [param effect] together with a bond, kept by the

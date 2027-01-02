@@ -92,6 +92,20 @@ func say_at(first: Vector3, turn: int = 999, second: Vector3 = Vector3.ZERO) -> 
 	await frames(3)
 
 
+## Waits for the spell last spoken to come to its end. Where spells are
+## paced by their casts, what a spell does is paid for on the beat after,
+## and what it casts comes about a beat later: this comes back on the beat
+## that ends it, before anything has moved.
+func spell_over() -> void:
+	for i in 1200:
+		if player.last_cast == null or not player.last_cast.running:
+			return
+		if Spell.paced_by_runes:
+			await physics_frame
+		else:
+			await Spell.clock(self).beat
+
+
 ## Presses and lets go of a key, as the player would.
 func press(key: Key) -> void:
 	for pressed in [true, false]:
@@ -753,7 +767,8 @@ func _run() -> void:
 	r = Spell.cast(runes("zu mu"), player, player)
 	check("and the origin", r.fizzled)
 	spell("zu let ku begin em zu let end")
-	check("a spell may evaluate thirty-two runes in a beat", Spell.BUDGET == 32)
+	check("the rooms keep the pace they were built for: a spell may evaluate thirty-two runes in a beat, and a cast takes no time",
+			Spell.paced_by_runes and Spell.BUDGET == 32)
 	strength(0)
 	r = Spell.cast(slate.spell(), player, player)
 	# Three runes to set up, then four a round: seven rounds fit in the first beat.

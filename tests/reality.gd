@@ -96,7 +96,7 @@ func _run() -> void:
 	check("round the line of sight to the earth is level, clockwise seen from above",
 			absf(moved.normalized().y) < 0.001 and goes(moved, Vector3.DOWN.cross(out)))
 	await teleport(Vector3(-17.0, 1.0, 4.0))
-	cast([Runes.PUSH, Runes.CASTER, Runes.FROM, Runes.EARTH])
+	await cast_through([Runes.PUSH, Runes.CASTER, Runes.FROM, Runes.EARTH])
 	var rose: Vector3 = player.magic_velocity()
 	check("shove yourself from the earth and you go straight up, as fast as eight mana sends you",
 			rose.normalized().dot(Vector3.UP) > 0.9999 and absf(rose.length() - Spell.PUSH_SPEED) < 0.1)
@@ -135,7 +135,7 @@ func _run() -> void:
 	check("a place is no thing: it cannot be shoved", not cast([Runes.PUSH, Runes.PLACE, p]).ok())
 	cast([Runes.INSCRIBE, slab, Runes.QUOTE, Runes.PUSH, Runes.CASTER, Runes.TO, Runes.UNQUOTE, Runes.PLACE, Runes.CASTER])
 	await teleport(Vector3(-17.0, 1.0, 9.0))
-	cast([Runes.CAST, slot])
+	await cast_through([Runes.CAST, slot])
 	check("go back to where I stood: a spell that keeps the place you wrote it at",
 			player.magic_velocity().length() > 2.0
 			and player.magic_velocity().normalized().dot((me - Things.center(player)).normalized()) > 0.995)
@@ -193,7 +193,7 @@ func _run() -> void:
 	check("with too little mana it takes what that pays for: the thing goes on slower",
 			absf(took.spent - 8.0) < 0.01 and absf(left - 2.4) < 0.05)
 	await frames(90)
-	took = cast([Runes.TAKE, q])
+	took = await cast_through([Runes.TAKE, q])
 	check("a thing at rest has nothing to take, and nothing is paid", took.ok() and took.spent == 0.0 and player.rings.levels[3] > 7.99)
 	check("the lamp lit before is still lit", Things.lit(lamps[0]))
 	took = cast([Runes.TAKE, Runes.mark(lamps[0])])
@@ -203,7 +203,7 @@ func _run() -> void:
 	await teleport(Vector3(-17.0, 9.0, 4.0))
 	await frames(10)
 	var falling: float = player.magic_velocity().length()
-	took = cast([Runes.TAKE, Runes.CASTER])
+	took = await cast_through([Runes.TAKE, Runes.CASTER])
 	print("    take yourself, falling at %.1f m/s: %.2f mana" % [falling, took.spent])
 	check("take yourself as you fall and you stop falling",
 			falling > 3.0 and player.magic_velocity().length() < 0.1 and absf(took.spent - 0.5 * 80.0 * falling * falling / Spell.JOULES) < 0.05)
@@ -218,19 +218,10 @@ func _run() -> void:
 	cube.linear_velocity = Vector3.ZERO
 	far.linear_velocity = Vector3.ZERO
 	await frames(2)
-	var before_cube: Vector3 = cube.linear_velocity
-	var before_far: Vector3 = far.linear_velocity
-	var each = cast([Runes.EACH, Runes.mark_all([cube, far] as Array[Node3D]), Runes.QUOTE, Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH])
-	await frames(1)
-	# Each was falling a little, and is slowed first: what it goes up at is what four mana leaves of that.
-	var cube_rose: float = cube.linear_velocity.y - cube.get_gravity().y / 60.0
-	var far_rose: float = far.linear_velocity.y - far.get_gravity().y / 60.0
-	print("    each of two, shove this from the earth: up at %.2f and %.2f m/s" % [cube_rose, far_rose])
-	check("each casts the spell once for every thing, with that thing as this",
-			each.ok() and absf(cube_rose - sqrt(2.0 * Spell.JOULES * 4.0 / 10.0 - before_cube.y * before_cube.y)) < 0.05
-			and absf(far_rose - sqrt(2.0 * Spell.JOULES * 4.0 / 500.0 - before_far.y * before_far.y)) < 0.05)
+	moved = await shoved([Runes.EACH, a, Runes.QUOTE, Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH], cube, up)
+	check("each casts the spell for a thing with that thing as this", last.ok() and moved.y > 2.0)
 	check("you were pointing at nothing all the while: on its own that spell shoves nothing",
-			cast([Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH]).spent == 0.0)
+			(await cast_through([Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH])).spent == 0.0)
 	moved = await shoved([Runes.EACH, a, Runes.QUOTE, Runes.CAST, Runes.QUOTE, Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH], cube, up)
 	check("a quote cast inside goes on with the same this", last.ok() and moved.y > 2.0)
 	moved = await shoved([Runes.BEGIN, Runes.EACH, a, Runes.QUOTE, Runes.THIS, Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH, Runes.END], cube, up)
@@ -318,6 +309,107 @@ func _run() -> void:
 	cast([Runes.STOP, Runes.CASTER])
 	await frames(60)
 	check("until the bond is stopped", bonds() == 0 and player.global_position.y < 2.0)
+	await teleport(Vector3(-17.0, 1.0, 4.0))
+
+	print("One cast a beat, and a beat a frame")
+	var rise: Array = [Runes.PUSH, a, Runes.FROM, Runes.EARTH]
+	var flashes := func(result) -> int: return result.shown.filter(func(what): return what.has("flash")).size()
+	check("in the castle spells are paced by their casts, and a beat is one frame",
+			not Spell.paced_by_runes and absf(Spell.beat() - 1.0 / 60.0) < 0.000001)
+	var long_row: Array = []
+	for i in 20:
+		long_row.append_array(rise)
+	var read = cast(long_row)
+	check("what a spell does is paid for on the beat: right after it is cast, nothing has come of it", read.running and shares(read).is_empty())
+	await over(read)
+	check("a spell with no cast in it is read through in one beat, however long: eighty runes, twenty shoves",
+			read.ok() and shares(read).size() == 20 and absf(read.spent - 8.0) < 0.01)
+	var many = await cast_through([Runes.PUSH, cubes, Runes.FROM, Runes.EARTH])
+	check("a shove at several things is as many shoves in the same beat", many.ok() and shares(many).size() == 3)
+	# A spell that costs nothing shows the pace: it names you, which is noted each time.
+	await frames(1)  # from the middle of a beat, where the last check ended, to the start of a frame
+	var two = cast([Runes.CAST, Runes.QUOTE, Runes.CASTER, Runes.CAST, Runes.QUOTE, Runes.CASTER])
+	check("a cast comes about a beat later: right after, nothing has come of it", two.running and flashes.call(two) == 0)
+	await frames(1)
+	check("a beat on, the first of two casts has been made", two.running and flashes.call(two) == 1)
+	await frames(1)
+	check("and a beat after that the second, and the spell is over", not two.running and two.ok() and flashes.call(two) == 2)
+	moved = await shoved([Runes.PUSH, Runes.CAST, Runes.QUOTE, a, Runes.FROM, Runes.EARTH], cube, up)
+	check("whoever cast waits for it, and goes on with what it came to: shove what that spell names", last.ok() and moved.y > 2.0)
+	var loop = cast([Runes.CAST, Runes.LET, Runes.QUOTE, Runes.BEGIN, Runes.CASTER, Runes.CAST, Runes.LET, Runes.END])
+	await frames(60)
+	print("    a spell that casts itself went round %d times in a second" % flashes.call(loop))
+	check("a spell that casts itself in its last place goes round once a beat: sixty times a second",
+			loop.running and absi(flashes.call(loop) - 60) <= 2)
+	player.rings.count(0)
+	await frames(3)
+	check("and ends when every ringed finger is curled", not loop.running and loop.ran_dry and loop.ok())
+	var fist: Array[StringName] = []
+	fist.assign([Runes.CAST, Runes.QUOTE, Runes.CASTER])
+	var unkept := Spell.cast(fist, player, player)
+	check("with no finger out nothing keeps a spell going for the beat a cast takes: it ends there, and that is no fizzle",
+			not unkept.running and unkept.ran_dry and unkept.ok() and flashes.call(unkept) == 0)
+	var second := Plate.new()
+	second.name = "Slab2"
+	second.gem = false
+	second.armed = false
+	second.sockets = 6
+	second.position = Vector3(-19.0, 0.0, 5.5)
+	yard.add_child(second)
+	await frames(5)
+	cast([Runes.INSCRIBE, slab, Runes.QUOTE, Runes.CASTER])
+	cast([Runes.INSCRIBE, Runes.mark(second), Runes.QUOTE, Runes.CASTER])
+	var slots := Runes.mark_all([slab_node.get_node("Inscription"), second.get_node("Inscription")] as Array[Node3D])
+	var in_turn = cast([Runes.CAST, slots])
+	await frames(1)
+	check("a cast at several inscriptions takes a beat for each: a beat on, one has been cast",
+			in_turn.running and flashes.call(in_turn) == 1)
+	await frames(1)
+	check("and a beat after that the other", not in_turn.running and in_turn.ok() and flashes.call(in_turn) == 2)
+	var wiped = cast([Runes.CAST, slot])
+	slab_node.get_node("Inscription").inscribe([] as Array[StringName])
+	await frames(3)
+	check("what is cast is what is written there when the cast comes about: wiped meanwhile, nothing is cast",
+			wiped.ok() and not wiped.running and flashes.call(wiped) == 0)
+	var deep = cast([Runes.CAST, Runes.LET, Runes.QUOTE, Runes.BEGIN, Runes.CAST, Runes.LET, Runes.CASTER, Runes.END])
+	await frames(20)
+	check("a spell that casts itself anywhere but last nests, a beat deeper each time", deep.running and not deep.fizzled)
+	await frames(20)
+	check("and fizzles when it is thirty-two deep, half a second on", not deep.running and deep.fizzled)
+
+	print("A beat's mana is shared")
+	var one = cast(rise)
+	var other = cast(rise)
+	await over(other)
+	print("    two spells cast in one beat, each a shove: they had %s and %s" % [shares(one), shares(other)])
+	check("two spells that draw on the rings in the same beat share what the rings hold, whichever came first",
+			shares(one).size() == 1 and shares(other).size() == 1 and absf(shares(one)[0] - 4.0) < 0.01
+			and absf(shares(other)[0] - 4.0) < 0.01)
+	var lit_and_shoved = await cast_through([Runes.BEGIN, Runes.GLOW, Runes.mark(lamps[1])] + rise + [Runes.END])
+	print("    a light and a shove in one beat: they had %s" % [shares(lit_and_shoved)])
+	check("a light takes what it can use of its share, and the shove has the rest: more than half, and eight between them",
+			shares(lit_and_shoved).size() == 2 and shares(lit_and_shoved)[1] > 4.0 and absf(lit_and_shoved.spent - 8.0) < 0.01)
+	var then_stop = await cast_through([Runes.BEGIN] + rise + [Runes.STOP, Runes.CASTER, Runes.END])
+	check("a stop comes after what the spell made before it: the shove is paid for, and then the rings are empty",
+			then_stop.ok() and shares(then_stop).size() == 1 and absf(shares(then_stop)[0] - 8.0) < 0.01
+			and player.rings.levels[3] == 0.0)
+	await frames(2)
+
+	print("A spell that has emptied its reserve waits for it to fill")
+	var each = cast([Runes.EACH, Runes.mark_all([cube, far] as Array[Node3D]), Runes.QUOTE, Runes.PUSH, Runes.THIS, Runes.FROM, Runes.EARTH])
+	var began := Engine.get_physics_frames()
+	await frames(4)
+	check("each casts its spell for the first thing a beat on, and that has all the ring holds",
+			each.running and shares(each).size() == 1 and absf(shares(each)[0] - 8.0) < 0.01)
+	await frames(300)
+	check("that emptied the ring, so the spell waits: five seconds on it has not gone on to the next",
+			each.running and shares(each).size() == 1)
+	await over(each)
+	var lasted := Engine.get_physics_frames() - began
+	print("    each of two, shove this from the earth: they had %s, and it was over after %.1f s" % [shares(each), lasted / 60.0])
+	check("when the ring has filled, twelve seconds on, the next is shoved as hard as the first",
+			each.ok() and shares(each).size() == 2 and absf(shares(each)[1] - 8.0) < 0.01 and absf(lasted - 720) <= 6)
+	await frames(120)
 	await teleport(Vector3(-17.0, 1.0, 4.0))
 
 	print("The book")

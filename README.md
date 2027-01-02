@@ -162,19 +162,28 @@ at once, and one at nothing.
 godot --path . -- --panels
 ```
 
-The rooms keep two things the castle has dropped. Their book still takes NU,
+The rooms keep three things the castle has dropped. Their book still takes NU,
 which reverses a shove; in the castle FROM and TO say where a shove goes, and
-the book does not take NU. And their plates are flat, shoving straight up
+the book does not take NU. Their plates are flat, shoving straight up
 wherever you stand on them; a plate in the castle shoves away from a point
 under its middle, so it leans the launch outward the nearer its edge you stand.
+And their spells are paced by the runes they evaluate, thirty-two to a beat
+of a quarter of a second, with a cast taking no time. Everywhere else a beat
+is one frame, a spell is read through at once and makes one cast a beat, and
+what ZU casts comes about a beat later, with whoever cast it waiting for it.
+What spells shove, light and take in a beat is paid for together: every gem
+or ring shares what it has over all that draws on it in that beat. And a
+spell that goes on, and has emptied what it draws on, waits until that has
+filled again: a loop that shoves goes round as often as its gem fills.
 
 ## Checking changes
 
 Five scripted runs count failed checks: a playthrough of the castle and of the
 rooms, one of where a shove goes when it is told (FROM, TO, ROT, ALONG), one of
 the runes that sift, take and tie (EARTH, PLACE, LIT, MOVING, NEAR, BUT, OR,
-TAKE, EACH, BIND), and one of the aviary. The rooms' takes about 20 seconds,
-the aviary's about a minute and a half, and the others a few:
+TAKE, EACH, BIND, and the pace of spells), and one of the aviary. The rooms'
+takes about 20 seconds, the aviary's a little over a minute, and the others
+a few:
 
 ```bash
 godot --headless --fixed-fps 60 --path . -s res://tests/castle.gd

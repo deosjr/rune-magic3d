@@ -21,12 +21,12 @@ extends Node3D
 ##
 ## A ring fills slowly: from empty it takes twelve seconds, whatever its
 ## size. So one spell has all the rings held out hold, and one cast right
-## after it has only what has come back since; a spell that goes on beat
-## after beat gets a forty-eighth part of the rings each beat. That is what
-## keeps a shove at yourself every beat from holding you up in the air: it
-## takes a mana and a half a second to hold up a person of eighty
-## kilograms, and the four rings of the dominant hand, fifteen between
-## them, give a mana and a quarter. A ring can be a quick one, which fills
+## after it has only what has come back since; a spell that goes on, and
+## shoves each time round, waits for the rings to fill each time, and so
+## shoves every twelve seconds. That is what keeps a shove at yourself from
+## holding you up in the air: it takes a mana and a half a second to hold
+## up a person of eighty kilograms, and the four rings of the dominant
+## hand, fifteen between them, give a mana and a quarter. A ring can be a quick one, which fills
 ## in a beat: that is a property of the ring that was found.
 
 const FILL_TIME := 12.0  ## How long a ring takes to fill from empty (s), unless it is a quick one.

@@ -194,6 +194,7 @@ func _run() -> void:
 	while player.saying >= 0:
 		face(writing(pad))
 		await physics_frame
+	await spell_over()  # the pad's spell comes about a beat after yours
 	var launch: Vector3 = player.magic_velocity()
 	await frames(200)
 	var thrown: Vector3 = tower.to_local(player.global_position)
@@ -208,6 +209,7 @@ func _run() -> void:
 	while player.saying >= 0:
 		face(writing(pad))
 		await physics_frame
+	await spell_over()
 	var hop: float = player.last_cast.spent
 	await frames(120)
 	print("    cast again a few seconds after the last, the ring had %.1f to give" % hop)
@@ -218,6 +220,7 @@ func _run() -> void:
 	while player.saying >= 0:
 		face(writing(pad))
 		await physics_frame
+	await spell_over()
 	launch = player.magic_velocity()
 	check("from its middle the launch is straight up", Vector2(launch.x, launch.z).length() < 0.2 and launch.y > 7.0)
 	player.rotation.y = 0.0
@@ -271,10 +274,14 @@ func _run() -> void:
 	check("what moved the box, one gem tapped, only rattles it too", player.last_cast.spent < 17.0 and not iron.is_open())
 	check("a brazier's gem fills as slowly as any other, so one that was tapped stays dark a good while",
 			absf(braziers[4].get_node("Reserve").refill - 8.0 / 36.0) < 0.001 and braziers[4].brightness < 0.3)
-	await frames(2400)  # the brazier comes back
+	await frames(1800)
+	print("    thirty seconds on its flame is at %.2f and its gem holds %.2f" % [braziers[4].brightness, braziers[4].get_node("Reserve").level])
+	check("its spell waits for the gem it found empty to fill: thirty seconds on the gem is most of the way, and the flame still out",
+			braziers[4].brightness < 0.05 and braziers[4].get_node("Reserve").level > 6.0)
+	await frames(600)  # the brazier comes back
 	await rested()
 	print("    forty seconds on its flame is at %.2f and its gem holds %.2f" % [braziers[4].brightness, braziers[4].get_node("Reserve").level])
-	check("forty seconds on its flame is about two thirds back", braziers[4].brightness > 0.55 and braziers[4].brightness < 0.8)
+	check("forty seconds on the gem has filled, and the flame burns as before", braziers[4].brightness > 0.9)
 	spell("tap all beh shu leh")
 	check("all is not in the book until its name is written there", slate.misspelled())
 	check("the plaque downstairs has its name", slate.unlock("all") and not slate.misspelled() and slate.spell().size() == 5)
